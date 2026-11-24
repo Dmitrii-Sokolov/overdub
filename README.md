@@ -339,7 +339,7 @@ that track, not the artifact.
   VRAM is the largest single model rather than the sum — which is what makes one model load per
   BATCH safe. **TTS costs no VRAM at all** (Silero runs on CPU). Per-model budgets, the chunk-size
   ceiling that does not announce itself, and the host RAM wall in `separate`: STACK.md.
-- **Secondary (deferred):** Intel Arc B390 iGPU. See BACKLOG (`tasks/weaker-hardware.md`).
+- **Secondary (deferred):** Intel Arc B390 iGPU.
 
 Design budget: batch wall-clock ≤ ×5 video duration, comfortably cleared. It is dominated by
 transcribe; synthesis is not a factor. Any stage-share split you need comes off a fresh run, not

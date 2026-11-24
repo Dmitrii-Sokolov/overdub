@@ -17,5 +17,4 @@ fix AC at pickup.
 ## State
 
 Not started; sequenced after slot-fit. Imported from PLAN.md at the 2026-08-24 agent-docs
-migration. Also the precondition for the "throughput / weaker hardware" backlog line (Arc B390 /
-low-VRAM host story).
+migration.

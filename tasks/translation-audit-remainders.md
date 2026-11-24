@@ -39,7 +39,8 @@ it.** A `translation.json` is engine-neutral EXCEPT where a figure is measured a
 Not started. Imported from PLAN.md at the 2026-08-24 agent-docs migration. The audit's four
 OTHER findings were routed into existing items at the time and are deliberately not duplicated
 here: anglicisms → tasks/cmudict-transliteration.md; ch/s over the slot → tasks/slot-fit.md;
-the inert `src` detector → tasks/src-seed-repair.md; numeral case → the accepted PoC loss in
+the inert `src` detector → a task cut on 2026-11-24 (its seeds fed `--repair-asr`, which
+refuses on Parakeet); numeral case → the accepted PoC loss in
 `normalize.py`'s module docstring, whose proposed LLM fix is rejected by DECISIONS 2026-07-17
 F1/F2 (an LLM-spelled `text_tts` diverges from the Python normalizer verify applies and silently
 depresses similarity on correct numeric dubs — case-aware numerals are a `num2words` +

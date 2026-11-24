@@ -36,21 +36,16 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 - [ ] host_guard gates on the SM clock instead of utilization.gpu → tasks/host-guard-sm-clock.md
 - [ ] Batch capacity persisted to work/capacity.jsonl with a config fingerprint → tasks/persist-batch-capacity.md
 - [ ] Per-video sub-agent token cost recorded, keyed per 1000 sentences → tasks/record-sonnet-cost.md
-- [ ] Translator `src != ok` verdicts feed `--repair-asr` seeds (additional source only) → tasks/src-seed-repair.md
 - [ ] The sentence rebuild stops cutting unpunctuated sentences in half (166 of 388 truncated are ours) → tasks/rebuild-truncated-endings.md
 - [ ] work/<id>/ binaries cleaned after a successful mux; mux input moves to output.mkv first → tasks/clean-workdir-after-mux.md
 - [ ] effort:'low' A/B for route-B translators — shorter turn chain vs Russian quality, ear-judged (numbers: DECISIONS 2026-08-20) → tasks/translator-effort-low.md
 - [ ] Decided whether the detector-driven repair half needs a home on Parakeet (completeness-seeded re-reads; that class's rate on Parakeet unmeasured; DECISIONS 2026-08-06) → tasks/parakeet-repair-home.md
-- [ ] The floor CHAIN recalibrated off the accumulated series (`_guard` still gates on the "knowingly unreliable" ratio — config.py's own comment asks; `floor_longest_run ≥ 40` separates the real collapses) → tasks/floor-chain-recalibration.md
 - [ ] download/verify/assemble/mux report timing `detail`, so `work_complete` can go True on a real run → tasks/stage-timing-detail.md
-- [ ] `--repair-asr` reads the transcript's language and treats an empty transcript as nothing to do (whisper only) → tasks/repair-asr-language-and-empty.md
 - [ ] `video_id` recognises every YouTube URL shape in use (`/live/` observed), pinned by a test → tasks/video-id-url-shapes.md
 - [ ] Route E diagnostics say something on a healthy run: entity detector stops firing on corrected spellings, `--stats`, floors re-sited, per-chunk source file → tasks/route-e-diagnostics.md
-- [ ] Repair-window hotwords/initial_prompt — decide whether `--repair-asr` earns more investment at all (word lists cheapest first; measure on the golden fixture; DECISIONS 2026-07-20) → tasks/repair-window-hotwords.md
 
 ## Backlog — lower value
 
-- [ ] Throughput on weaker hardware: low-VRAM / GPU-less host, Arc B390 path (whisper.cpp SYCL) — after the Silero re-time → tasks/weaker-hardware.md
 - [ ] Per-chunk silence trimming + crossfade at joins (the "seams") → tasks/seam-crossfade.md
 - [ ] A versioned stress dictionary (`terms.tsv`) for domain terms — the class `pronounce_audit.json` surfaces and nothing consumes → tasks/terms-tsv.md
 - [ ] `MIN_SENT_CHARS` re-validated on Silero (calibrated on retired F5; synth sub-15-char units alone vs merged and listen — before any further merge tuning, every other merge knob is calibrated against this one) → tasks/min-sent-chars-silero.md
@@ -65,10 +60,8 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 - [ ] Normalize polish: range+unit ("3.5-4.5 GHz" voices the unit as "гхз"), "90х" → "девяностох", "10-20%" keeps a literal dash → tasks/normalize-polish.md
 - [ ] Audio-only fetch reused on promotion instead of re-fetching — but first answer WHY a re-fetch changed the transcript (2057→2055 words, DECISIONS 2026-08-06; the two downloads were never compared for format or bytes) → tasks/reuse-audio-on-promotion.md
 - [ ] Dub-track polish: `libopus` instead of aac; loudnorm/EQ; singing/music detection → keep original; `--subs-only` fast path → tasks/dub-track-polish.md
-- [ ] out/ export name collision fixed (identical `<title> [<id>].mkv` across models overwrites) → tasks/out-name-collision.md
 - [ ] Cross-video stage pipelining (translate ∥ synth/verify) if nights get tight → tasks/cross-video-pipelining.md
 - [ ] RU analogue for the "four Ds" mnemonic class (Д/Ф/К/Д does not spell "4D" — prompt unpacking or a RU mnemonic) → tasks/ru-mnemonics.md
-- [ ] Any-language source → Russian (shelved until the EN queue runs dry; breaks the EN→RU hard constraint) → tasks/any-language-source.md
 - [ ] Translation completeness tail: EN↔RU content-word ratio / back-translation on outliers (failure class: DECISIONS 2026-07-18 — the class carries to any route, the measured rate died with the local translator) → tasks/translation-completeness-tail.md
 - [ ] Route E spends cleaner agents only on triggered sentences (+ a per-video glossary agent), A/B on one video first → tasks/route-e-triggered-routing.md
 - [ ] Every `§N` citation in the repo resolves to an existing heading of `docs/queue-contract.md`, checked by a test
@@ -81,7 +74,5 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 
 - [ ] `n_src` promoted into `flags_actionable` — blocked on measuring its fire rate and precision on a real Sonnet batch first (`entity_loss` at 11 of 12 is the precedent) → tasks/nsrc-promotion.md
 - [ ] In-pipeline Anthropic API translate flag — build ONLY if the manual sub-agent seam becomes the bottleneck (approved in principle, DECISIONS 2026-07-18) → tasks/api-translate-flag.md
-- [ ] UTMOS/MOS verification — only if batch stats prove the duration heuristic insufficient → tasks/utmos-verification.md
-- [ ] Unit sim threshold re-tune (base 0.9) — only if production flags misbehave → tasks/sim-threshold-retune.md
 - [ ] Streamed mixing in mux — trigger: multi-hour sources (the numpy mix holds a ~2-3 GB transient even after chunked RMS/peak) → tasks/streamed-mixing.md
 - [ ] Pre-synthesis bar on the compression factor — reopen only on a batch that actually produces units over the 1.8 bar → tasks/presynthesis-cf-bar.md
