@@ -21,6 +21,10 @@ models/
 # future 3am cleanup deletes.
 /queue.txt
 
+# Digests and their narrations: dated reading notes for the owner, not repo content. Kept at
+# the repo root rather than under work/ for the same reason as the queue file.
+digests/
+
 # Media and work artifacts
 work/
 work-exp/
