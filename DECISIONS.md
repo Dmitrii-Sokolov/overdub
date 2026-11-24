@@ -52,6 +52,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-16` dead-air elimination BUILD †
 
 **Pipeline, batch, artifacts**
+- `11-24` open work moves to the Deck board (project `OVD`); `BACKLOG.md`, `INBOX.md`, `tasks/` and `/triage` leave
 - `11-24` digests live in root `digests/` (gitignored, outside `work/`): a dated digest cannot be regenerated → .claude/skills/digest/SKILL.md
 - `11-07` `AGENTS.md` is a POINTER to `CLAUDE.md`, never a copy — the copy drifted in three places at birth
 - `11-05` everything gitignored is DISPOSABLE; what must survive is tracked (`fixtures/`) or kept outside
@@ -61,7 +62,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `08-24` routes C and D LEAVE the project; the audio-only fetch (`--transcribe-only`) and the queue page survive them
 - `08-24` the log is PRUNED: dead-engine and dead-route entries deleted or trimmed
 - `08-24` DECISIONS splits: the index stays at the root, the entries move to docs/decisions-log.md
-- `08-24` agent-docs replaces the 4-file framework; PLAN dissolves into BACKLOG + tasks/
+- `08-24` agent-docs replaces the 4-file framework; PLAN dissolves into BACKLOG + tasks/ †
 - `08-11` `separate` CHUNKS long audio; the length threshold hid a container wall and a memory wall
 - `08-06` the per-video trigger is a WATCHER beside the wave; the pipeline did not move
 - `08-06` Parakeet and htdemucs DO co-reside; a re-download is not transcript-neutral

@@ -1,7 +1,7 @@
 # overdub/ — module facts
 
-Measured facts and standing constraints local to the pipeline package. Tasks live in
-`../BACKLOG.md`; rationale in `../DECISIONS.md`. **Do not quote a number across a fence below.**
+Measured facts and standing constraints local to the pipeline package. Tasks live on the
+Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a number across a fence below.**
 
 ## Corpus provenance — work/ and timings
 

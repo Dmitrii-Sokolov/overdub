@@ -1,24 +1,25 @@
 # Measurements — dated evidence by subsystem
 
-What was MEASURED and what a measurement ruled out: the evidence behind the lines of `BACKLOG.md`
+What was MEASURED and what a measurement ruled out: the evidence behind the Deck cards of project `OVD`
 and the entries of `DECISIONS.md`. Not always loaded — read the section for the subsystem you are
 about to touch, or grep a video id or a number here before quoting it anywhere.
 
 - **Every block carries its measurement date and its video ids.** A number without a date is not
   written (CLAUDE.md, "Artifacts").
-- **New evidence is appended under the subsystem it is about.** A task file (`tasks/<slug>.md`)
-  holds only Goal, Plan and State while the task is in flight; what it measures is appended HERE
-  as it is found, so the file is deleted when the task closes and nothing is lost with it.
+- **New evidence is appended under the subsystem it is about.** A Deck card holds
+  only Goal, Plan and State while the work is in flight; what it measures is appended HERE as it
+  is found, so nothing is lost when the card closes.
 - **A retracted or superseded figure stays, marked as such.** The marker is what stops it being
   quoted again.
 - **Three homes, three questions.** Why something was chosen: `docs/decisions-log.md`. What is
   true of the shipped pipeline: `overdub/CLAUDE.md`. What was measured on the way: this file.
-- A heading names the `BACKLOG.md` line a block belongs to by its slug. "Approach notes" are the
+- A heading names the Deck card a block belongs to by its slug and key (the slug is the name
+  the block had while open work lived in `BACKLOG.md`, until 2026-11-24). "Approach notes" are the
   constraints a plan carried, kept so that picking the task up does not re-derive them.
 
 ## ASR and transcribe
 
-### Proper nouns at the source pass — `asr-name-list`
+### Proper nouns at the source pass — `asr-name-list` (OVD-9)
 
 **Approach notes.**
 
@@ -52,7 +53,7 @@ by fixture measurement only. Rationale: DECISIONS 2026-07-26.
 whisper had 0 — but in `RyvXxApfHkk` it was the only source of the three (whisper, the human
 transcript, itself) to write `Claude` correctly all four times. Neither engine owns this class.
 
-### Transcribe wall variance and repeat decodes — `transcribe-wall-variance`
+### Transcribe wall variance and repeat decodes — `transcribe-wall-variance` (OVD-16)
 
 The variance is explained (or bounded) so transcribe figures become quotable again. Until then
 **no transcribe wall figure is quotable, and the closed 2026-07-24 transcribe-speed axis must
@@ -345,7 +346,7 @@ nondeterminism are not separated.
 
 ## Translate seam
 
-### Chunked-translate threshold — `chunk-threshold-on-chars`
+### Chunked-translate threshold — `chunk-threshold-on-chars` (OVD-15)
 
 The route-B "send straight to the chunked translator" threshold is keyed on what actually binds
 the per-video agent — OUTPUT VOLUME in characters — instead of sentence count. **The current
@@ -391,9 +392,9 @@ count. Fixed ad hoc with `--chunk 100` on those four (12 chunks, all succeeded).
 drop the `--plan` default well below 400, or make the chunked path the RETRY of a hard-errored
 single-agent attempt instead of a size guess made in advance.
 
-### Translation-layer audit, 2026-07-28 — `translation-audit-remainders`
+### Translation-layer audit, 2026-07-28 — `translation-audit-remainders` (OVD-29, OVD-30, OVD-31)
 
-Shared context for three BACKLOG lines born from the 2026-07-28 translation-layer audit
+Shared context for three cards born from the 2026-07-28 translation-layer audit
 (9 `translation.json`, ~2090 segments). Semantic translation quality and ASR-repair metadata
 came back clean; every finding is in the TTS normalization layer or cross-segment consistency.
 
@@ -413,7 +414,7 @@ it.** A `translation.json` is engine-neutral EXCEPT where a figure is measured a
 - **Terminology drifts INSIDE one file, not only across a series.** One file renders
   "alignment" three ways — 93× left in Latin, 23× "согласова-", 9× "выравнива-", sometimes in
   adjacent segments — and produced "фейковать выравнивание". Different grain from the per-SERIES
-  glossary (BACKLOG): the fix is a file-scoped glossary carried across segments instead of
+  glossary (OVD-30): the fix is a file-scoped glossary carried across segments instead of
   re-derived per sentence, i.e. a route-B prompt/`build_translation` change, not a `terms.tsv`.
 - **`english_echo` marks deliberately preserved terms as `failed`** — 7 segments, all on
   "alignment faking", translations correct. Not a new class: the comment above
@@ -444,7 +445,7 @@ subtracts them. The 12 `runaway` flags of the same queue are voiced too; 3 sampl
 
 ## Pronunciation and TTS input
 
-### Phoneme transliteration from CMUdict — `cmudict-transliteration`
+### Phoneme transliteration from CMUdict — `cmudict-transliteration` (OVD-12)
 
 **Approach notes.**
 
@@ -498,7 +499,7 @@ error rate**. No detector sees the class: `english_echo` proxies "Latin survived
 reading is wrong", and verify is off. The corpus for a real rate is the per-video
 `pronounce_audit.json` (`via` and `count` per token — weight by occurrences, not types).
 
-### Input prosody — `input-prosody`
+### Input prosody — `input-prosody` (OVD-11)
 
 **Approach notes.**
 
@@ -523,7 +524,7 @@ pauses start appearing — the condition it was the right mechanism for and neve
 
 ## Slot fit and compression
 
-### Slot fit — `slot-fit`
+### Slot fit — `slot-fit` (OVD-25)
 
 The translation is sized to its slot (target chars = slot ÷ the voice's rate, `tts.target_chars`)
 so the residual slot silence and the audible floor-pinned stretches go away. **The fit is
@@ -621,7 +622,7 @@ Diffuse, not a few broken units (worst half of 225 units hold 93% of it; typical
 it is the only evidence so far that this task has a real target. Do not generalise it to the
 batch.
 
-### Pre-synthesis bar on the compression factor, parked — `presynthesis-cf-bar`
+### Pre-synthesis bar on the compression factor, parked — `presynthesis-cf-bar` (OVD-50)
 
 PARKED 2026-07-27: a gate that flags units whose compression factor will exceed the 1.8 bar
 BEFORE synthesis. **Trigger to reopen: a batch that actually produces units over the bar.**
@@ -642,7 +643,7 @@ Build constraints kept so a revival does not re-derive them:
 
 ## Batch latency, mux and drain
 
-### Batch latency and mux — `pipeline-batch-latency`
+### Batch latency and mux — `pipeline-batch-latency` (OVD-8)
 
 Shorten the time until the FIRST video reaches its post-translate tail, so that tail overlaps the
 translation of the next video. **The objective is a LATENCY, not a stage speed-up** (user,
@@ -734,7 +735,7 @@ failure` (host_guard right after: 100% util, 9087/12282 MiB, 87 C); the same com
 GPU later finished in 48 s. The pipeline starts transcribe on a busy card without refusing or
 waiting — `host_guard` gates only `asr_probe.py`. One crash, so neither cause nor rate.
 
-### `drain.py` — `drain-deadline`
+### `drain.py` — `drain-deadline` (OVD-7)
 
 **Measured on the 25-video queue of 2026-10-25** (20 translated, 5 already built): started
 21:38 with `--timeout 3600`, last log write 01:04 — 3.4 h. It exited `18 drained, 0 failed,
@@ -788,7 +789,7 @@ whole evidence base.
 
 ## Triage and reporting
 
-### `needs_triage` — `needs-triage-recalibration`
+### `needs_triage` — `needs-triage-recalibration` (OVD-6)
 
 **Approach notes.**
 
@@ -829,7 +830,7 @@ true on 18 of 19 videos of the first queue and 10 of 10 of the second, all by
 `speed_factor > 1.8` — 212 and 190 units. On the second queue 97 of the 190 are 1-2 English
 words (worst "I" and "It" at ×5.94), against 5 actionable flags and 2 unrecovered-speech videos;
 on the first the worst rows were "I mean" ×8.12, "The" ×6.72, "It" ×5.62, "So" ×4.30. The units
-are one-word turns that diarization cut into sub-second slots (BACKLOG, the diarized-interview
+are one-word turns that diarization cut into sub-second slots (OVD-5, the diarized-interview
 line), so on an interview queue the marker carries no information.
 
 **`holes_unrecovered` outlier, 2026-10-31:** `FGCP2F_7rQk` kept 108 spans / 1201.2 s of VAD
@@ -839,7 +840,7 @@ look the same in the artifacts; the cause is not established.
 
 ## Route E
 
-### Diagnostics — `route-e-diagnostics`
+### Diagnostics — `route-e-diagnostics` (OVD-24)
 
 **Approach notes.**
 
@@ -867,7 +868,7 @@ dropping two words scores 0.4 mechanically.
 **Range file.** `cleanerPrompt` points every agent at the COMPLETE `sentences.json` (16142 lines
 on `nVA0ASqbBhY`; Read defaults to 2000 lines), so all 34 agents locate their range by offset.
 
-### Triggered routing — `route-e-triggered-routing`
+### Triggered routing — `route-e-triggered-routing` (OVD-41)
 
 **Approach notes.** A/B one video: route only triggered sentences (stoplist hit, adjacent dup,
 Latin on ru) to agents plus a per-video glossary agent, against the shipped full fan-out.

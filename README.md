@@ -8,7 +8,7 @@ translation, which left the host at the seam and is written by Claude Sonnet sub
 Built for batch processing of hundreds of hours of content.
 
 **This file is the MAP and the commands.** Rationale and measurements live in
-`DECISIONS.md` (index) + `docs/decisions-log.md` (entries), open work in `BACKLOG.md`, host findings in `STACK.md`, install in
+`DECISIONS.md` (index) + `docs/decisions-log.md` (entries), open work on the Deck board (project `OVD`), host findings in `STACK.md`, install in
 `SETUP.md`, and the step-by-step for each route in that route's skill under `.claude/skills/`.
 Nothing here restates any of them — a number or a procedure copied into this file is a number or
 a procedure that will be wrong here first.
@@ -388,5 +388,5 @@ this pipeline is already building toward.
 ## Status
 
 Polishing — the pipeline runs on real videos, batch mode included, with translation supplied at the
-seam. Current roadmap: `BACKLOG.md` (evidence in `docs/measurements.md`); rationale history: `DECISIONS.md` → `docs/decisions-log.md`; raw capture:
-`INBOX.md`. Setup: `SETUP.md`; verified host facts: `STACK.md`.
+seam. Current roadmap and raw capture: the Deck board, project `OVD` (evidence in
+`docs/measurements.md`); rationale history: `DECISIONS.md` → `docs/decisions-log.md`. Setup: `SETUP.md`; verified host facts: `STACK.md`.

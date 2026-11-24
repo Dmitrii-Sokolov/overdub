@@ -6,7 +6,7 @@ the repo and resolve the date HERE. Newest first — **append new entries direct
 that closes this header.** Entries are not rewritten to match today's code: when the code moves
 out from under one it gets a `> SUPERSEDED <date>` line and stays, because the rejected
 alternative is the part worth keeping. Content is cut in exactly four cases — pure scheduling
-that already lives in `BACKLOG.md` or a task file; a generalised lesson promoted to
+that already lives on a Deck card; a generalised lesson promoted to
 `~/.claude/knowledge/`, where the entry keeps what it decided HERE and points at the file instead
 of restating it; prose that decides nothing that still applies, i.e. a verdict on a retired
 component or a roadmap ordering both overtaken; and — since 2026-08-24, the prune entry — a WHOLE
@@ -15,13 +15,28 @@ entry. The third is the narrow one: a REJECTED alternative is never dead — it 
 keeping — so only the verdict-on-what-shipped half goes. Trims are stamped in place
 (`Trimmed <date>: …`) and deletions are listed in the prune entry — neither is made silently.
 
-**An appended entry is two edits: the entry here and its line in `DECISIONS.md`.** Both are
-written at triage only; `tests/test_decisions_index.py` keeps the two files in sync.
+**An appended entry is two edits: the entry here and its line in `DECISIONS.md`.** Both go in
+the same change; `tests/test_decisions_index.py` keeps the two files in sync.
 
 The bottom third of the file is a forward-ordered archive of the founding week — see the ARCHIVE
 divider. Look things up through the index, not by scrolling.
 
 ---
+
+## 2026-11-24 — open work moves to the Deck board; BACKLOG, INBOX and tasks/ leave
+
+Owner decision. The 49 open `BACKLOG.md` lines became cards OVD-2…OVD-50 in Deck project `OVD`,
+translated into Russian. Each body keeps the line's numbers, its old section and its slug. The
+Open and Also-open sections went to `todo` in their BACKLOG order; lower-value and Deferred went
+to `inbox`, to be groomed. `BACKLOG.md` and `INBOX.md` are deleted (the inbox held no entries),
+`tasks/` was already empty, and `/triage` has nothing left to run on here. A finding is now a
+`deck create` draft at the moment it is found.
+
+What does NOT move: `DECISIONS.md` + this log, `docs/measurements.md` and `overdub/CLAUDE.md`.
+Evidence still goes to `docs/measurements.md`, and a measurements heading names its card by key
+and slug, because a closed card is not where anyone looks for a number. REJECTED: keeping
+`INBOX.md` with `/triage` routing into Deck. It is a second queue in front of a board that
+already has an inbox column.
 
 ## 2026-11-07 — `AGENTS.md` is a pointer to `CLAUDE.md`, not a copy
 
@@ -288,6 +303,9 @@ Index lines whose detail lives in a module doc or task file instead of this log 
 
 ## 2026-08-24 — agent-docs replaces the 4-file framework; PLAN.md dissolves
 
+> SUPERSEDED 2026-11-24 — open work moved to the Deck board; `BACKLOG.md`, `INBOX.md`,
+> `tasks/` and `/triage` left the project (see that entry). The index/log split stands.
+>
 > PARTLY SUPERSEDED 2026-08-24 — the "single file" deviation in the second paragraph lasted a
 > day: the user chose the index/log split (see the entry above). The migration itself stands.
 

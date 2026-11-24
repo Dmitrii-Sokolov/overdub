@@ -81,8 +81,8 @@ videos without the gate); **it drops stretches of real speech** at window bounda
 detects uncovered speech spans and re-reads them before writing anything (20 spans over 146 videos,
 the largest 41 s); and **it was believed deterministic**, which is why `--repair-asr` refuses on
 any engine but whisper — its accept gate is "two readings agree", vacuously true on a decoder that
-cannot disagree with itself. **That premise is contested and the refusal rests on it**: two INBOX
-measurements (2026-08-07, 2026-08-11) got differing word counts from one byte-identical wav. The
+cannot disagree with itself. **That premise is contested and the refusal rests on it**: two
+measurements (2026-08-07, 2026-08-11, `docs/measurements.md`) got differing word counts from one byte-identical wav. The
 mode stays refused until the rate is measured — do not re-enable it, and do not restate
 determinism as settled anywhere.
 faster-whisper stays installed in `.venv-asr`: it is the verify round-trip's engine either way, and
@@ -101,7 +101,7 @@ declined and shipped defaults are tuned for Silero. Two things Silero forces on 
 the same sentence without the word), which is why `text_tts` is Cyrillic-by-contract via the
 `pronounce` chain; and **it has no `supports_target`**, so slot fitting is the pipeline's job now.
 That job is half done (2026-07-25): `atempo_floor` stretches under-filled units and closed 70% of
-the measured silence, while sizing the TRANSLATION to the slot is still open (BACKLOG `slot-fit`; evidence in `docs/measurements.md`). The
+the measured silence, while sizing the TRANSLATION to the slot is still open (Deck OVD-25 `slot-fit`; evidence in `docs/measurements.md`). The
 duration model those two share is `overdub.tts.voice_rate` / `target_chars` (both in
 `overdub/tts/__init__.py`) and is keyed on `tts_voice` —
 speaking rate is a VOICE fact (eugene 19.85 ru ch/s vs baya 14.41, measured 2026-07-25 over every
@@ -250,22 +250,28 @@ so inline, ours wins; and `<break>` is NOT an unpulled lever, it was built and R
 what each measurement ruled out (ASR, diarization, the translate seam, pronunciation, slot fit,
 mux and batch latency, triage, route E). Read the section for the subsystem you are about to
 touch, and grep it for a number or a video id before quoting either. It is where a finding is
-APPENDED when it belongs to a known subsystem — see "Artifacts" for what that leaves in `tasks/`.
+APPENDED when it belongs to a known subsystem — see "Artifacts" for what that leaves on a card.
 
-## Artifacts — agent-docs format (since 2026-08-24)
+## Artifacts — the queue is Deck (since 2026-11-24)
 
-Tasks live in `BACKLOG.md` (one line per task → `tasks/<slug>.md`, created lazily), rationale in
-`DECISIONS.md`, raw capture in `INBOX.md` (append-only, `- [tag] DATE text`, emptied only by
-`/triage`), module-local facts in `overdub/CLAUDE.md`, measured evidence in
-`docs/measurements.md`. **A task file holds only Goal, Plan and State, and only while the task is
-in flight** (deliberate deviation from the format, 2026-11-24): what the task measures is
-appended to `docs/measurements.md` under its subsystem, and the file is deleted when the task
-closes — so `/triage` routes a finding there too, never into a task file created to hold it.
-Shipped work is recoverable from git
-history — there is no CHANGELOG file, and there is no PLAN.md any more (dissolved 2026-08-24,
-DECISIONS). Two rules bind every session: findings and ideas are APPENDED to `INBOX.md` and
-nothing there is reordered or rewritten; an executor never writes `BACKLOG.md` or `DECISIONS.md`
-— that is `/triage` alone (the one exception: ticking your own BACKLOG line on completion).
+Open work lives on the Deck board, project `OVD` (`deck list --project OVD`; `deck help` is the
+reference) — there is no `BACKLOG.md`, `INBOX.md` or `tasks/` any more (DECISIONS 2026-11-24).
+Rationale lives in `DECISIONS.md`, module-local facts in `overdub/CLAUDE.md`, measured evidence in
+`docs/measurements.md`. Shipped work is recoverable from git history — there is no CHANGELOG file
+and no PLAN.md.
+
+- **A finding or idea becomes a draft card:** `deck create '<title>'` from the repo folder lands
+  it at the end of the `OVD` inbox. Grooming (inbox → todo or done) is the owner's, or an agent's
+  with `--agent groomer` when the owner asks for it. Order inside a column is the priority order;
+  the next measurement is allowed to overturn it.
+- **Admission rule:** a card must change the TOOL (see the top of this file) — repairing one
+  video is never a card.
+- **A card holds Goal, Plan and State** while it is in flight (body and comments). What the
+  work MEASURES is appended to `docs/measurements.md` under its subsystem, never left only on the
+  card: a closed card is not where anyone looks for evidence. A measurements heading names the
+  card it belongs to by key and slug.
+- Cards are named by key (`OVD-25`); the slugs that older docs and the decisions log cite
+  (`slot-fit`) are carried in each migrated card's body, so `git grep` and the card meet.
 
 **Decisions layout:** `DECISIONS.md` is the one-line index alone — thematic sections, a
 deliberate deviation from the format's flat rows — and the dated entries live in
