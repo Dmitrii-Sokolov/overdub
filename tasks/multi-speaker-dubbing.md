@@ -419,6 +419,11 @@ fixture + 5 GOG Classics Vault videos, 85 min of audio):
   sweep for the worker's start (the first video's stage read 63.8 s; the models themselves load in
   4.3 s, so the rest is the NeMo import). GPU peak 896 MB on `ytEN_iAk09c`.
 
+**Speaker count moved on a byte-identical wav, 2026-10-31** (routed from INBOX 2026-11-24):
+`EwJFSZE2kws` read 3 speakers as the third video of an 11-video pass and 2 as the first of a
+2-video pass, same day. Queue position, state carried across videos in one worker and GPU
+nondeterminism are not separated.
+
 ## Open questions
 
 None outstanding — all clarified during planning.

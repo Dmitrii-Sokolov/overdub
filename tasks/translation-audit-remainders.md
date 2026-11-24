@@ -44,3 +44,13 @@ the inert `src` detector → tasks/src-seed-repair.md; numeral case → the acce
 F1/F2 (an LLM-spelled `text_tts` diverges from the Python normalizer verify applies and silently
 depresses similarity on correct numeric dubs — case-aware numerals are a `num2words` +
 syntactic-context pass inside `normalize.py`, never an LLM field).
+
+## Findings
+
+**`english_echo` on the 2026-10-30 queue** (routed from INBOX 2026-11-24): 22 lines, and 6 of 6
+sampled were correctly marked Latin (`hello world`, `Homo sapiens`, `git clone`, `y = x²`, a
+Dante quote), with 9797 `[[written|spoken]]` spans and 0 records of Latin outside a span across
+all 19 drafts. All 22 are voiced from a Cyrillic `text_tts`, yet ship as `status:"failed"` and
+count in `translate.n_failed` — not in `flags_actionable`, `runreport._ADVISORY_TRANSLATE`
+subtracts them. The 12 `runaway` flags of the same queue are voiced too; 3 sampled were one-word
+"So" units at ×4.2-4.3.

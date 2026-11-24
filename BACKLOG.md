@@ -11,6 +11,10 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 
 - [x] A multi-speaker video is dubbed with a distinct voice per speaker; turns never share a sentence → tasks/multi-speaker-dubbing.md
 - [x] A silent dub never reaches an export: level check at the `mux` gate, `synthesize` done() checks its wavs → tasks/silent-dub-guard.md
+- [ ] A YouTube download neither fails nor silently ships 360p under the `web_embedded` SABR experiment (7 videos 2026-11-06…11-23; one never recovered on a re-run, the default client fetched it); the shipped resolution is recorded in `run.json` → tasks/download-client-sabr.md
+- [ ] A translation is built only from a draft or chunk its agent has finished with: existence is not completion (2 of 7 chunked videos and 1 of 5 per-video drafts rewritten 26-47 s after the build, 2026-10-31; stale text reached the dub unflagged) → tasks/draft-settle-gate.md
+- [ ] Phantom speaker names never reach the transcript, the subs or the dub ("Aaron Powell" in 33 of 956 `sentences.json`, 2026-10-31); the cause is established first → tasks/phantom-speaker-names.md
+- [ ] A diarized interview does not change voice mid-sentence and has no sub-second one-word units (22.6% of 7906 turns follow an unterminated sentence, 19 videos, 2026-10-30; A-B-A slivers ≤0.32 s); interruptions told from mislabels by ear first → tasks/diarize-turn-cuts.md
 - [ ] `needs_triage` means "open this video" again: `num_loss` advisory (0/25 measured), no-speech out, holes sited by ear → tasks/needs-triage-recalibration.md
 - [ ] `drain.py` leaves nothing ready behind, its timeout bounds what it says, and its exit is announced → tasks/drain-deadline.md
 - [ ] The first video reaches its post-translate tail while the next still translates: mux profiled and taken, a clean end-to-end figure, acceptance re-phrased → tasks/pipeline-batch-latency.md
@@ -35,7 +39,6 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 - [ ] Translator `src != ok` verdicts feed `--repair-asr` seeds (additional source only) → tasks/src-seed-repair.md
 - [ ] The sentence rebuild stops cutting unpunctuated sentences in half (166 of 388 truncated are ours) → tasks/rebuild-truncated-endings.md
 - [ ] work/<id>/ binaries cleaned after a successful mux; mux input moves to output.mkv first → tasks/clean-workdir-after-mux.md
-- [ ] work-exp/ classified consumable vs archive, before the next disk cleanup decides → tasks/work-exp-archive-policy.md
 - [ ] effort:'low' A/B for route-B translators — shorter turn chain vs Russian quality, ear-judged (numbers: DECISIONS 2026-08-20) → tasks/translator-effort-low.md
 - [ ] Decided whether the detector-driven repair half needs a home on Parakeet (completeness-seeded re-reads; that class's rate on Parakeet unmeasured; DECISIONS 2026-08-06) → tasks/parakeet-repair-home.md
 - [ ] The floor CHAIN recalibrated off the accumulated series (`_guard` still gates on the "knowingly unreliable" ratio — config.py's own comment asks; `floor_longest_run ≥ 40` separates the real collapses) → tasks/floor-chain-recalibration.md
@@ -56,7 +59,7 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 - [ ] `english_echo` stops writing `failed` on deliberately preserved terms → tasks/translation-audit-remainders.md
 - [ ] Per-SERIES terminology glossary (`terms.tsv` per playlist into every translate prompt, checked after; drift measured across the 12-video course) → tasks/series-glossary.md
 - [ ] Name-safety pass: `pronounce_audit.json` as a pre-batch operator gate + per-run known-names check on `src_en` (Bungie → бунджи self-agrees through verify unflagged; CLAWD→Claude) → tasks/name-safety-pass.md
-- [ ] `--no-playlist` on both yt-dlp fetches (a `&list=` URL follows the playlist into one workdir, verified 2026-07-24; the only guard today is queue-contract §1 instruction, not code) → tasks/no-playlist-flag.md
+- [x] `--no-playlist` on both yt-dlp fetches (a `&list=` URL follows the playlist into one workdir, verified 2026-07-24; the only guard today is queue-contract §1 instruction, not code) → tasks/no-playlist-flag.md
 - [ ] Enumeration-head detector (unique head in a run of ≥3 `^(and )?X to …` sentences; 1 fire / 1101 sentences, the true positive, 0 FP, ~15 LOC) → tasks/enumeration-head-detector.md
 - [ ] `--repair id,id --seed N`: point re-synth + remux at the GROUP grain → tasks/point-resynth.md
 - [ ] Normalize polish: range+unit ("3.5-4.5 GHz" voices the unit as "гхз"), "90х" → "девяностох", "10-20%" keeps a literal dash → tasks/normalize-polish.md
@@ -70,6 +73,9 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 - [ ] Route E spends cleaner agents only on triggered sentences (+ a per-video glossary agent), A/B on one video first → tasks/route-e-triggered-routing.md
 - [ ] Every `§N` citation in the repo resolves to an existing heading of `docs/queue-contract.md`, checked by a test
 - [ ] Babble duration heuristic (expected-vs-actual unit duration flags garbled synth the ASR round-trip misses) — add BEFORE any narrator-voice or engine change → tasks/babble-heuristic.md
+- [ ] The repaired-transcript diarize guard fires before the diarize pass, and both ways out it names work (`--force transcribe` clears `_pre-repair-sentences.json`; `diarize = false` has a CLI form) — whisper-era workdirs only → tasks/diarize-repaired-guard.md
+- [ ] `queue_report.py` stays openable on an interview batch (946.3 MB HTML for 798 flagged units, 2026-10-30) → tasks/queue-report-size.md
+- [ ] The transcript route reports honestly: the header counts participants by `MAIN_SHARE`, and a `--force` refusal prints no "re-run to retry" hint → tasks/transcript-route-papercuts.md
 
 ## Deferred — not near-term
 

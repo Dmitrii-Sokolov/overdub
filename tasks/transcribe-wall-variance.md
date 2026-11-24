@@ -47,3 +47,9 @@ agree" vacuously true), every before/after keyed on `asr_key`, and the scheduler
 same artifacts" acceptance. Next step is one measurement, not a code change: `host_guard.py`,
 then N decodes of one wav on an idle host, then under load — word counts and word-stream diffs.
 A repeat-decode harness answers the wall variance and the determinism rate for one price.
+
+**A slow video mid-sweep, 2026-11-09** (routed from INBOX 2026-11-24): `XAREKtxKFW4` (195 s of
+audio, 340 words, 0 holes) logged `88.7s excl. model load`, while `kEJYLAhejfs`, the next video
+in the same sweep (546 s, 1528 words), took 11.8 s. Not a first-in-sweep warm-up: the first
+video of earlier sweeps runs at the usual rate (`4pG3SJQPAwk` 13.8 s for 717 s on 2026-10-31).
+Where the 88 s went inside the worker (VAD, decode, something else) is unmeasured.

@@ -32,3 +32,14 @@ deadline ended the loop before another sweep.
 Cost: the pipeline sat idle 01:04 -> 06:40 until the step-3 resume was started by hand. The
 process was a `Start-Process` child with no completion notification, so nothing told the
 orchestrator it was over.
+
+**The default timeout is shorter than a chunked wave, 2026-10-31** (routed from INBOX
+2026-11-24): the route-B runbook's drain line carries no `--timeout`, and the default 3600 s
+loses to a chunked wave — the 38-chunk chains ran 7296 s and the last join landed 2 h 03 min
+after the start, so a default drain would have stopped watching with those videos pending. Run
+that day with `--timeout 28800`.
+
+**No single-video form, 2026-11-13:** `drain.py` takes only `--queue`, so a single-URL route-B
+run cannot drain — the skill's "start the drain" step would watch whatever a previous run left
+in `queue.txt`. Single-video runs fall back to the older `--only separate` path (`AxMzEQwPP5M`:
+separate 22 s under a 117 s wave).

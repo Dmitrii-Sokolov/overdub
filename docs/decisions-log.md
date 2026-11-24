@@ -23,6 +23,25 @@ divider. Look things up through the index, not by scrolling.
 
 ---
 
+## 2026-11-07 — `AGENTS.md` is a pointer to `CLAUDE.md`, not a copy
+
+Owner decision. `AGENTS.md` names `CLAUDE.md` and `overdub/CLAUDE.md` and carries no rules of its
+own. REJECTED: a second rule file kept in step by hand — the copy added on 2026-11-05 had drifted
+from `CLAUDE.md` in three places at birth. One source, nothing to drift.
+
+
+## 2026-11-05 — everything gitignored is disposable; what must survive is tracked
+
+Owner decision. A cleanup of `work/` or `work-exp/` is the design working, and the earlier
+`work-exp/` loss was intentional. This reverses the premise of the `work-exp` archive-policy task
+("archive (protected)" inside `work-exp/`, "lost data once"), which is deleted with this entry:
+nothing inside an ignored path is protected, so there is nothing there to classify.
+
+What has to survive is tracked or kept outside the ignored paths. Since 2026-11-07 that is
+`fixtures/`: the six `--repair-asr` pairs in `fixtures/repair-asr/<id>/`, the diarization ear
+labels and `calibration.tsv` in `fixtures/diar-probe/`. Audio stays untracked and is re-fetched.
+
+
 ## 2026-10-27 — `num_loss` is demoted to advisory; no completeness flag decides triage any more
 
 The user's verdict, by ear over hundreds of hours of route-B output: the translations are correct

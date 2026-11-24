@@ -522,8 +522,8 @@ def stamp_repaired(ctx: Context, stamped: "str | None", n_windows: int) -> None:
     """Record that this transcript is no longer ONE uniform decode.
 
     A repaired transcript is the full-file reading with n windows of the CLIPPED cond=False
-    reading spliced into it (repair_window emits `a`). check_decode_config has already refused
-    anything but a cond difference, so `cond=mixed` is the whole of what moved — and it is the
+    reading spliced into it (repair_window emits `a`). check_decode_config has already warned about
+    anything but a cond difference, so `cond=mixed` is what the repair itself moved — and it is the
     truth, where continuing to claim the pure value is not. Without this the guard's headline
     claim (the on-disk key names the decode that produced this transcript) is false on the ONE
     command whose entire purpose is rewriting a transcript in place: no stage runs, and

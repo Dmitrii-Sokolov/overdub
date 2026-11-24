@@ -81,11 +81,12 @@ different decode config measures a **different thing**: its window count, accept
 "5 of 12" recall figure are not comparable to the numbers here. Re-running the fixture is part of
 adopting any transcribe lever — record the decode config next to the result.
 
-That conditionality is now enforced rather than trusted: `--repair-asr` reads the `asr_key`
-stamped in each workdir's `timings.json` and REFUSES a video whose model, compute type or beam
-differs from the current config (`repair.check_decode_config`), because a window decoded at
-another width splices in a sentence of a different kind from its neighbours. A scratch root built
-from the fixture has no `timings.json`, hence no stamp, and is accepted unchanged. After a real pass the stamp reads
+That conditionality is checked rather than trusted: `--repair-asr` reads the `asr_key`
+stamped in each workdir's `timings.json` and WARNS on a video whose model, compute type or beam
+differs from the current config (`repair.check_decode_config` — a warning, not a refusal, since
+2026-07-22), because a window decoded at another width splices in a sentence of a different kind
+from its neighbours. A scratch root built from the fixture has no `timings.json`, hence no stamp,
+and draws no warning. After a real pass the stamp reads
 `cond=mixed` with an `asr_repair_windows` count — the spliced windows are the clipped `cond=False`
 reading, so the transcript is no longer one uniform decode and the file says so.
 

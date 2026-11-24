@@ -31,6 +31,11 @@ Measured facts and standing constraints local to the pipeline package. Tasks liv
   wall is a floor; and the seam wall is orchestrator time, not machine time — right for the
   overlap question, wrong for a GPU-utilisation one. `total_wall_s` is a per-video SUM; the
   batch window lives in `work/runs.jsonl` — the two must not be mixed.
+- **A transcript pass over a finished dub still moves that dub's records:** the driver stamps the
+  diarize wall into `timings.json` and the rollup rebuilds `run.json`, so `total_wall_s` of
+  `EwJFSZE2kws` went 78.34 → 89.34 s and `rtf` 0.332 → 0.379 for work unrelated to the dub
+  (scratch copy, 2026-10-31). And the mux interval union above removes mux-over-mux overlap only:
+  drain's background mux runs beside the next video's tail stages and is still counted in both.
 - Transcribe's wall varies 35× on identical work and no transcribe figure is quotable until
   `../tasks/transcribe-wall-variance.md` resolves.
 - Retired figures (F5-era stage shares, pre-2026-07-22 wall-clock derivatives): DECISIONS
@@ -54,6 +59,28 @@ Measured facts and standing constraints local to the pipeline package. Tasks liv
   span (2438.6 s against 5700.6 s on the 2026-08-06 baseline — the difference is the
   orchestrator thinking).
 
+- **`--transcribe-only` is a read and never costs a finished dub** (owner decision 2026-10-31).
+  `DiarizeStage(keep_dub=True)` gives a translated workdir with several speakers its cut in
+  `transcript_view.json` and writes no `diar.json`; `--transcribe-only --force` on a translated
+  video is refused per video (2026-11-07). Route B's `--only download transcribe diarize` keeps
+  the destructive re-cut, and route E on such a workdir reads an unlabelled `sentences.json`.
+- **The pinned `web_embedded` client fails in three shapes under YouTube's SABR experiment**
+  (yt-dlp 2026.08.19, 7 videos 2026-11-06…11-23): `HTTP Error 403: Forbidden` on format 251;
+  "Some web_embedded client https formats have been skipped ... SABR-only streaming experiment" →
+  "Requested format is not available"; and a SILENT downgrade — `vx4PATD81cQ` printed the same
+  warning and shipped format 18 (640x360), exit 0, no `degraded`, nothing in `run.json` naming the
+  resolution. A plain re-run recovered 4 of the 5 videos that were re-run; `c_IN9KUWpWY` (two
+  audio tracks) failed twice and the default client chain fetched it on the first try. The failed
+  log of `8YeTA1Ua_Ys` shows no second attempt despite `--retries 10`.
+- **The ASR text carries phantom speaker names at speaker changes:** the literals "Aaron Powell" /
+  "Aaron Ross Powell" / "Trevor Burrus, Jr." — hosts of a Cato Institute podcast, and no such
+  person appears in any of the six videos read — sit in 33 of 956 `work/*/sentences.json` ("Aaron Powell", 2026-10-31) and in
+  Dwarkesh Patel and Lex Fridman transcripts alike (2026-11-09…11-11, up to 26 per video). They
+  ship in `transcript.md` and `en.srt`; the translator drops them on some videos and voices them
+  on others (`frYSOKvNiiE`: 21 `text_tts` records). No gate names them. A Russian relative on
+  `--transcribe-file`: "Редактор субтитров А.Семкин Корректор А.Егорова" over the outro of 2 of 4
+  podcast mp3 (2026-11-19).
+
 ## Smaller standing facts
 
 - `_title_of` is a networked `yt-dlp --print title` (30 s timeout) for pre-2026-07-20 workdirs;
@@ -64,5 +91,10 @@ Measured facts and standing constraints local to the pipeline package. Tasks liv
   first process off the other three, 2026-10-28). A byte-identity check across two runs needs a
   tolerance or a single process; reseeding stays a no-op. Suspected lever: `overdub/tts/silero.py`
   does not pin torch's thread count.
+- **Silero `v5_5_ru` punctuation** (`eugene`, A/B in one process, one sentence per mark,
+  2026-11-24): «» quotes and parentheses are DELETED — the render is byte-identical to the
+  sentence without them. An em dash is not deleted although `model.symbols` lists only the en
+  dash: the two render byte-identically, 0.33 s longer than the sentence with no mark and 0.16 s
+  longer than with a comma.
 - `word_timestamps=True` stays load-bearing: sentence resegmentation, timing sync and
   `--repair-asr` are all built on it.

@@ -52,6 +52,11 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-16` dead-air elimination BUILD †
 
 **Pipeline, batch, artifacts**
+- `11-24` digests live in root `digests/` (gitignored, outside `work/`): a dated digest cannot be regenerated → .claude/skills/digest/SKILL.md
+- `11-07` `AGENTS.md` is a POINTER to `CLAUDE.md`, never a copy — the copy drifted in three places at birth
+- `11-05` everything gitignored is DISPOSABLE; what must survive is tracked (`fixtures/`) or kept outside
+- `10-31` `--transcribe-only` is a READ: a finished dub is never re-cut (`keep_dub`, a transcript view instead) → overdub/CLAUDE.md
+- `10-30` mux: fast AAC coder (94% of mux was the encode; ear: negligible), P-core pin, 4 at once under a RAM gate → tasks/pipeline-batch-latency.md
 - `08-24` routes C and D LEAVE the project; the audio-only fetch (`--transcribe-only`) and the queue page survive them
 - `08-24` the log is PRUNED: dead-engine and dead-route entries deleted or trimmed
 - `08-24` DECISIONS splits: the index stays at the root, the entries move to docs/decisions-log.md

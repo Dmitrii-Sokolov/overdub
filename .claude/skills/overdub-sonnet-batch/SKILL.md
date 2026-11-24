@@ -506,7 +506,9 @@ Then summarize for the user in Russian, grounded ONLY in that output (do not inv
   inventing it from the flags: nothing on this route writes a content summary, and re-deriving one
   from the transcript is not this step's job.
 - **Source anomalies, when present:** name the video and the ids, quote the notes, and say the
-  next action out loud — `--repair-asr <ids>` on that single video, then re-run step 2 for it
+  next action out loud. On the shipped Parakeet config there is none: `--repair-asr` refuses
+  (step 1b), so report the anomalies and stop there. On `asr_engine = "whisper"` it is
+  `--repair-asr <ids>` on that single video, then re-run step 2 for it
   (`explicit_seeds` range-checks the ids; a repair renumbers every later id and
   `invalidate_downstream` deletes `translation.draft.json` and `translation.json`,
   so explicit-id repair is NOT idempotent — re-derive ids before a second pass). Never fold them
@@ -637,6 +639,7 @@ hand-spawn a fan-out (§6). Route-B's own:
 - **Source anomalies gate nothing.** Do not add a `src` clause to the step-3 gate, do not let
   them delay a resume, and do not treat a `[warn]` from the helper as a failure — an
   informational artifact never gates a dub (DECISIONS 2026-07-20). They are advisory in v1 and do not move
-  `needs_triage`; their action is `--repair-asr`, taken deliberately by a human. Promote them
+  `needs_triage`; their action is `--repair-asr` (whisper only — the shipped Parakeet config has
+  none), taken deliberately by a human. Promote them
   into `needs_triage` only after one batch has measured their fire rate — an unmeasured detector
   promoted early is how `entity_loss` came to mark 11 of 12 videos.

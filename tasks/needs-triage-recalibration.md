@@ -47,3 +47,16 @@ names a stretch of the MKV with no dub under it.
 The INBOX entry of 2026-08-04 (@9fingergames batch: 18 of 26 flagged, 16 of them empty
 transcripts, 2 of 10 among videos with speech) is the first sighting of the `no_transcript`
 half.
+
+**Interview queues, 2026-10-30 and 2026-10-31** (routed from INBOX 2026-11-24): `needs_triage`
+true on 18 of 19 videos of the first queue and 10 of 10 of the second, all by
+`speed_factor > 1.8` — 212 and 190 units. On the second queue 97 of the 190 are 1-2 English
+words (worst "I" and "It" at ×5.94), against 5 actionable flags and 2 unrecovered-speech videos;
+on the first the worst rows were "I mean" ×8.12, "The" ×6.72, "It" ×5.62, "So" ×4.30. The units
+are one-word turns that diarization cut into sub-second slots (BACKLOG, the diarized-interview
+line), so on an interview queue the marker carries no information.
+
+**`holes_unrecovered` outlier, 2026-10-31:** `FGCP2F_7rQk` kept 108 spans / 1201.2 s of VAD
+speech unrecovered after the hole re-read, against 0-7 s on the other 18 videos of the queue,
+and 18.1 min of it plays the original. A non-English stretch and a recovery failure on English
+look the same in the artifacts; the cause is not established.
