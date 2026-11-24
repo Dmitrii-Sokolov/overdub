@@ -50,8 +50,11 @@ pairs and the diarization ear labels), or kept outside the ignored paths.
   ASR (`transcribefile.py`, `language=None`) and route E detects per video
   (`build_clean.detect_lang`, `--lang en|ru` to override). Neither may be
   "fixed" by feeding it `cfg.source_lang` — that key means "what the dubbing
-  pipeline expects" and forcing it onto a Russian source is already an open bug
-  on the whisper repair path (INBOX).
+  pipeline expects", and the whisper repair path shows the cost: `repair.py`
+  re-reads every window with `language=cfg.source_lang`, so on a Russian queue it
+  would decode Russian audio as English, and its accept gate would compare two
+  equally wrong readings. That is why the `overdub-clean` skill forbids whisper
+  repair over a Russian queue.
 - **No tempo cap upward; a floor downward.** `atempo` speeds a segment up as
   much as its slot requires — uncapped, by design. Since 2026-07-25 it also
   SLOWS an under-filled unit toward its slot, bounded by `atempo_floor` (0.75,

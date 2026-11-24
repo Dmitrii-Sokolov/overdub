@@ -97,6 +97,22 @@ in the same sweep (546 s, 1528 words), took 11.8 s. Not a first-in-sweep warm-up
 video of earlier sweeps runs at the usual rate (`4pG3SJQPAwk` 13.8 s for 717 s on 2026-10-31).
 Where the 88 s went inside the worker (VAD, decode, something else) is unmeasured.
 
+### Repeats inside one sentence — only the translator sees them (BACKLOG line `src-seed-repair` cut 2026-11-24)
+
+**Measured 2026-07-25** on `8zJlKmgMT44` (audible repeats at 3:22 and 9:53): `#44` repeats "and
+the subtle ways that they can affect our behavior" at a normal 18 ch/s, `#105` repeats "we had to
+move stuff around…" plus a stump in a 1.50 s slot. `dup_adjacent` compares NEIGHBOURS and
+`rate_implausible` needs a timing anomaly, so both are blind to a clause repeated INSIDE one
+sentence. Only the translator's reading pass caught them (`src=garbled` in `translation.json`),
+and that signal is printed and goes nowhere.
+
+The line was cut because it fed the signal into `--repair-asr` seeds, a whisper-only mode since
+2026-08-06. The observation is not whisper-specific: Parakeet produces repetition too (the
+`_dehallucinate` case in CLAUDE.md), and `src` is written by the translator on every route-B run
+whatever the engine. Approach note for whoever consumes it: repair seeds are read BEFORE
+translation (`auto --batch` on a fresh transcript is the normal case), so `src` can only ever be
+an ADDITIONAL seed source, present when `translation.json` already exists.
+
 ## Diarization and multi-speaker
 
 ### Multi-speaker dubbing — closed 2026-10-28 (DECISIONS 2026-10-27, 2026-10-28)
