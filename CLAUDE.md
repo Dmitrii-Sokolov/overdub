@@ -23,7 +23,7 @@ deleted at any moment, and a cleanup there is the design working, not a loss
 (owner decision 2026-11-05). So a generalizable finding (the golden fixture,
 `_pre-repair-*.json` pairs, a baseline worth comparing against) never lives
 only there: whatever has to survive is tracked (`fixtures/` holds the repair
-pairs and the diarization ear labels), or kept outside the ignored paths.
+pairs, the diarization ear labels and the silent-dub evidence), or kept outside the ignored paths.
 
 ## Host environment
 

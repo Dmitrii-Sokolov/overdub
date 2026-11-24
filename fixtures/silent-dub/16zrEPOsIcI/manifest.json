@@ -1,0 +1,4514 @@
+{
+  "sample_rate": 24000,
+  "engine": "f5",
+  "voice": "ref_espeech_demo",
+  "synth_key": "f5|ref_espeech_demo:d5fe7628|ckpt=espeech_tts_rlv2:2697096939|vocab=vocab:13800|sr=24000|nfe=16|speed=1.0|floor=0.75|ceil=1.1|seed=42",
+  "units_key": "3e1ba2c1f0bd",
+  "complete": true,
+  "group_gap_max": 0.4,
+  "base_speed": 1.0,
+  "n_units": 236,
+  "n_flagged": 0,
+  "n_retried": 2,
+  "units": [
+    {
+      "ids": [
+        0
+      ],
+      "path": "segments/00000.wav",
+      "samples": 248064,
+      "duration": 10.336,
+      "sample_rate": 24000,
+      "start": 0.0,
+      "end": 10.46,
+      "target_sec": 10.46,
+      "max_sec": 10.46,
+      "text_tts": "Внутри любого настольного компьютера, смартфона, игровой консоли, ноутбука или практически любого другого устройства, которым вы пользуетесь каждый день, находится си-пи-ю",
+      "flag": null,
+      "speed": 0.8902,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        1
+      ],
+      "path": "segments/00001.wav",
+      "samples": 122624,
+      "duration": 5.109,
+      "sample_rate": 24000,
+      "start": 10.46,
+      "end": 15.56,
+      "target_sec": 5.1,
+      "max_sec": 5.42,
+      "text_tts": "или центральный процессор, и в этом видео мы посмотрим, как они работают.",
+      "flag": null,
+      "speed": 0.7627,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        2
+      ],
+      "path": "segments/00002.wav",
+      "samples": 304384,
+      "duration": 12.683,
+      "sample_rate": 24000,
+      "start": 15.88,
+      "end": 29.52,
+      "target_sec": 13.64,
+      "max_sec": 14.31,
+      "text_tts": "Типичный процессор для такого мощного ноутбука состоит из миллиардов наноскопических транзисторов, соединённых десятками слоёв проводников, и по сути является мозгом устройства.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        3
+      ],
+      "path": "segments/00003.wav",
+      "samples": 198656,
+      "duration": 8.277,
+      "sample_rate": 24000,
+      "start": 30.19,
+      "end": 38.65,
+      "target_sec": 8.46,
+      "max_sec": 8.46,
+      "text_tts": "Но прежде чем изучать микропроцессор во всей его сложности, давайте перенесёмся в ранние годы персональных компьютеров",
+      "flag": null,
+      "speed": 0.7663,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        4
+      ],
+      "path": "segments/00004.wav",
+      "samples": 177152,
+      "duration": 7.381,
+      "sample_rate": 24000,
+      "start": 38.65,
+      "end": 46.15,
+      "target_sec": 7.5,
+      "max_sec": 7.82,
+      "text_tts": "и игровых консолей и сравним эппл ии одна тысяча девятьсот восемьдесят три года с современным макбук про.",
+      "flag": null,
+      "speed": 0.7583,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9952
+    },
+    {
+      "ids": [
+        5
+      ],
+      "path": "segments/00005.wav",
+      "samples": 211200,
+      "duration": 8.8,
+      "sample_rate": 24000,
+      "start": 46.47,
+      "end": 55.35,
+      "target_sec": 8.88,
+      "max_sec": 9.32,
+      "text_tts": "Внутри эппл ии мы находим чип под названием шесть тысяч пятьсот два, который считается одним из прародителей всех современных процессоров.",
+      "flag": null,
+      "speed": 0.8462,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9889
+    },
+    {
+      "ids": [
+        6
+      ],
+      "path": "segments/00006.wav",
+      "samples": 239872,
+      "duration": 9.995,
+      "sample_rate": 24000,
+      "start": 55.79,
+      "end": 65.87,
+      "target_sec": 10.08,
+      "max_sec": 10.42,
+      "text_tts": "Этот чип состоит из четыре тысячи пятьсот двадцать восемь транзисторов и способен выполнять около четыреста тридцать тысяч вычислений в секунду.",
+      "flag": null,
+      "speed": 0.7834,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        7
+      ],
+      "path": "segments/00007.wav",
+      "samples": 340208,
+      "duration": 14.175,
+      "sample_rate": 24000,
+      "start": 66.21,
+      "end": 80.73,
+      "target_sec": 14.52,
+      "max_sec": 14.84,
+      "text_tts": "Хотя он мог запускать лишь примитивные приложения и видеоигры с простой графикой, этот чип был основой целого поколения ранних компьютеров и игровых консолей, таких как эн-и-эс, коммодор шестьдесят четыре,",
+      "flag": null,
+      "speed": 0.763,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9901
+    },
+    {
+      "ids": [
+        8
+      ],
+      "path": "segments/00008.wav",
+      "samples": 300800,
+      "duration": 12.533,
+      "sample_rate": 24000,
+      "start": 81.05,
+      "end": 94.49,
+      "target_sec": 13.44,
+      "max_sec": 13.68,
+      "text_tts": "и атари. Сравните это с процессором эм один в макбук про, который состоит из шестнадцать миллиардов транзисторов и способен выполнять около три триллионов вычислений в секунду,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        9
+      ],
+      "path": "segments/00009.wav",
+      "samples": 123648,
+      "duration": 5.152,
+      "sample_rate": 24000,
+      "start": 94.73,
+      "end": 100.09,
+      "target_sec": 5.36,
+      "max_sec": 5.98,
+      "text_tts": "что позволяет ему создавать обширные три ди-миры с потрясающей графикой.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9787
+    },
+    {
+      "ids": [
+        10
+      ],
+      "path": "segments/00010.wav",
+      "samples": 190720,
+      "duration": 7.947,
+      "sample_rate": 24000,
+      "start": 100.71,
+      "end": 109.11,
+      "target_sec": 8.4,
+      "max_sec": 8.58,
+      "text_tts": "Несмотря на то что эти два чипа разделяют примерно сорок пять лет, базовые принципы их работы довольно похожи.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        11
+      ],
+      "path": "segments/00011.wav",
+      "samples": 125440,
+      "duration": 5.227,
+      "sample_rate": 24000,
+      "start": 109.29,
+      "end": 114.61,
+      "target_sec": 5.32,
+      "max_sec": 5.6,
+      "text_tts": "В каком-то смысле можно сказать, что у этих устройств общий участок технологической ДНК.",
+      "flag": null,
+      "speed": 0.8917,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        12
+      ],
+      "path": "segments/00012.wav",
+      "samples": 233728,
+      "duration": 9.739,
+      "sample_rate": 24000,
+      "start": 114.89,
+      "end": 126.21,
+      "target_sec": 11.32,
+      "max_sec": 11.32,
+      "text_tts": "На самом деле, если открыть настольный компьютер и достать си-пи-ю или джи-пи-ю из видеокарты, или разобрать нинтендо свитч или смартфон",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        13
+      ],
+      "path": "segments/00013.wav",
+      "samples": 268288,
+      "duration": 11.179,
+      "sample_rate": 24000,
+      "start": 126.21,
+      "end": 138.89,
+      "target_sec": 12.68,
+      "max_sec": 13.08,
+      "text_tts": "и найти там систему на кристалле, или сок, или даже если бы вы пробрались в дата-центр для ИИ и достали новейший ИИ-чип, вы бы обнаружили, что все эти процессоры",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9775
+    },
+    {
+      "ids": [
+        14
+      ],
+      "path": "segments/00014.wav",
+      "samples": 62976,
+      "duration": 2.624,
+      "sample_rate": 24000,
+      "start": 139.29,
+      "end": 141.95,
+      "target_sec": 2.66,
+      "max_sec": 3.12,
+      "text_tts": "работают на одних и тех же базовых принципах.",
+      "flag": null,
+      "speed": 0.9084,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        15
+      ],
+      "path": "segments/00015.wav",
+      "samples": 238336,
+      "duration": 9.931,
+      "sample_rate": 24000,
+      "start": 142.41,
+      "end": 152.73,
+      "target_sec": 10.32,
+      "max_sec": 10.8,
+      "text_tts": "Другими словами, и орегон трейл пятидесятилетней давности, и современные ИИ-алгоритмы работают на процессорах со схожей технологической ДНК.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9744
+    },
+    {
+      "ids": [
+        16
+      ],
+      "path": "segments/00016.wav",
+      "samples": 172288,
+      "duration": 7.179,
+      "sample_rate": 24000,
+      "start": 153.21,
+      "end": 160.59,
+      "target_sec": 7.38,
+      "max_sec": 7.61,
+      "text_tts": "Но, конечно, один из этих чипов в десять миллиардов раз мощнее другого по вычислительной способности.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        17
+      ],
+      "path": "segments/00017.wav",
+      "samples": 264704,
+      "duration": 11.029,
+      "sample_rate": 24000,
+      "start": 160.82,
+      "end": 172.56,
+      "target_sec": 11.74,
+      "max_sec": 11.74,
+      "text_tts": "Поэтому в этом видео мы разберём этот микропроцессор и выясним, в чём именно заключается эта общая технологическая ДНК и как она позволяет си-пи-ю работать.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        18
+      ],
+      "path": "segments/00018.wav",
+      "samples": 163328,
+      "duration": 6.805,
+      "sample_rate": 24000,
+      "start": 172.56,
+      "end": 180.44,
+      "target_sec": 7.88,
+      "max_sec": 7.98,
+      "text_tts": "И чтобы сразу внести ясность: эта технологическая ДНК — не транзисторы и не логические элементы.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9674
+    },
+    {
+      "ids": [
+        19
+      ],
+      "path": "segments/00019.wav",
+      "samples": 254976,
+      "duration": 10.624,
+      "sample_rate": 24000,
+      "start": 180.54,
+      "end": 192.58,
+      "target_sec": 12.04,
+      "max_sec": 12.42,
+      "text_tts": "Это, скорее, архитектурное решение и базовый принцип работы, фундаментальный для микропроцессоров и отличающий эти чипы от других интегральных схем.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9931
+    },
+    {
+      "ids": [
+        20
+      ],
+      "path": "segments/00020.wav",
+      "samples": 66560,
+      "duration": 2.773,
+      "sample_rate": 24000,
+      "start": 192.96,
+      "end": 196.26,
+      "target_sec": 3.3,
+      "max_sec": 3.78,
+      "text_tts": "Так что оставайтесь с нами — приступим.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        21
+      ],
+      "path": "segments/00021.wav",
+      "samples": 72704,
+      "duration": 3.029,
+      "sample_rate": 24000,
+      "start": 196.74,
+      "end": 206.79,
+      "target_sec": 10.05,
+      "max_sec": 11.22,
+      "text_tts": "Это видео выходит при поддержке бриллиант.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        22
+      ],
+      "path": "segments/00022.wav",
+      "samples": 110592,
+      "duration": 4.608,
+      "sample_rate": 24000,
+      "start": 207.96,
+      "end": 212.74,
+      "target_sec": 4.78,
+      "max_sec": 5.0,
+      "text_tts": "Начнём с короткой три ди-анимированной разборки этого макбук про.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9606
+    },
+    {
+      "ids": [
+        23
+      ],
+      "path": "segments/00023.wav",
+      "samples": 240896,
+      "duration": 10.037,
+      "sample_rate": 24000,
+      "start": 212.96,
+      "end": 223.66,
+      "target_sec": 10.7,
+      "max_sec": 11.52,
+      "text_tts": "Открыв его, мы видим набор разных компонентов: тачпад, аккумуляторные элементы, динамики, вентилятор охлаждения и материнскую плату в центре.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        24
+      ],
+      "path": "segments/00024.wav",
+      "samples": 217088,
+      "duration": 9.045,
+      "sample_rate": 24000,
+      "start": 224.48,
+      "end": 233.58,
+      "target_sec": 9.1,
+      "max_sec": 9.64,
+      "text_tts": "На материнской плате установлены чипы твердотельного накопителя, или эс-эс-ди, где хранятся все ваши файлы, а также ряд других чипов.",
+      "flag": null,
+      "speed": 0.7836,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        25
+      ],
+      "path": "segments/00025.wav",
+      "samples": 145664,
+      "duration": 6.069,
+      "sample_rate": 24000,
+      "start": 234.12,
+      "end": 240.34,
+      "target_sec": 6.22,
+      "max_sec": 7.02,
+      "text_tts": "Под тепловой трубкой мы находим ди-ар-эй-эм — кратковременную рабочую память и центральный процессор.",
+      "flag": null,
+      "speed": 0.8859,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9845
+    },
+    {
+      "ids": [
+        26,
+        27
+      ],
+      "path": "segments/00026.wav",
+      "samples": 82944,
+      "duration": 3.456,
+      "sample_rate": 24000,
+      "start": 241.14,
+      "end": 243.86,
+      "target_sec": 2.72,
+      "max_sec": 3.28,
+      "text_tts": "Его также называют си-пи-ю. Давайте впаяем си-пи-ю и ди-ар-эй-эм в си-пи-ю.",
+      "flag": null,
+      "speed": 1.1,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9722
+    },
+    {
+      "ids": [
+        28
+      ],
+      "path": "segments/00028.wav",
+      "samples": 70144,
+      "duration": 2.923,
+      "sample_rate": 24000,
+      "start": 244.42,
+      "end": 247.88,
+      "target_sec": 3.46,
+      "max_sec": 4.04,
+      "text_tts": "Откроем его. Внутри мы находим три части.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        29
+      ],
+      "path": "segments/00029.wav",
+      "samples": 87552,
+      "duration": 3.648,
+      "sample_rate": 24000,
+      "start": 248.46,
+      "end": 252.16,
+      "target_sec": 3.7,
+      "max_sec": 4.24,
+      "text_tts": "Сверху — защитная крышка, которая проводит и рассеивает тепло.",
+      "flag": null,
+      "speed": 0.9158,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        30
+      ],
+      "path": "segments/00030.wav",
+      "samples": 144128,
+      "duration": 6.005,
+      "sample_rate": 24000,
+      "start": 252.7,
+      "end": 259.68,
+      "target_sec": 6.98,
+      "max_sec": 7.48,
+      "text_tts": "Снизу — интерпозер с тысячами контактных точек с обеих сторон и проводниками внутри.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        31
+      ],
+      "path": "segments/00031.wav",
+      "samples": 205568,
+      "duration": 8.565,
+      "sample_rate": 24000,
+      "start": 260.18,
+      "end": 269.96,
+      "target_sec": 9.78,
+      "max_sec": 10.22,
+      "text_tts": "А на интерпозер напаяна интегральная схема, или ИС, которую также называют кристаллом, — это функциональная часть си-пи-ю.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9871
+    },
+    {
+      "ids": [
+        32
+      ],
+      "path": "segments/00032.wav",
+      "samples": 279296,
+      "duration": 11.637,
+      "sample_rate": 24000,
+      "start": 270.4,
+      "end": 282.32,
+      "target_sec": 11.92,
+      "max_sec": 12.26,
+      "text_tts": "На кристалле видна сложная структура из миллиардов транзисторов и проводников, организованных в разные секции, например четыре высокопроизводительных вычислительных ядра,",
+      "flag": null,
+      "speed": 0.7886,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        33
+      ],
+      "path": "segments/00033.wav",
+      "samples": 174592,
+      "duration": 7.275,
+      "sample_rate": 24000,
+      "start": 282.66,
+      "end": 290.04,
+      "target_sec": 7.38,
+      "max_sec": 7.38,
+      "text_tts": "четыре энергоэффективных ядра, графические вычислительные ядра, кэш-память и множество других секций.",
+      "flag": null,
+      "speed": 0.7506,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        34
+      ],
+      "path": "segments/00034.wav",
+      "samples": 262912,
+      "duration": 10.955,
+      "sample_rate": 24000,
+      "start": 290.04,
+      "end": 302.38,
+      "target_sec": 12.34,
+      "max_sec": 12.92,
+      "text_tts": "Давайте приблизим одно из производительных ядер: оно разделено на разные функциональные блоки, которые мы подпишем и затем соберём в архитектурную схему.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        35
+      ],
+      "path": "segments/00035.wav",
+      "samples": 293632,
+      "duration": 12.235,
+      "sample_rate": 24000,
+      "start": 302.96,
+      "end": 316.06,
+      "target_sec": 13.1,
+      "max_sec": 13.3,
+      "text_tts": "Эта схема показывает, как данные и инструкции перемещаются внутри одного вычислительного ядра си-пи-ю, и хотя выглядит она сложно, к концу видео вы поймёте, как это работает.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        36,
+        37
+      ],
+      "path": "segments/00036.wav",
+      "samples": 231680,
+      "duration": 9.653,
+      "sample_rate": 24000,
+      "start": 316.26,
+      "end": 326.08,
+      "target_sec": 9.82,
+      "max_sec": 10.26,
+      "text_tts": "Но пока приблизим картинку ещё сильнее. Это наноскопический вид огромного многослойного лабиринта проводников с транзисторами в самом низу.",
+      "flag": null,
+      "speed": 0.7772,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        38
+      ],
+      "path": "segments/00038.wav",
+      "samples": 161280,
+      "duration": 6.72,
+      "sample_rate": 24000,
+      "start": 326.52,
+      "end": 333.3,
+      "target_sec": 6.78,
+      "max_sec": 7.04,
+      "text_tts": "Здесь мы видим группу из шести транзисторов, соединённых вместе для построения логического элемента эй-эн-ди.",
+      "flag": null,
+      "speed": 0.8736,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9712
+    },
+    {
+      "ids": [
+        39
+      ],
+      "path": "segments/00039.wav",
+      "samples": 211456,
+      "duration": 8.811,
+      "sample_rate": 24000,
+      "start": 333.56,
+      "end": 342.44,
+      "target_sec": 8.88,
+      "max_sec": 9.83,
+      "text_tts": "А на этом виде можно разглядеть около шестьсот пятьдесят транзисторов из шестнадцать миллиардов, из которых состоит весь чип.",
+      "flag": null,
+      "speed": 0.7665,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        40
+      ],
+      "path": "segments/00040.wav",
+      "samples": 281088,
+      "duration": 11.712,
+      "sample_rate": 24000,
+      "start": 343.39,
+      "end": 355.33,
+      "target_sec": 11.94,
+      "max_sec": 12.14,
+      "text_tts": "Чтобы понять, как миллиарды транзисторов вместе образуют си-пи-ю, способный запускать видеоигры, показывать фильмы или открывать интернет-страницы, придётся немного потрудиться.",
+      "flag": null,
+      "speed": 0.8095,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9794
+    },
+    {
+      "ids": [
+        41
+      ],
+      "path": "segments/00041.wav",
+      "samples": 43520,
+      "duration": 1.813,
+      "sample_rate": 24000,
+      "start": 355.53,
+      "end": 357.75,
+      "target_sec": 2.22,
+      "max_sec": 2.72,
+      "text_tts": "Поэтому начнём с аналогии.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        42,
+        43
+      ],
+      "path": "segments/00042.wav",
+      "samples": 255488,
+      "duration": 10.645,
+      "sample_rate": 24000,
+      "start": 358.25,
+      "end": 369.07,
+      "target_sec": 10.82,
+      "max_sec": 11.18,
+      "text_tts": "Возможно, вы слышали, что си-пи-ю похож на сверхмощный калькулятор. Эта аналогия верна лишь процентов на двадцать — в ней не хватает нескольких важных частей.",
+      "flag": null,
+      "speed": 0.7843,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9934
+    },
+    {
+      "ids": [
+        44
+      ],
+      "path": "segments/00044.wav",
+      "samples": 79616,
+      "duration": 3.317,
+      "sample_rate": 24000,
+      "start": 369.43,
+      "end": 372.77,
+      "target_sec": 3.34,
+      "max_sec": 4.24,
+      "text_tts": "Так что давайте добавим их, чтобы аналогия стала точнее.",
+      "flag": null,
+      "speed": 0.8999,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        45
+      ],
+      "path": "segments/00045.wav",
+      "samples": 135680,
+      "duration": 5.653,
+      "sample_rate": 24000,
+      "start": 373.67,
+      "end": 379.33,
+      "target_sec": 5.66,
+      "max_sec": 5.66,
+      "text_tts": "Сначала добавим стол, на котором стоит калькулятор, а также карандаш и лист бумаги.",
+      "flag": null,
+      "speed": 0.7861,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9814
+    },
+    {
+      "ids": [
+        46
+      ],
+      "path": "segments/00046.wav",
+      "samples": 225024,
+      "duration": 9.376,
+      "sample_rate": 24000,
+      "start": 379.33,
+      "end": 391.07,
+      "target_sec": 11.74,
+      "max_sec": 11.98,
+      "text_tts": "Затем добавим ряды книжных полок с тысячами книг и тележку, которая может перевозить небольшую стопку книг между полками и столом.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        47
+      ],
+      "path": "segments/00047.wav",
+      "samples": 158464,
+      "duration": 6.603,
+      "sample_rate": 24000,
+      "start": 391.31,
+      "end": 398.07,
+      "target_sec": 6.76,
+      "max_sec": 7.36,
+      "text_tts": "И наконец добавим автоматического робота, которого назовём управляющим устройством, или контроллером.",
+      "flag": null,
+      "speed": 0.8238,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        48
+      ],
+      "path": "segments/00048.wav",
+      "samples": 177408,
+      "duration": 7.392,
+      "sample_rate": 24000,
+      "start": 398.67,
+      "end": 406.11,
+      "target_sec": 7.44,
+      "max_sec": 7.74,
+      "text_tts": "Контроллер может брать книги с полок, перекладывать их на тележку и на стол, а также возвращать обратно.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        49
+      ],
+      "path": "segments/00049.wav",
+      "samples": 187136,
+      "duration": 7.797,
+      "sample_rate": 24000,
+      "start": 406.41,
+      "end": 414.67,
+      "target_sec": 8.26,
+      "max_sec": 8.86,
+      "text_tts": "Ещё контроллер умеет читать содержимое книги, писать на бумаге и в книгах, а также пользоваться калькулятором.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9907
+    },
+    {
+      "ids": [
+        50,
+        51
+      ],
+      "path": "segments/00050.wav",
+      "samples": 279296,
+      "duration": 11.637,
+      "sample_rate": 24000,
+      "start": 415.27,
+      "end": 426.97,
+      "target_sec": 11.7,
+      "max_sec": 12.08,
+      "text_tts": "Можно представлять контроллера как сверхбыстрого человека, но мы не мастера анимировать людей, поэтому вместо этого — робот. На этом у нас есть все части для нашей аналогии.",
+      "flag": null,
+      "speed": 0.7984,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        52
+      ],
+      "path": "segments/00052.wav",
+      "samples": 101120,
+      "duration": 4.213,
+      "sample_rate": 24000,
+      "start": 427.35,
+      "end": 431.57,
+      "target_sec": 4.22,
+      "max_sec": 4.64,
+      "text_tts": "Теперь посмотрим, как работает каждая часть нашей аналогии си-пи-ю.",
+      "flag": null,
+      "speed": 0.8519,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        53
+      ],
+      "path": "segments/00053.wav",
+      "samples": 156416,
+      "duration": 6.517,
+      "sample_rate": 24000,
+      "start": 431.99,
+      "end": 438.81,
+      "target_sec": 6.82,
+      "max_sec": 7.5,
+      "text_tts": "Начнём с того, что книжные полки — это накопители в вашем компьютере, например чипы эс-эс-ди.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        54
+      ],
+      "path": "segments/00054.wav",
+      "samples": 130048,
+      "duration": 5.419,
+      "sample_rate": 24000,
+      "start": 439.49,
+      "end": 445.21,
+      "target_sec": 5.72,
+      "max_sec": 6.12,
+      "text_tts": "Тележка представляет ди-ар-эй-эм, а стол и всё, что на нём, представляет си-пи-ю.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9801
+    },
+    {
+      "ids": [
+        55
+      ],
+      "path": "segments/00055.wav",
+      "samples": 233728,
+      "duration": 9.739,
+      "sample_rate": 24000,
+      "start": 445.61,
+      "end": 456.75,
+      "target_sec": 11.14,
+      "max_sec": 11.74,
+      "text_tts": "На столе си-пи-ю есть небольшое место для одной открытой книги, что похоже на весьма ограниченный объём кэш-памяти внутри самого си-пи-ю.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9556
+    },
+    {
+      "ids": [
+        56
+      ],
+      "path": "segments/00056.wav",
+      "samples": 216832,
+      "duration": 9.035,
+      "sample_rate": 24000,
+      "start": 457.35,
+      "end": 466.55,
+      "target_sec": 9.2,
+      "max_sec": 9.2,
+      "text_tts": "Далее, единственный лист бумаги представляет регистры, которые используются для хранения значений или чисел, задействованных в данный момент.",
+      "flag": null,
+      "speed": 0.8391,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        57
+      ],
+      "path": "segments/00057.wav",
+      "samples": 200448,
+      "duration": 8.352,
+      "sample_rate": 24000,
+      "start": 466.55,
+      "end": 475.49,
+      "target_sec": 8.94,
+      "max_sec": 9.44,
+      "text_tts": "А именно, на нём — четыре регистра общего назначения и ещё несколько специальных ячеек, которые мы обсудим чуть позже.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        58,
+        59
+      ],
+      "path": "segments/00058.wav",
+      "samples": 269056,
+      "duration": 11.211,
+      "sample_rate": 24000,
+      "start": 475.99,
+      "end": 487.43,
+      "target_sec": 11.44,
+      "max_sec": 11.68,
+      "text_tts": "Кроме того, карандаш нужен, чтобы писать и стирать записи на бумаге и в книгах. И наконец, калькулятор представляет арифметико-логическое устройство, или АЛУ.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9869
+    },
+    {
+      "ids": [
+        60
+      ],
+      "path": "segments/00060.wav",
+      "samples": 290560,
+      "duration": 12.107,
+      "sample_rate": 24000,
+      "start": 487.67,
+      "end": 499.85,
+      "target_sec": 12.18,
+      "max_sec": 12.52,
+      "text_tts": "Этот калькулятор-АЛУ работает в двоичной системе, то есть использует только цифры ноль и один, и умеет выполнять простые операции: складывать, вычитать или умножать два числа.",
+      "flag": null,
+      "speed": 0.7742,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9709
+    },
+    {
+      "ids": [
+        61
+      ],
+      "path": "segments/00061.wav",
+      "samples": 172032,
+      "duration": 7.168,
+      "sample_rate": 24000,
+      "start": 500.19,
+      "end": 507.45,
+      "target_sec": 7.26,
+      "max_sec": 7.42,
+      "text_tts": "У калькулятора-АЛУ есть и другие функции, которые вам, возможно, незнакомы, но они по-прежнему довольно просты.",
+      "flag": null,
+      "speed": 0.8158,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9813
+    },
+    {
+      "ids": [
+        62
+      ],
+      "path": "segments/00062.wav",
+      "samples": 235520,
+      "duration": 9.813,
+      "sample_rate": 24000,
+      "start": 507.61,
+      "end": 519.17,
+      "target_sec": 11.56,
+      "max_sec": 11.74,
+      "text_tts": "Например, он может увеличить или уменьшить число на один, или АЛУ может выполнять битовый сдвиг — по сути, добавление ноль в конец числа.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9924
+    },
+    {
+      "ids": [
+        63
+      ],
+      "path": "segments/00063.wav",
+      "samples": 194304,
+      "duration": 8.096,
+      "sample_rate": 24000,
+      "start": 519.35,
+      "end": 527.57,
+      "target_sec": 8.22,
+      "max_sec": 8.44,
+      "text_tts": "В десятичной системе битовый сдвиг похож на умножение числа на десять, а в двоичной — эквивалентен умножению на два.",
+      "flag": null,
+      "speed": 0.7635,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9955
+    },
+    {
+      "ids": [
+        64
+      ],
+      "path": "segments/00064.wav",
+      "samples": 207360,
+      "duration": 8.64,
+      "sample_rate": 24000,
+      "start": 527.79,
+      "end": 537.77,
+      "target_sec": 9.98,
+      "max_sec": 10.4,
+      "text_tts": "АЛУ также может выполнять логические операции над двумя числами, например логическое эй-эн-ди, оу-ар или исключающее ИЛИ.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9658
+    },
+    {
+      "ids": [
+        65
+      ],
+      "path": "segments/00065.wav",
+      "samples": 231168,
+      "duration": 9.632,
+      "sample_rate": 24000,
+      "start": 538.19,
+      "end": 549.23,
+      "target_sec": 11.04,
+      "max_sec": 11.34,
+      "text_tts": "Например, вот операция логического эй-эн-ди для двух двоичных чисел: видно, что результат — это эй-эн-ди для каждого разряда этих чисел.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9767
+    },
+    {
+      "ids": [
+        66
+      ],
+      "path": "segments/00066.wav",
+      "samples": 98304,
+      "duration": 4.096,
+      "sample_rate": 24000,
+      "start": 549.53,
+      "end": 554.97,
+      "target_sec": 5.44,
+      "max_sec": 5.9,
+      "text_tts": "Но что важнее, калькулятор-АЛУ умеет выполнять сравнения.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9123
+    },
+    {
+      "ids": [
+        67
+      ],
+      "path": "segments/00067.wav",
+      "samples": 171264,
+      "duration": 7.136,
+      "sample_rate": 24000,
+      "start": 555.43,
+      "end": 563.09,
+      "target_sec": 7.66,
+      "max_sec": 7.86,
+      "text_tts": "Например, можно ввести два числа и нажать кнопку сравнения, чтобы проверить, равны ли они друг другу,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        68
+      ],
+      "path": "segments/00068.wav",
+      "samples": 187136,
+      "duration": 7.797,
+      "sample_rate": 24000,
+      "start": 563.29,
+      "end": 572.41,
+      "target_sec": 9.12,
+      "max_sec": 9.64,
+      "text_tts": "и если да, поднимается флаг равенства, а остальные флаги сравнения — меньше или больше — остаются опущенными.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        69
+      ],
+      "path": "segments/00069.wav",
+      "samples": 176128,
+      "duration": 7.339,
+      "sample_rate": 24000,
+      "start": 572.93,
+      "end": 580.45,
+      "target_sec": 7.52,
+      "max_sec": 8.47,
+      "text_tts": "Наконец, у дисплея калькулятора-АЛУ, на который выводится результат, есть особое название — аккумулятор.",
+      "flag": null,
+      "speed": 0.7523,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9798
+    },
+    {
+      "ids": [
+        70
+      ],
+      "path": "segments/00070.wav",
+      "samples": 128256,
+      "duration": 5.344,
+      "sample_rate": 24000,
+      "start": 581.4,
+      "end": 586.76,
+      "target_sec": 5.36,
+      "max_sec": 5.92,
+      "text_tts": "Итак, теперь, когда мы разобрали все части этой аналогии, как всё это работает вместе?",
+      "flag": null,
+      "speed": 0.8521,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        71
+      ],
+      "path": "segments/00071.wav",
+      "samples": 276992,
+      "duration": 11.541,
+      "sample_rate": 24000,
+      "start": 587.32,
+      "end": 599.24,
+      "target_sec": 11.92,
+      "max_sec": 12.41,
+      "text_tts": "Первый шаг — загрузить программу, которую мы хотим запустить: это похоже на перенос набора книг с полок на тележку, а затем одной книги — на стол, где её открывают.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        72
+      ],
+      "path": "segments/00072.wav",
+      "samples": 190720,
+      "duration": 7.947,
+      "sample_rate": 24000,
+      "start": 599.73,
+      "end": 607.87,
+      "target_sec": 8.14,
+      "max_sec": 8.78,
+      "text_tts": "Важно отметить, что и тележка ди-ар-эй-эм, и кэш-память на столе — это временные хранилища с ограниченным объёмом,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        73
+      ],
+      "path": "segments/00073.wav",
+      "samples": 155136,
+      "duration": 6.464,
+      "sample_rate": 24000,
+      "start": 608.51,
+      "end": 615.09,
+      "target_sec": 6.58,
+      "max_sec": 7.34,
+      "text_tts": "тогда как книжные полки эс-эс-ди вмещают гораздо больше и представляют собой полупостоянное долговременное хранилище.",
+      "flag": null,
+      "speed": 0.9762,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        74
+      ],
+      "path": "segments/00074.wav",
+      "samples": 120320,
+      "duration": 5.013,
+      "sample_rate": 24000,
+      "start": 615.85,
+      "end": 621.47,
+      "target_sec": 5.62,
+      "max_sec": 6.14,
+      "text_tts": "Кроме того, когда компьютер выключен, в ди-ар-эй-эм и в си-пи-ю книг нет.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9857
+    },
+    {
+      "ids": [
+        75
+      ],
+      "path": "segments/00075.wav",
+      "samples": 139264,
+      "duration": 5.803,
+      "sample_rate": 24000,
+      "start": 621.99,
+      "end": 627.87,
+      "target_sec": 5.88,
+      "max_sec": 6.71,
+      "text_tts": "Но когда компьютер включается, тележка и стол начинают очень активно перекладывать книги.",
+      "flag": null,
+      "speed": 0.8269,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        76
+      ],
+      "path": "segments/00076.wav",
+      "samples": 69120,
+      "duration": 2.88,
+      "sample_rate": 24000,
+      "start": 628.7,
+      "end": 631.62,
+      "target_sec": 2.92,
+      "max_sec": 3.46,
+      "text_tts": "Давайте заглянем в содержимое одной из книг.",
+      "flag": null,
+      "speed": 0.8174,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        77
+      ],
+      "path": "segments/00077.wav",
+      "samples": 86016,
+      "duration": 3.584,
+      "sample_rate": 24000,
+      "start": 632.16,
+      "end": 636.76,
+      "target_sec": 4.6,
+      "max_sec": 5.15,
+      "text_tts": "По сути, есть два типа страниц: инструкции и данные.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        78
+      ],
+      "path": "segments/00078.wav",
+      "samples": 171008,
+      "duration": 7.125,
+      "sample_rate": 24000,
+      "start": 637.31,
+      "end": 644.61,
+      "target_sec": 7.3,
+      "max_sec": 7.6,
+      "text_tts": "Инструкции можно представить как шаги в кулинарном рецепте, пронумерованные по порядку на страницах.",
+      "flag": null,
+      "speed": 0.7508,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        79
+      ],
+      "path": "segments/00079.wav",
+      "samples": 217600,
+      "duration": 9.067,
+      "sample_rate": 24000,
+      "start": 644.91,
+      "end": 654.09,
+      "target_sec": 9.18,
+      "max_sec": 9.81,
+      "text_tts": "А страницы данных содержат список адресов со значениями, хранящимися по каждому адресу, — это как ингредиенты, которые идут в сам рецепт.",
+      "flag": null,
+      "speed": 0.8057,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        80,
+        81
+      ],
+      "path": "segments/00080.wav",
+      "samples": 269056,
+      "duration": 11.211,
+      "sample_rate": 24000,
+      "start": 654.72,
+      "end": 666.24,
+      "target_sec": 11.52,
+      "max_sec": 11.9,
+      "text_tts": "Как и в готовке, нужны и рецепт, и ингредиенты, чтобы всё получилось. И даже из нескольких ингредиентов можно составить десятки разных блюд по разным рецептам.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        82
+      ],
+      "path": "segments/00082.wav",
+      "samples": 195840,
+      "duration": 8.16,
+      "sample_rate": 24000,
+      "start": 666.62,
+      "end": 675.94,
+      "target_sec": 9.32,
+      "max_sec": 10.12,
+      "text_tts": "Но чтобы не городить аналогию внутри, давайте отбросим кулинарную и сосредоточимся на книгах, столе и калькуляторе.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9867
+    },
+    {
+      "ids": [
+        83
+      ],
+      "path": "segments/00083.wav",
+      "samples": 222208,
+      "duration": 9.259,
+      "sample_rate": 24000,
+      "start": 676.74,
+      "end": 686.12,
+      "target_sec": 9.38,
+      "max_sec": 10.03,
+      "text_tts": "Начнём с начала этой программы и откроем страницу один, инструкцию один, которая называется лоуд и является самым распространённым типом инструкции.",
+      "flag": null,
+      "speed": 0.8607,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        84
+      ],
+      "path": "segments/00084.wav",
+      "samples": 122624,
+      "duration": 5.109,
+      "sample_rate": 24000,
+      "start": 686.77,
+      "end": 691.89,
+      "target_sec": 5.12,
+      "max_sec": 5.7,
+      "text_tts": "Эта лоуд-инструкция велит открыть страницы данных и найти конкретный адрес.",
+      "flag": null,
+      "speed": 0.8,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.973
+    },
+    {
+      "ids": [
+        85
+      ],
+      "path": "segments/00085.wav",
+      "samples": 189440,
+      "duration": 7.893,
+      "sample_rate": 24000,
+      "start": 692.47,
+      "end": 700.43,
+      "target_sec": 7.96,
+      "max_sec": 7.96,
+      "text_tts": "Затем мы копируем значение, хранящееся по этому адресу, и записываем его в один из регистров общего назначения на листе.",
+      "flag": null,
+      "speed": 0.8107,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9829
+    },
+    {
+      "ids": [
+        86
+      ],
+      "path": "segments/00086.wav",
+      "samples": 167680,
+      "duration": 6.987,
+      "sample_rate": 24000,
+      "start": 700.43,
+      "end": 709.97,
+      "target_sec": 9.54,
+      "max_sec": 10.0,
+      "text_tts": "Завершив инструкцию один, переходим к инструкции два — увеличить значение в регистре ноль на один.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        87
+      ],
+      "path": "segments/00087.wav",
+      "samples": 112384,
+      "duration": 4.683,
+      "sample_rate": 24000,
+      "start": 710.43,
+      "end": 715.79,
+      "target_sec": 5.36,
+      "max_sec": 5.89,
+      "text_tts": "Поэтому мы подаём значение в калькулятор-АЛУ и нажимаем плюс один.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        88
+      ],
+      "path": "segments/00088.wav",
+      "samples": 304624,
+      "duration": 12.693,
+      "sample_rate": 24000,
+      "start": 716.32,
+      "end": 729.68,
+      "target_sec": 13.36,
+      "max_sec": 13.36,
+      "text_tts": "Третья инструкция, называемая стор, используется, чтобы сохранить результат с дисплея-аккумулятора калькулятора обратно на страницы данных, в тот же адрес, где значение было раньше.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9687
+    },
+    {
+      "ids": [
+        89
+      ],
+      "path": "segments/00089.wav",
+      "samples": 143360,
+      "duration": 5.973,
+      "sample_rate": 24000,
+      "start": 729.68,
+      "end": 735.78,
+      "target_sec": 6.1,
+      "max_sec": 6.86,
+      "text_tts": "Эти простые, но очень распространённые инструкции эквивалентны вот этой строке кода.",
+      "flag": null,
+      "speed": 0.7536,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        90
+      ],
+      "path": "segments/00090.wav",
+      "samples": 257536,
+      "duration": 10.731,
+      "sample_rate": 24000,
+      "start": 736.54,
+      "end": 748.22,
+      "target_sec": 11.68,
+      "max_sec": 12.38,
+      "text_tts": "Дальше мы переходим к инструкции четыре, выполняем её, затем к инструкции пять и так далее, продвигаясь по списку инструкций, который тянется и тянется.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        91
+      ],
+      "path": "segments/00091.wav",
+      "samples": 217856,
+      "duration": 9.077,
+      "sample_rate": 24000,
+      "start": 748.92,
+      "end": 758.1,
+      "target_sec": 9.18,
+      "max_sec": 9.18,
+      "text_tts": "Чтобы отслеживать, какую инструкцию нужно выполнить следующей, мы используем одну из специальных ячеек на листе бумаги, которую упоминали ранее,",
+      "flag": null,
+      "speed": 0.8538,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9714
+    },
+    {
+      "ids": [
+        92,
+        93
+      ],
+      "path": "segments/00092.wav",
+      "samples": 190464,
+      "duration": 7.936,
+      "sample_rate": 24000,
+      "start": 758.1,
+      "end": 766.18,
+      "target_sec": 8.08,
+      "max_sec": 8.4,
+      "text_tts": "которая называется счётчиком команд, или пи-си, также называемым регистром адреса инструкции, или указателем инструкций.",
+      "flag": null,
+      "speed": 0.8096,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9957
+    },
+    {
+      "ids": [
+        94
+      ],
+      "path": "segments/00094.wav",
+      "samples": 190720,
+      "duration": 7.947,
+      "sample_rate": 24000,
+      "start": 766.5,
+      "end": 776.1,
+      "target_sec": 9.6,
+      "max_sec": 10.08,
+      "text_tts": "Поскольку сейчас пи-си равен пять, мы находим инструкцию пять, выполняем её и увеличиваем счётчик команд на один.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        95
+      ],
+      "path": "segments/00095.wav",
+      "samples": 103936,
+      "duration": 4.331,
+      "sample_rate": 24000,
+      "start": 776.58,
+      "end": 781.02,
+      "target_sec": 4.44,
+      "max_sec": 4.9,
+      "text_tts": "Следовательно, следующей инструкцией для выполнения будет инструкция шесть.",
+      "flag": null,
+      "speed": 0.9358,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        96
+      ],
+      "path": "segments/00096.wav",
+      "samples": 160768,
+      "duration": 6.699,
+      "sample_rate": 24000,
+      "start": 781.48,
+      "end": 788.5,
+      "target_sec": 7.02,
+      "max_sec": 7.91,
+      "text_tts": "Но что, если после выполнения инструкции шесть мы хотим сразу перейти к инструкции сорок два?",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        97
+      ],
+      "path": "segments/00097.wav",
+      "samples": 243968,
+      "duration": 10.165,
+      "sample_rate": 24000,
+      "start": 789.39,
+      "end": 799.69,
+      "target_sec": 10.3,
+      "max_sec": 10.78,
+      "text_tts": "Для этого мы используем инструкцию джумп в позиции семь, которая напрямую устанавливает в счётчике команд новое значение — в данном случае сорок два.",
+      "flag": null,
+      "speed": 0.7867,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        98
+      ],
+      "path": "segments/00098.wav",
+      "samples": 251392,
+      "duration": 10.475,
+      "sample_rate": 24000,
+      "start": 800.17,
+      "end": 811.53,
+      "target_sec": 11.36,
+      "max_sec": 11.52,
+      "text_tts": "В итоге последовательность инструкций будет такой: пять, шесть, семь — это инструкция джумп, — затем сорок два, сорок три, сорок четыре и так далее.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9927
+    },
+    {
+      "ids": [
+        99
+      ],
+      "path": "segments/00099.wav",
+      "samples": 229632,
+      "duration": 9.568,
+      "sample_rate": 24000,
+      "start": 811.69,
+      "end": 821.49,
+      "target_sec": 9.8,
+      "max_sec": 10.32,
+      "text_tts": "Похожий набор инструкций называется условным переходом (кондишнал бранч) и используется для реализации условий иф, циклов и другого условного кода.",
+      "flag": null,
+      "speed": 0.8178,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        100,
+        101
+      ],
+      "path": "segments/00100.wav",
+      "samples": 228608,
+      "duration": 9.525,
+      "sample_rate": 24000,
+      "start": 822.01,
+      "end": 833.46,
+      "target_sec": 11.45,
+      "max_sec": 11.83,
+      "text_tts": "Возьмём пример цикла фор с несколькими простыми строками кода внутри. Проще говоря, этот цикл повторяет код внутри себя четыре раза.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9732
+    },
+    {
+      "ids": [
+        102
+      ],
+      "path": "segments/00102.wav",
+      "samples": 151040,
+      "duration": 6.293,
+      "sample_rate": 24000,
+      "start": 833.84,
+      "end": 840.46,
+      "target_sec": 6.62,
+      "max_sec": 6.68,
+      "text_tts": "Вот соответствующие инструкции для цикла фор вместе с инструкциями для кода внутри него,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9379
+    },
+    {
+      "ids": [
+        103
+      ],
+      "path": "segments/00103.wav",
+      "samples": 167680,
+      "duration": 6.987,
+      "sample_rate": 24000,
+      "start": 840.52,
+      "end": 847.52,
+      "target_sec": 7.0,
+      "max_sec": 7.5,
+      "text_tts": "и мы раскрасили каждый элемент, чтобы было видно, какие именно строки кода дают какие инструкции.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        104
+      ],
+      "path": "segments/00104.wav",
+      "samples": 211712,
+      "duration": 8.821,
+      "sample_rate": 24000,
+      "start": 848.02,
+      "end": 856.88,
+      "target_sec": 8.86,
+      "max_sec": 9.34,
+      "text_tts": "Позже в этом видео мы обсудим, как компиляторы превращают код в инструкции, а пока сосредоточимся на цикле фор и его инструкциях.",
+      "flag": null,
+      "speed": 0.7816,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9805
+    },
+    {
+      "ids": [
+        105
+      ],
+      "path": "segments/00105.wav",
+      "samples": 152064,
+      "duration": 6.336,
+      "sample_rate": 24000,
+      "start": 857.36,
+      "end": 864.12,
+      "target_sec": 6.76,
+      "max_sec": 7.44,
+      "text_tts": "А именно, вот здесь ай устанавливается в ноль и сохраняется по адресу на страницах данных.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9829
+    },
+    {
+      "ids": [
+        106,
+        107
+      ],
+      "path": "segments/00106.wav",
+      "samples": 220672,
+      "duration": 9.195,
+      "sample_rate": 24000,
+      "start": 864.8,
+      "end": 875.36,
+      "target_sec": 10.56,
+      "max_sec": 10.74,
+      "text_tts": "Здесь ай загружается из этого адреса и увеличивается на один, а вот здесь — содержимое самого цикла. Сверху видны три инструкции.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        108
+      ],
+      "path": "segments/00108.wav",
+      "samples": 73472,
+      "duration": 3.061,
+      "sample_rate": 24000,
+      "start": 875.54,
+      "end": 879.82,
+      "target_sec": 4.28,
+      "max_sec": 4.8,
+      "text_tts": "лоуд, компар и бранч гритер тан ор эквал то.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 43,
+      "attempts": 2,
+      "synth_sim": 0.9425
+    },
+    {
+      "ids": [
+        109
+      ],
+      "path": "segments/00109.wav",
+      "samples": 104448,
+      "duration": 4.352,
+      "sample_rate": 24000,
+      "start": 880.34,
+      "end": 885.88,
+      "target_sec": 5.54,
+      "max_sec": 5.96,
+      "text_tts": "лоуд сначала берёт значение ай и помещает его в регистр ноль.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        110
+      ],
+      "path": "segments/00110.wav",
+      "samples": 234752,
+      "duration": 9.781,
+      "sample_rate": 24000,
+      "start": 886.3,
+      "end": 897.86,
+      "target_sec": 11.56,
+      "max_sec": 11.86,
+      "text_tts": "компар подаёт ай из регистра ноль и значение четыре в АЛУ и сравнивает их, в результате чего срабатывают соответствующие флаги сравнения.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9853
+    },
+    {
+      "ids": [
+        111
+      ],
+      "path": "segments/00111.wav",
+      "samples": 240896,
+      "duration": 10.037,
+      "sample_rate": 24000,
+      "start": 898.16,
+      "end": 910.98,
+      "target_sec": 12.82,
+      "max_sec": 13.14,
+      "text_tts": "Далее бранч гритер тан ор эквал то проверяет, включён ли флаг «больше» или флаг «равно», и если да, устанавливает счётчик команд в двадцать три,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9742
+    },
+    {
+      "ids": [
+        112
+      ],
+      "path": "segments/00112.wav",
+      "samples": 79616,
+      "duration": 3.317,
+      "sample_rate": 24000,
+      "start": 911.3,
+      "end": 914.8,
+      "target_sec": 3.5,
+      "max_sec": 3.7,
+      "text_tts": "что соответствует завершению и выходу из цикла.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        113
+      ],
+      "path": "segments/00113.wav",
+      "samples": 222464,
+      "duration": 9.269,
+      "sample_rate": 24000,
+      "start": 915.0,
+      "end": 925.68,
+      "target_sec": 10.68,
+      "max_sec": 11.06,
+      "text_tts": "Но когда ай меньше четыре, эти флаги не срабатывают, и цикл продолжается, пока не доходит до инструкции джумп по адресу двадцать два,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9922
+    },
+    {
+      "ids": [
+        114,
+        115
+      ],
+      "path": "segments/00114.wav",
+      "samples": 234752,
+      "duration": 9.781,
+      "sample_rate": 24000,
+      "start": 926.06,
+      "end": 936.94,
+      "target_sec": 10.88,
+      "max_sec": 11.36,
+      "text_tts": "где джумп устанавливает счётчик команд в шесть, что соответствует началу цикла фор. В итоге цикл повторится в общей сложности четыре раза.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.967
+    },
+    {
+      "ids": [
+        116
+      ],
+      "path": "segments/00116.wav",
+      "samples": 265472,
+      "duration": 11.061,
+      "sample_rate": 24000,
+      "start": 937.42,
+      "end": 948.84,
+      "target_sec": 11.42,
+      "max_sec": 11.64,
+      "text_tts": "Обратите внимание, что код слева написан на си++, тогда как реальные инструкции, которые выполняет ваш си-пи-ю, представлены на двоичном языке — машинном коде,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9868
+    },
+    {
+      "ids": [
+        117
+      ],
+      "path": "segments/00117.wav",
+      "samples": 206336,
+      "duration": 8.597,
+      "sample_rate": 24000,
+      "start": 949.06,
+      "end": 957.76,
+      "target_sec": 8.7,
+      "max_sec": 9.0,
+      "text_tts": "а частично читаемая версия этих инструкций называется ассемблером, хотя мы немного изменили этот ассемблер, чтобы сделать его понятнее.",
+      "flag": null,
+      "speed": 0.8467,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        118
+      ],
+      "path": "segments/00118.wav",
+      "samples": 198656,
+      "duration": 8.277,
+      "sample_rate": 24000,
+      "start": 958.06,
+      "end": 966.46,
+      "target_sec": 8.4,
+      "max_sec": 8.84,
+      "text_tts": "Интересный момент: учитывая всё, что умеет делать компьютер, можно подумать, что существуют десятки тысяч разных инструкций.",
+      "flag": null,
+      "speed": 0.7998,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        119
+      ],
+      "path": "segments/00119.wav",
+      "samples": 142848,
+      "duration": 5.952,
+      "sample_rate": 24000,
+      "start": 966.9,
+      "end": 972.87,
+      "target_sec": 5.97,
+      "max_sec": 6.69,
+      "text_tts": "На самом деле процессор шесть тысяч пятьсот два в эппл ии одна тысяча девятьсот восемьдесят три года",
+      "flag": null,
+      "speed": 0.9082,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9697
+    },
+    {
+      "ids": [
+        120
+      ],
+      "path": "segments/00120.wav",
+      "samples": 235776,
+      "duration": 9.824,
+      "sample_rate": 24000,
+      "start": 973.59,
+      "end": 983.57,
+      "target_sec": 9.98,
+      "max_sec": 10.58,
+      "text_tts": "мог выполнять всего пятьдесят шесть разных инструкций, тогда как современный чип эм один в макбук про способен выполнять триста пятьдесят четыре инструкции.",
+      "flag": null,
+      "speed": 0.8533,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9967
+    },
+    {
+      "ids": [
+        121
+      ],
+      "path": "segments/00121.wav",
+      "samples": 208384,
+      "duration": 8.683,
+      "sample_rate": 24000,
+      "start": 984.17,
+      "end": 993.21,
+      "target_sec": 9.04,
+      "max_sec": 9.46,
+      "text_tts": "Вот список всех инструкций, которые может выполнить каждый чип, и если приглядеться, большинство из них... довольно простые.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9915
+    },
+    {
+      "ids": [
+        122
+      ],
+      "path": "segments/00122.wav",
+      "samples": 55040,
+      "duration": 2.293,
+      "sample_rate": 24000,
+      "start": 993.63,
+      "end": 995.97,
+      "target_sec": 2.34,
+      "max_sec": 2.93,
+      "text_tts": "Давайте на секунду задумаемся об этом.",
+      "flag": null,
+      "speed": 0.8815,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        123
+      ],
+      "path": "segments/00123.wav",
+      "samples": 224768,
+      "duration": 9.365,
+      "sample_rate": 24000,
+      "start": 996.56,
+      "end": 1006.16,
+      "target_sec": 9.6,
+      "max_sec": 10.0,
+      "text_tts": "Абсолютно всё, что вы делаете на компьютере, можно построить, используя лишь разные последовательности из триста пятьдесят четыре инструкций.",
+      "flag": null,
+      "speed": 0.8011,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        124
+      ],
+      "path": "segments/00124.wav",
+      "samples": 180992,
+      "duration": 7.541,
+      "sample_rate": 24000,
+      "start": 1006.56,
+      "end": 1014.94,
+      "target_sec": 8.38,
+      "max_sec": 9.14,
+      "text_tts": "Однако во многих программах — миллионы и миллионы строк инструкций, и будем надеяться, что багов в них нет.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        125
+      ],
+      "path": "segments/00125.wav",
+      "samples": 145664,
+      "duration": 6.069,
+      "sample_rate": 24000,
+      "start": 1015.7,
+      "end": 1022.96,
+      "target_sec": 7.26,
+      "max_sec": 7.76,
+      "text_tts": "Итак, обсудив набор возможных инструкций, продолжим разбираться, как работают си-пи-ю.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        126
+      ],
+      "path": "segments/00126.wav",
+      "samples": 104192,
+      "duration": 4.341,
+      "sample_rate": 24000,
+      "start": 1023.46,
+      "end": 1027.86,
+      "target_sec": 4.4,
+      "max_sec": 4.96,
+      "text_tts": "Чтобы выполнить инструкцию, всегда требуются три ключевых шага.",
+      "flag": null,
+      "speed": 0.7835,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9836
+    },
+    {
+      "ids": [
+        127
+      ],
+      "path": "segments/00127.wav",
+      "samples": 71424,
+      "duration": 2.976,
+      "sample_rate": 24000,
+      "start": 1028.42,
+      "end": 1031.0,
+      "target_sec": 2.58,
+      "max_sec": 3.07,
+      "text_tts": "фетч, декоуд и эксекют — выборка, декодирование и выполнение.",
+      "flag": null,
+      "speed": 1.075,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9636
+    },
+    {
+      "ids": [
+        128
+      ],
+      "path": "segments/00128.wav",
+      "samples": 232192,
+      "duration": 9.675,
+      "sample_rate": 24000,
+      "start": 1031.49,
+      "end": 1042.05,
+      "target_sec": 10.56,
+      "max_sec": 10.92,
+      "text_tts": "Первый шаг — фетч: контроллер использует значение счётчика команд, чтобы найти на страницах инструкций в книге нужный адрес инструкции.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9923
+    },
+    {
+      "ids": [
+        129
+      ],
+      "path": "segments/00129.wav",
+      "samples": 217088,
+      "duration": 9.045,
+      "sample_rate": 24000,
+      "start": 1042.41,
+      "end": 1051.61,
+      "target_sec": 9.2,
+      "max_sec": 9.81,
+      "text_tts": "Затем контроллер копирует найденную по этому адресу инструкцию в специальную ячейку — регистр текущей инструкции, или си-ай-ар.",
+      "flag": null,
+      "speed": 0.7527,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9762
+    },
+    {
+      "ids": [
+        130
+      ],
+      "path": "segments/00130.wav",
+      "samples": 107008,
+      "duration": 4.459,
+      "sample_rate": 24000,
+      "start": 1052.22,
+      "end": 1057.16,
+      "target_sec": 4.94,
+      "max_sec": 5.28,
+      "text_tts": "Одновременно контроллер увеличивает счётчик команд на единицу.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        131
+      ],
+      "path": "segments/00131.wav",
+      "samples": 173824,
+      "duration": 7.243,
+      "sample_rate": 24000,
+      "start": 1057.5,
+      "end": 1064.86,
+      "target_sec": 7.36,
+      "max_sec": 7.54,
+      "text_tts": "Второй шаг — декоуд: на этом этапе текущая инструкция подаётся в схему, называемую дешифратором инструкций.",
+      "flag": null,
+      "speed": 0.7927,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        132
+      ],
+      "path": "segments/00132.wav",
+      "samples": 125440,
+      "duration": 5.227,
+      "sample_rate": 24000,
+      "start": 1065.04,
+      "end": 1071.16,
+      "target_sec": 6.12,
+      "max_sec": 6.38,
+      "text_tts": "В нашей аналогии этот дешифратор — ключевая часть контроллера, и, по сути,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        133
+      ],
+      "path": "segments/00133.wav",
+      "samples": 285696,
+      "duration": 11.904,
+      "sample_rate": 24000,
+      "start": 1071.42,
+      "end": 1084.92,
+      "target_sec": 13.5,
+      "max_sec": 14.22,
+      "text_tts": "это схема, которая считывает инструкцию, интерпретирует, что именно делает её машинный код, и одновременно формирует управляющие сигналы для её корректного выполнения.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9938
+    },
+    {
+      "ids": [
+        134
+      ],
+      "path": "segments/00134.wav",
+      "samples": 14592,
+      "duration": 0.608,
+      "sample_rate": 24000,
+      "start": 1085.64,
+      "end": 1086.5,
+      "target_sec": 0.86,
+      "max_sec": 1.2,
+      "text_tts": "А именно,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        135
+      ],
+      "path": "segments/00135.wav",
+      "samples": 328944,
+      "duration": 13.706,
+      "sample_rate": 24000,
+      "start": 1086.84,
+      "end": 1100.96,
+      "target_sec": 14.12,
+      "max_sec": 14.82,
+      "text_tts": "эта схема дешифратора инструкций использует двоичные значения инструкции и невероятно сложную комбинацию логических элементов, чтобы сформировать нужные управляющие сигналы, которые затем рассылаются разным узлам си-пи-ю.",
+      "flag": null,
+      "speed": 0.8619,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9954
+    },
+    {
+      "ids": [
+        136
+      ],
+      "path": "segments/00136.wav",
+      "samples": 172288,
+      "duration": 7.179,
+      "sample_rate": 24000,
+      "start": 1101.66,
+      "end": 1109.86,
+      "target_sec": 8.2,
+      "max_sec": 8.88,
+      "text_tts": "Дешифраторы инструкций — одна из самых сложных частей си-пи-ю, но вот пример с упрощённым объяснением.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        137
+      ],
+      "path": "segments/00137.wav",
+      "samples": 201472,
+      "duration": 8.395,
+      "sample_rate": 24000,
+      "start": 1110.54,
+      "end": 1119.16,
+      "target_sec": 8.62,
+      "max_sec": 9.01,
+      "text_tts": "Допустим, у нас в регистре текущей инструкции, си-ай-ар, находится инструкция адд, и она подаётся в дешифратор инструкций.",
+      "flag": null,
+      "speed": 0.7555,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9785
+    },
+    {
+      "ids": [
+        138
+      ],
+      "path": "segments/00138.wav",
+      "samples": 122880,
+      "duration": 5.12,
+      "sample_rate": 24000,
+      "start": 1119.55,
+      "end": 1125.35,
+      "target_sec": 5.8,
+      "max_sec": 6.0,
+      "text_tts": "Первая часть двоичной инструкции указывает, что нужно использовать АЛУ.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9855
+    },
+    {
+      "ids": [
+        139
+      ],
+      "path": "segments/00139.wav",
+      "samples": 116736,
+      "duration": 4.864,
+      "sample_rate": 24000,
+      "start": 1125.55,
+      "end": 1131.69,
+      "target_sec": 6.14,
+      "max_sec": 6.42,
+      "text_tts": "После выбора АЛУ следующие три бита указывают, что нужна функция адд,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9403
+    },
+    {
+      "ids": [
+        140
+      ],
+      "path": "segments/00140.wav",
+      "samples": 195840,
+      "duration": 8.16,
+      "sample_rate": 24000,
+      "start": 1131.97,
+      "end": 1142.17,
+      "target_sec": 10.2,
+      "max_sec": 11.31,
+      "text_tts": "а последние четыре бита инструкции указывают, что значения из регистра ноль и регистра один нужно направить в АЛУ.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.955
+    },
+    {
+      "ids": [
+        141
+      ],
+      "path": "segments/00141.wav",
+      "samples": 161536,
+      "duration": 6.731,
+      "sample_rate": 24000,
+      "start": 1143.28,
+      "end": 1150.9,
+      "target_sec": 7.62,
+      "max_sec": 7.8,
+      "text_tts": "Декодирование инструкций на самом деле гораздо сложнее, но перейдём к третьему шагу — эксекют.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9945
+    },
+    {
+      "ids": [
+        142
+      ],
+      "path": "segments/00142.wav",
+      "samples": 322800,
+      "duration": 13.45,
+      "sample_rate": 24000,
+      "start": 1151.08,
+      "end": 1164.94,
+      "target_sec": 13.86,
+      "max_sec": 14.3,
+      "text_tts": "На этапе эксекют, если продолжить наш пример, управляющие сигналы от дешифратора инструкций и сложный набор синхронизирующих электрических сигналов сначала передают значение из регистра ноль",
+      "flag": null,
+      "speed": 0.7547,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        143
+      ],
+      "path": "segments/00143.wav",
+      "samples": 70912,
+      "duration": 2.955,
+      "sample_rate": 24000,
+      "start": 1165.38,
+      "end": 1168.78,
+      "target_sec": 3.4,
+      "max_sec": 3.4,
+      "text_tts": "а затем значение из регистра один — в АЛУ.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9367
+    },
+    {
+      "ids": [
+        144
+      ],
+      "path": "segments/00144.wav",
+      "samples": 345584,
+      "duration": 14.399,
+      "sample_rate": 24000,
+      "start": 1168.78,
+      "end": 1183.64,
+      "target_sec": 14.86,
+      "max_sec": 15.08,
+      "text_tts": "Синхронизирующие сигналы учитывают время, которое требуется электрическому сигналу, чтобы дойти от регистров до АЛУ, и время, за которое транзисторы и логические элементы меняют своё состояние, — это обеспечивает правильный результат на выходе.",
+      "flag": null,
+      "speed": 0.8963,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.981
+    },
+    {
+      "ids": [
+        145
+      ],
+      "path": "segments/00145.wav",
+      "samples": 260352,
+      "duration": 10.848,
+      "sample_rate": 24000,
+      "start": 1183.86,
+      "end": 1196.54,
+      "target_sec": 12.68,
+      "max_sec": 13.04,
+      "text_tts": "После подачи значений АЛУ складывает два числа, и следующий синхронизирующий сигнал сохраняет результат в аккумуляторе, завершая тем самым шаг эксекют.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9933
+    },
+    {
+      "ids": [
+        146
+      ],
+      "path": "segments/00146.wav",
+      "samples": 283136,
+      "duration": 11.797,
+      "sample_rate": 24000,
+      "start": 1196.9,
+      "end": 1210.9,
+      "target_sec": 14.0,
+      "max_sec": 14.6,
+      "text_tts": "Эти три шага — фетч, декоуд и эксекют — нужны для выполнения одной строки инструкций, а после её завершения шаги повторяются, но уже с новым значением счётчика команд.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        147
+      ],
+      "path": "segments/00147.wav",
+      "samples": 127232,
+      "duration": 5.301,
+      "sample_rate": 24000,
+      "start": 1211.5,
+      "end": 1218.04,
+      "target_sec": 6.54,
+      "max_sec": 6.98,
+      "text_tts": "По сути, фетч, декоуд и эксекют образуют цикл — давайте пройдём его ещё раз.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.951
+    },
+    {
+      "ids": [
+        148
+      ],
+      "path": "segments/00148.wav",
+      "samples": 272640,
+      "duration": 11.36,
+      "sample_rate": 24000,
+      "start": 1218.48,
+      "end": 1230.34,
+      "target_sec": 11.86,
+      "max_sec": 12.22,
+      "text_tts": "На этапе фетч контроллер использует значение счётчика команд, чтобы получить нужную инструкцию, помещает её в си-ай-ар, а счётчик команд увеличивается на единицу.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9968
+    },
+    {
+      "ids": [
+        149
+      ],
+      "path": "segments/00149.wav",
+      "samples": 291328,
+      "duration": 12.139,
+      "sample_rate": 24000,
+      "start": 1230.7,
+      "end": 1243.04,
+      "target_sec": 12.34,
+      "max_sec": 13.2,
+      "text_tts": "Далее, на этапе декоуд, двоичный код инструкции подаётся в дешифратор инструкций, где сложный набор логических элементов формирует нужные управляющие сигналы для этой инструкции.",
+      "flag": null,
+      "speed": 0.788,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9943
+    },
+    {
+      "ids": [
+        150
+      ],
+      "path": "segments/00150.wav",
+      "samples": 157440,
+      "duration": 6.56,
+      "sample_rate": 24000,
+      "start": 1243.9,
+      "end": 1250.64,
+      "target_sec": 6.74,
+      "max_sec": 7.0,
+      "text_tts": "Наконец, на этапе эксекют инструкция выполняется с использованием управляющих и синхронизирующих сигналов,",
+      "flag": null,
+      "speed": 0.87,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        151
+      ],
+      "path": "segments/00151.wav",
+      "samples": 300800,
+      "duration": 12.533,
+      "sample_rate": 24000,
+      "start": 1250.9,
+      "end": 1264.62,
+      "target_sec": 13.72,
+      "max_sec": 13.9,
+      "text_tts": "и в данном случае значение из аккумулятора записывается обратно в ячейку памяти, что в нашей аналогии похоже на запись значения с дисплея калькулятора в место с данными в книге.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9856
+    },
+    {
+      "ids": [
+        152
+      ],
+      "path": "segments/00152.wav",
+      "samples": 181760,
+      "duration": 7.573,
+      "sample_rate": 24000,
+      "start": 1264.8,
+      "end": 1272.84,
+      "target_sec": 8.04,
+      "max_sec": 8.53,
+      "text_tts": "Затем цикл фетч, декоуд, эксекют снова повторяется, уже со следующим значением счётчика команд, и так далее.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9952
+    },
+    {
+      "ids": [
+        153
+      ],
+      "path": "segments/00153.wav",
+      "samples": 214528,
+      "duration": 8.939,
+      "sample_rate": 24000,
+      "start": 1273.33,
+      "end": 1283.95,
+      "target_sec": 10.62,
+      "max_sec": 10.94,
+      "text_tts": "Цикл фетч, декоуд, эксекют используется в каждом процессоре — будь то шесть тысяч пятьсот два в эппл ии или эм один в макбук про.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.996
+    },
+    {
+      "ids": [
+        154
+      ],
+      "path": "segments/00154.wav",
+      "samples": 157184,
+      "duration": 6.549,
+      "sample_rate": 24000,
+      "start": 1284.27,
+      "end": 1293.95,
+      "target_sec": 9.68,
+      "max_sec": 10.0,
+      "text_tts": "Но, конечно, различий много: размер кэша, регистры, функции калькулятора-АЛУ и многое другое.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9551
+    },
+    {
+      "ids": [
+        155
+      ],
+      "path": "segments/00155.wav",
+      "samples": 277504,
+      "duration": 11.563,
+      "sample_rate": 24000,
+      "start": 1294.27,
+      "end": 1306.01,
+      "target_sec": 11.74,
+      "max_sec": 12.02,
+      "text_tts": "Точные различия мы разберём через пару минут, а пока важно отметить, что цикл фетч, декоуд, эксекют использует тактовый генератор компьютера, чтобы задавать себе темп.",
+      "flag": null,
+      "speed": 0.7655,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9876
+    },
+    {
+      "ids": [
+        156
+      ],
+      "path": "segments/00156.wav",
+      "samples": 289280,
+      "duration": 12.053,
+      "sample_rate": 24000,
+      "start": 1306.29,
+      "end": 1318.55,
+      "target_sec": 12.26,
+      "max_sec": 12.5,
+      "text_tts": "У чипа шесть тысяч пятьсот два была тактовая частота один мегагерц, то есть миллион тактов в секунду, поэтому каждый шаг цикла фетч, декоуд, эксекют занимал микросекунду.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9879
+    },
+    {
+      "ids": [
+        157
+      ],
+      "path": "segments/00157.wav",
+      "samples": 227584,
+      "duration": 9.483,
+      "sample_rate": 24000,
+      "start": 1318.79,
+      "end": 1328.89,
+      "target_sec": 10.1,
+      "max_sec": 10.4,
+      "text_tts": "Кроме того, шесть тысяч пятьсот два был восемь-битным процессором: размер регистров, а также входа и выхода АЛУ составлял восемь бит.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9922
+    },
+    {
+      "ids": [
+        158
+      ],
+      "path": "segments/00158.wav",
+      "samples": 347888,
+      "duration": 14.495,
+      "sample_rate": 24000,
+      "start": 1329.19,
+      "end": 1343.93,
+      "target_sec": 14.74,
+      "max_sec": 14.74,
+      "text_tts": "С другой стороны, чип эм один — это шестьдесят четыре-битный процессор, поэтому он может работать с гораздо большими числами, и у него тактовая частота три целых два гигагерца, а значит, каждый шаг занимает треть наносекунды.",
+      "flag": null,
+      "speed": 0.8196,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9908
+    },
+    {
+      "ids": [
+        159
+      ],
+      "path": "segments/00159.wav",
+      "samples": 84992,
+      "duration": 3.541,
+      "sample_rate": 24000,
+      "start": 1343.93,
+      "end": 1348.33,
+      "target_sec": 4.4,
+      "max_sec": 4.7,
+      "text_tts": "Кроме того, чип эм один, как и все современные чипы,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        160
+      ],
+      "path": "segments/00160.wav",
+      "samples": 319728,
+      "duration": 13.322,
+      "sample_rate": 24000,
+      "start": 1348.63,
+      "end": 1362.67,
+      "target_sec": 14.04,
+      "max_sec": 14.42,
+      "text_tts": "использует технику конвейеризации (пипелайнинг), когда несколько инструкций ставятся в очередь, и фетч, декоуд и эксекют для разных значений счётчика команд и разных инструкций выполняются одновременно.",
+      "flag": null,
+      "speed": 0.7849,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9771
+    },
+    {
+      "ids": [
+        161
+      ],
+      "path": "segments/00161.wav",
+      "samples": 113152,
+      "duration": 4.715,
+      "sample_rate": 24000,
+      "start": 1363.05,
+      "end": 1367.87,
+      "target_sec": 4.82,
+      "max_sec": 5.1,
+      "text_tts": "В современных процессорах есть и много других оптимизаций, которые мы скоро обсудим,",
+      "flag": null,
+      "speed": 0.9476,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        162
+      ],
+      "path": "segments/00162.wav",
+      "samples": 252416,
+      "duration": 10.517,
+      "sample_rate": 24000,
+      "start": 1368.15,
+      "end": 1379.21,
+      "target_sec": 11.06,
+      "max_sec": 11.26,
+      "text_tts": "но важно понимать, что с той секунды, как вы включаете ноутбук, смартфон, игровую консоль, джи-пи-ю или ИИ-сервер, и до той секунды, как выключаете его,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9896
+    },
+    {
+      "ids": [
+        163
+      ],
+      "path": "segments/00163.wav",
+      "samples": 283904,
+      "duration": 11.829,
+      "sample_rate": 24000,
+      "start": 1379.41,
+      "end": 1393.07,
+      "target_sec": 13.66,
+      "max_sec": 14.04,
+      "text_tts": "процессор непрерывно, снова и снова, проходит цикл фетч, декоуд, эксекют, используя программы с инструкциями и данными и тактовый генератор си-пи-ю, который задаёт темп.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9938
+    },
+    {
+      "ids": [
+        164
+      ],
+      "path": "segments/00164.wav",
+      "samples": 282368,
+      "duration": 11.765,
+      "sample_rate": 24000,
+      "start": 1393.45,
+      "end": 1405.41,
+      "target_sec": 11.96,
+      "max_sec": 12.57,
+      "text_tts": "По сути, этот цикл фетч, декоуд, эксекют и есть тот общий участок технологической ДНК, который питает энергией каждый процессор, созданный за последние пятьдесят лет.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9634
+    },
+    {
+      "ids": [
+        165
+      ],
+      "path": "segments/00165.wav",
+      "samples": 212736,
+      "duration": 8.864,
+      "sample_rate": 24000,
+      "start": 1406.02,
+      "end": 1417.81,
+      "target_sec": 11.79,
+      "max_sec": 12.26,
+      "text_tts": "Этот цикл невероятно мощный: он способен выполнять триллионы и квадриллионы математических операций в секунду в одном чипе.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        166
+      ],
+      "path": "segments/00166.wav",
+      "samples": 128256,
+      "duration": 5.344,
+      "sample_rate": 24000,
+      "start": 1418.28,
+      "end": 1423.72,
+      "target_sec": 5.44,
+      "max_sec": 5.84,
+      "text_tts": "Но вам, возможно, интересно: а есть ли альтернативы циклу фетч, декоуд, эксекют?",
+      "flag": null,
+      "speed": 0.7746,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9796
+    },
+    {
+      "ids": [
+        167
+      ],
+      "path": "segments/00167.wav",
+      "samples": 281344,
+      "duration": 11.723,
+      "sample_rate": 24000,
+      "start": 1424.12,
+      "end": 1437.11,
+      "target_sec": 12.99,
+      "max_sec": 13.32,
+      "text_tts": "Что ж, существует целый мир разных микрочипов, но конкретно к альтернативам относятся специализированные интегральные схемы, или эй-эс-ай-си, — например, вот эти чипы",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        168
+      ],
+      "path": "segments/00168.wav",
+      "samples": 261120,
+      "duration": 10.88,
+      "sample_rate": 24000,
+      "start": 1437.44,
+      "end": 1448.56,
+      "target_sec": 11.12,
+      "max_sec": 11.44,
+      "text_tts": "из этого компьютера для майнинга биткойн, или программируемые пользователем вентильные матрицы, эф-пи-джи-эй, которые служат основными чипами во многих автомобильных компьютерах и камерах.",
+      "flag": null,
+      "speed": 0.9221,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9783
+    },
+    {
+      "ids": [
+        169
+      ],
+      "path": "segments/00169.wav",
+      "samples": 101632,
+      "duration": 4.235,
+      "sample_rate": 24000,
+      "start": 1448.88,
+      "end": 1453.32,
+      "target_sec": 4.44,
+      "max_sec": 4.78,
+      "text_tts": "И эй-эс-ай-си, и эф-пи-джи-эй не используют шаги фетч и декоуд,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        170
+      ],
+      "path": "segments/00170.wav",
+      "samples": 268288,
+      "duration": 11.179,
+      "sample_rate": 24000,
+      "start": 1453.66,
+      "end": 1465.04,
+      "target_sec": 11.38,
+      "max_sec": 11.84,
+      "text_tts": "а вместо этого выполняют повторяющиеся операции, пропуская данные через фиксированную схему логических элементов и исполнительных блоков, что делает их очень эффективными, но крайне негибкими.",
+      "flag": null,
+      "speed": 0.9244,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9973
+    },
+    {
+      "ids": [
+        171
+      ],
+      "path": "segments/00171.wav",
+      "samples": 207616,
+      "duration": 8.651,
+      "sample_rate": 24000,
+      "start": 1465.5,
+      "end": 1474.28,
+      "target_sec": 8.78,
+      "max_sec": 9.16,
+      "text_tts": "А ещё дальше от этих чипов стоят квантовые компьютеры, основанные на кубитах и квантовых схемах, — о них мы поговорим в будущих видео.",
+      "flag": null,
+      "speed": 0.8189,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        172
+      ],
+      "path": "segments/00172.wav",
+      "samples": 163328,
+      "duration": 6.805,
+      "sample_rate": 24000,
+      "start": 1474.66,
+      "end": 1484.0,
+      "target_sec": 9.34,
+      "max_sec": 9.84,
+      "text_tts": "Но раз уж мы разобрали цикл фетч, декоуд, эксекют, важно обсудить ещё два шага — мемори и ритебак.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 43,
+      "attempts": 2,
+      "synth_sim": 0.9297
+    },
+    {
+      "ids": [
+        173
+      ],
+      "path": "segments/00173.wav",
+      "samples": 182784,
+      "duration": 7.616,
+      "sample_rate": 24000,
+      "start": 1484.5,
+      "end": 1493.6,
+      "target_sec": 9.1,
+      "max_sec": 9.42,
+      "text_tts": "мемори аналогичен переносу книг с полок эс-эс-ди на тележку ди-ар-эй-эм, а затем на стол, то есть в кэш-память.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9815
+    },
+    {
+      "ids": [
+        174
+      ],
+      "path": "segments/00174.wav",
+      "samples": 298752,
+      "duration": 12.448,
+      "sample_rate": 24000,
+      "start": 1493.92,
+      "end": 1506.46,
+      "target_sec": 12.54,
+      "max_sec": 12.78,
+      "text_tts": "А ритебак похож на запись данных в книги: когда на столе нужно освободить место под новую книгу, старую книгу кладут обратно на тележку ди-ар-эй-эм, а затем она в итоге возвращается на полки.",
+      "flag": null,
+      "speed": 0.8083,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9648
+    },
+    {
+      "ids": [
+        175
+      ],
+      "path": "segments/00175.wav",
+      "samples": 180736,
+      "duration": 7.531,
+      "sample_rate": 24000,
+      "start": 1506.7,
+      "end": 1514.3,
+      "target_sec": 7.6,
+      "max_sec": 7.96,
+      "text_tts": "Эти два шага используют ещё одну специальную ячейку — регистр адреса памяти — и критически важны для работы компьютера.",
+      "flag": null,
+      "speed": 0.8568,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        176
+      ],
+      "path": "segments/00176.wav",
+      "samples": 254976,
+      "duration": 10.624,
+      "sample_rate": 24000,
+      "start": 1514.66,
+      "end": 1526.3,
+      "target_sec": 11.64,
+      "max_sec": 11.88,
+      "text_tts": "Но обычно они выполняются гораздо дольше, чем шаги фетч, декоуд, эксекют, поэтому в одних архитектурах и учебниках их включают в цикл, а в других — нет.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9792
+    },
+    {
+      "ids": [
+        177
+      ],
+      "path": "segments/00177.wav",
+      "samples": 159488,
+      "duration": 6.645,
+      "sample_rate": 24000,
+      "start": 1526.54,
+      "end": 1533.24,
+      "target_sec": 6.7,
+      "max_sec": 7.61,
+      "text_tts": "Мы готовим отдельное видео о том, как данные перемещаются между этими ячейками памяти, так что следите за обновлениями.",
+      "flag": null,
+      "speed": 0.9588,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        178
+      ],
+      "path": "segments/00178.wav",
+      "samples": 111616,
+      "duration": 4.651,
+      "sample_rate": 24000,
+      "start": 1534.15,
+      "end": 1538.93,
+      "target_sec": 4.78,
+      "max_sec": 5.22,
+      "text_tts": "Теперь, когда мы раскрыли технологическую ДНК внутри всех процессоров,",
+      "flag": null,
+      "speed": 0.8014,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        179
+      ],
+      "path": "segments/00179.wav",
+      "samples": 227584,
+      "duration": 9.483,
+      "sample_rate": 24000,
+      "start": 1539.37,
+      "end": 1550.29,
+      "target_sec": 10.92,
+      "max_sec": 11.28,
+      "text_tts": "важно отметить, что, как и ДНК в ядре клетки, при наличии множества уровней биологической организации и структуры у всех живых существ,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9924
+    },
+    {
+      "ids": [
+        180
+      ],
+      "path": "segments/00180.wav",
+      "samples": 226816,
+      "duration": 9.451,
+      "sample_rate": 24000,
+      "start": 1550.65,
+      "end": 1560.25,
+      "target_sec": 9.6,
+      "max_sec": 9.84,
+      "text_tts": "существует множество уровней сложности и абстракции между циклом фетч, декоуд, эксекют и компьютером, который запускает видеоигру или открывает интернет-страницу.",
+      "flag": null,
+      "speed": 0.9239,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.946
+    },
+    {
+      "ids": [
+        181
+      ],
+      "path": "segments/00181.wav",
+      "samples": 251392,
+      "duration": 10.475,
+      "sample_rate": 24000,
+      "start": 1560.49,
+      "end": 1571.53,
+      "target_sec": 11.04,
+      "max_sec": 11.36,
+      "text_tts": "Если хотите глубже погрузиться в другие уровни и лучше понять, как работают компьютеры, рекомендуем заглянуть на бриллиант — спонсора этого видео.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9929
+    },
+    {
+      "ids": [
+        182
+      ],
+      "path": "segments/00182.wav",
+      "samples": 194816,
+      "duration": 8.117,
+      "sample_rate": 24000,
+      "start": 1571.85,
+      "end": 1580.11,
+      "target_sec": 8.26,
+      "max_sec": 8.62,
+      "text_tts": "У бриллиант огромная библиотека интерактивных курсов на темы вроде математического анализа, научной теории, логического мышления, электронных схем,",
+      "flag": null,
+      "speed": 0.9775,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9965
+    },
+    {
+      "ids": [
+        183,
+        184
+      ],
+      "path": "segments/00183.wav",
+      "samples": 264960,
+      "duration": 11.04,
+      "sample_rate": 24000,
+      "start": 1580.47,
+      "end": 1591.65,
+      "target_sec": 11.18,
+      "max_sec": 11.64,
+      "text_tts": "программирования на пайтон, логики, анализа данных и множества других тем, перечислять которые можно очень долго. Но бриллиант — это гораздо больше, чем просто список курсов.",
+      "flag": null,
+      "speed": 0.8408,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.988
+    },
+    {
+      "ids": [
+        185
+      ],
+      "path": "segments/00185.wav",
+      "samples": 256256,
+      "duration": 10.677,
+      "sample_rate": 24000,
+      "start": 1592.11,
+      "end": 1602.93,
+      "target_sec": 10.82,
+      "max_sec": 11.22,
+      "text_tts": "Это скорее похоже на то, как ваш любимый учитель, который делает уроки увлекательными, соединяется с вашей любимой видеоигрой, а затем ещё и с знаниями из бесчисленных учебников.",
+      "flag": null,
+      "speed": 0.8851,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9827
+    },
+    {
+      "ids": [
+        186
+      ],
+      "path": "segments/00186.wav",
+      "samples": 48384,
+      "duration": 2.016,
+      "sample_rate": 24000,
+      "start": 1603.33,
+      "end": 1605.41,
+      "target_sec": 2.08,
+      "max_sec": 2.36,
+      "text_tts": "В результате получается бриллиант.",
+      "flag": null,
+      "speed": 0.9067,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        187
+      ],
+      "path": "segments/00187.wav",
+      "samples": 238336,
+      "duration": 9.931,
+      "sample_rate": 24000,
+      "start": 1605.69,
+      "end": 1615.67,
+      "target_sec": 9.98,
+      "max_sec": 10.66,
+      "text_tts": "Их миссия — воспитать поколение людей, которые лучше решают задачи, и каждый их курс делает упор на критическое мышление через интерактивные игры и уроки.",
+      "flag": null,
+      "speed": 0.8356,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9933
+    },
+    {
+      "ids": [
+        188
+      ],
+      "path": "segments/00188.wav",
+      "samples": 260096,
+      "duration": 10.837,
+      "sample_rate": 24000,
+      "start": 1616.35,
+      "end": 1627.33,
+      "target_sec": 10.98,
+      "max_sec": 11.3,
+      "text_tts": "Более того, поскольку технологии развиваются быстрее, чем когда-либо, бриллиант постоянно обновляет уроки, предугадывая, что вам понадобится знать для учёбы и карьеры.",
+      "flag": null,
+      "speed": 0.8239,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        189
+      ],
+      "path": "segments/00189.wav",
+      "samples": 261376,
+      "duration": 10.891,
+      "sample_rate": 24000,
+      "start": 1627.65,
+      "end": 1638.59,
+      "target_sec": 10.94,
+      "max_sec": 11.1,
+      "text_tts": "Например, у них есть новый курс об ИИ и больших языковых моделях, который объясняет принцип работы генеративного ИИ куда лучше, чем любой другой учебник или видео.",
+      "flag": null,
+      "speed": 0.8,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        190
+      ],
+      "path": "segments/00190.wav",
+      "samples": 79872,
+      "duration": 3.328,
+      "sample_rate": 24000,
+      "start": 1638.75,
+      "end": 1642.11,
+      "target_sec": 3.36,
+      "max_sec": 3.94,
+      "text_tts": "Развивайте свои знания, занимаясь понемногу каждый день.",
+      "flag": null,
+      "speed": 0.9121,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9725
+    },
+    {
+      "ids": [
+        191
+      ],
+      "path": "segments/00191.wav",
+      "samples": 225792,
+      "duration": 9.408,
+      "sample_rate": 24000,
+      "start": 1642.69,
+      "end": 1653.01,
+      "target_sec": 10.32,
+      "max_sec": 10.54,
+      "text_tts": "Начать можно уже сегодня, бесплатно зарегистрировавшись по ссылке бриллиант.орг/бранчедукейшн или отсканировав кью-ар-код на экране,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9732
+    },
+    {
+      "ids": [
+        192
+      ],
+      "path": "segments/00192.wav",
+      "samples": 101632,
+      "duration": 4.235,
+      "sample_rate": 24000,
+      "start": 1653.23,
+      "end": 1657.97,
+      "target_sec": 4.74,
+      "max_sec": 5.34,
+      "text_tts": "и тогда вам откроется доступ к широкому каталогу их курсов.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        193
+      ],
+      "path": "segments/00193.wav",
+      "samples": 340720,
+      "duration": 14.197,
+      "sample_rate": 24000,
+      "start": 1658.57,
+      "end": 1673.05,
+      "target_sec": 14.48,
+      "max_sec": 15.62,
+      "text_tts": "Если контент вам понравится и вы решите остаться, ссылка в описании также даст скидку двадцать процентов на годовую премиум-подписку, которая откроет неограниченный ежедневный доступ ко всему на бриллиант.",
+      "flag": null,
+      "speed": 0.7713,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        194
+      ],
+      "path": "segments/00194.wav",
+      "samples": 147712,
+      "duration": 6.155,
+      "sample_rate": 24000,
+      "start": 1674.19,
+      "end": 1680.41,
+      "target_sec": 6.22,
+      "max_sec": 6.67,
+      "text_tts": "Хорошо, давайте быстро пройдёмся по чуть более продвинутым темам, чтобы завершить видео.",
+      "flag": null,
+      "speed": 0.7674,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        195
+      ],
+      "path": "segments/00195.wav",
+      "samples": 180736,
+      "duration": 7.531,
+      "sample_rate": 24000,
+      "start": 1680.86,
+      "end": 1688.38,
+      "target_sec": 7.52,
+      "max_sec": 7.96,
+      "text_tts": "Ранее мы упоминали, что чип эм один в макбук про способен выполнять триста пятьдесят четыре разные инструкции.",
+      "flag": null,
+      "speed": 0.7915,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9953
+    },
+    {
+      "ids": [
+        196
+      ],
+      "path": "segments/00196.wav",
+      "samples": 230400,
+      "duration": 9.6,
+      "sample_rate": 24000,
+      "start": 1688.82,
+      "end": 1698.64,
+      "target_sec": 9.82,
+      "max_sec": 10.18,
+      "text_tts": "Этот набор инструкций называется армв восемь целых четыре и относится к ар-ай-эс-си-архитектуре, то есть процессору с сокращённым набором команд.",
+      "flag": null,
+      "speed": 0.7982,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9793
+    },
+    {
+      "ids": [
+        197,
+        198
+      ],
+      "path": "segments/00197.wav",
+      "samples": 213504,
+      "duration": 8.896,
+      "sample_rate": 24000,
+      "start": 1699.0,
+      "end": 1710.48,
+      "target_sec": 11.48,
+      "max_sec": 11.7,
+      "text_tts": "Например, вот простая игра «Змейка», написанная на сто сорок пять строках кода си++. Именно компилятор — отдельная программа —",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        199
+      ],
+      "path": "segments/00199.wav",
+      "samples": 133376,
+      "duration": 5.557,
+      "sample_rate": 24000,
+      "start": 1710.7,
+      "end": 1716.32,
+      "target_sec": 5.62,
+      "max_sec": 5.62,
+      "text_tts": "берёт этот код вместе с триста пятьдесят четыре ар-ай-эс-си-инструкциями армв восемь целых четыре",
+      "flag": null,
+      "speed": 0.9333,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9645
+    },
+    {
+      "ids": [
+        200
+      ],
+      "path": "segments/00200.wav",
+      "samples": 224000,
+      "duration": 9.333,
+      "sample_rate": 24000,
+      "start": 1716.32,
+      "end": 1725.84,
+      "target_sec": 9.52,
+      "max_sec": 11.0,
+      "text_tts": "и формирует список из шестьсот семьдесят шесть инструкций ассемблера, эквивалентных инструкциям машинного кода, которые оказались бы в книге или программе.",
+      "flag": null,
+      "speed": 0.8914,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9967
+    },
+    {
+      "ids": [
+        201
+      ],
+      "path": "segments/00201.wav",
+      "samples": 299776,
+      "duration": 12.491,
+      "sample_rate": 24000,
+      "start": 1727.32,
+      "end": 1740.06,
+      "target_sec": 12.74,
+      "max_sec": 13.14,
+      "text_tts": "Другая распространённая архитектура, используемая в чипах интел и эй-эм-ди, называется си-ай-эс-си, или компьютер со сложным набором команд, и включает тысячи возможных инструкций.",
+      "flag": null,
+      "speed": 0.7609,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        202
+      ],
+      "path": "segments/00202.wav",
+      "samples": 280064,
+      "duration": 11.669,
+      "sample_rate": 24000,
+      "start": 1740.46,
+      "end": 1752.32,
+      "target_sec": 11.86,
+      "max_sec": 12.2,
+      "text_tts": "Например, вот тот же код «Змейки», скомпилированный для чипа интел или эй-эм-ди с использованием си-ай-эс-си и шестьдесят четыре-битных инструкций икс восемьдесят шесть,",
+      "flag": null,
+      "speed": 0.7652,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9939
+    },
+    {
+      "ids": [
+        203
+      ],
+      "path": "segments/00203.wav",
+      "samples": 86272,
+      "duration": 3.595,
+      "sample_rate": 24000,
+      "start": 1752.66,
+      "end": 1756.3,
+      "target_sec": 3.64,
+      "max_sec": 3.86,
+      "text_tts": "и видно, что теперь это всего пятьсот шестьдесят инструкций.",
+      "flag": null,
+      "speed": 0.8905,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        204
+      ],
+      "path": "segments/00204.wav",
+      "samples": 261888,
+      "duration": 10.912,
+      "sample_rate": 24000,
+      "start": 1756.52,
+      "end": 1767.92,
+      "target_sec": 11.4,
+      "max_sec": 11.62,
+      "text_tts": "Один из ключевых отличий ар-ай-эс-си от си-ай-эс-си в том, что каждая ар-ай-эс-си-инструкция сравнительно проста и выполняется со стабильно высокой скоростью.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9502
+    },
+    {
+      "ids": [
+        205
+      ],
+      "path": "segments/00205.wav",
+      "samples": 311280,
+      "duration": 12.97,
+      "sample_rate": 24000,
+      "start": 1768.14,
+      "end": 1781.6,
+      "target_sec": 13.46,
+      "max_sec": 13.92,
+      "text_tts": "Кроме того, архитектуры ар-ай-эс-си более энергоэффективны и поэтому используются во всех смартфонах, тогда как архитектуры си-ай-эс-си насчитывают тысячи инструкций и вкладывают гораздо больше в каждую отдельную инструкцию.",
+      "flag": null,
+      "speed": 0.9041,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9864
+    },
+    {
+      "ids": [
+        206
+      ],
+      "path": "segments/00206.wav",
+      "samples": 263680,
+      "duration": 10.987,
+      "sample_rate": 24000,
+      "start": 1782.06,
+      "end": 1794.54,
+      "target_sec": 12.48,
+      "max_sec": 13.04,
+      "text_tts": "Кроме того, дешифратор инструкций си-ай-эс-си гораздо сложнее, а отдельные инструкции выполняются с переменной скоростью, иногда занимая несколько тактов.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9967
+    },
+    {
+      "ids": [
+        207
+      ],
+      "path": "segments/00207.wav",
+      "samples": 252416,
+      "duration": 10.517,
+      "sample_rate": 24000,
+      "start": 1795.1,
+      "end": 1805.76,
+      "target_sec": 10.66,
+      "max_sec": 11.89,
+      "text_tts": "У противостояния ар-ай-эс-си и си-ай-эс-си есть ещё много плюсов и минусов, которые мы оставим для другого видео, но нам показалось важным упомянуть здесь эти упрощённые различия.",
+      "flag": null,
+      "speed": 0.8956,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        208
+      ],
+      "path": "segments/00208.wav",
+      "samples": 265984,
+      "duration": 11.083,
+      "sample_rate": 24000,
+      "start": 1806.99,
+      "end": 1818.21,
+      "target_sec": 11.22,
+      "max_sec": 11.5,
+      "text_tts": "Архитектура компьютеров невероятно сложна, у неё множество граней и уровней сложности, и мы планируем сделать ещё видео, которые подробно разберут каждую из этих тем.",
+      "flag": null,
+      "speed": 0.801,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        209
+      ],
+      "path": "segments/00209.wav",
+      "samples": 263680,
+      "duration": 10.987,
+      "sample_rate": 24000,
+      "start": 1818.49,
+      "end": 1829.65,
+      "target_sec": 11.16,
+      "max_sec": 11.48,
+      "text_tts": "Но важно отметить, что на каждое наше видео уходит в сумме около одна тысяча сто часов: исследования, написание сценария, моделирование, анимация и монтаж.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        210
+      ],
+      "path": "segments/00210.wav",
+      "samples": 286720,
+      "duration": 11.947,
+      "sample_rate": 24000,
+      "start": 1829.97,
+      "end": 1842.61,
+      "target_sec": 12.64,
+      "max_sec": 12.78,
+      "text_tts": "Например, мы потратили больше двести пятьдесят часов на разборку нерабочих компьютеров, купленных на эбей, и на кропотливое воссоздание каждой три ди-модели в блендер.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9969
+    },
+    {
+      "ids": [
+        211
+      ],
+      "path": "segments/00211.wav",
+      "samples": 330480,
+      "duration": 13.77,
+      "sample_rate": 24000,
+      "start": 1842.75,
+      "end": 1856.95,
+      "target_sec": 14.2,
+      "max_sec": 14.44,
+      "text_tts": "Поэтому, если у вас найдётся пара секунд, поставьте лайк этому видео, подпишитесь, если ещё не подписаны, поделитесь им с тем, кому может быть интересно, как работают си-пи-ю, и, самое главное, напишите короткий комментарий.",
+      "flag": null,
+      "speed": 0.8363,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        212
+      ],
+      "path": "segments/00212.wav",
+      "samples": 38400,
+      "duration": 1.6,
+      "sample_rate": 24000,
+      "start": 1857.19,
+      "end": 1859.07,
+      "target_sec": 1.88,
+      "max_sec": 2.42,
+      "text_tts": "Это очень нам поможет.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        213
+      ],
+      "path": "segments/00213.wav",
+      "samples": 141824,
+      "duration": 5.909,
+      "sample_rate": 24000,
+      "start": 1859.61,
+      "end": 1865.55,
+      "target_sec": 5.94,
+      "max_sec": 6.62,
+      "text_tts": "Всего несколько секунд вашего времени помогают нам куда больше, чем вы думаете. Так что спасибо.",
+      "flag": null,
+      "speed": 0.8681,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        214
+      ],
+      "path": "segments/00214.wav",
+      "samples": 215808,
+      "duration": 8.992,
+      "sample_rate": 24000,
+      "start": 1866.23,
+      "end": 1875.39,
+      "target_sec": 9.16,
+      "max_sec": 9.58,
+      "text_tts": "В заключительной части видео мы разберём схему, которую показывали раньше, и архитектуру современных процессоров, таких как эм один.",
+      "flag": null,
+      "speed": 0.7817,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9921
+    },
+    {
+      "ids": [
+        215
+      ],
+      "path": "segments/00215.wav",
+      "samples": 217856,
+      "duration": 9.077,
+      "sample_rate": 24000,
+      "start": 1875.81,
+      "end": 1884.93,
+      "target_sec": 9.12,
+      "max_sec": 9.88,
+      "text_tts": "На фоне этого наша аналогия выглядит довольно простой, и вы, наверное, думаете, что в реальном си-пи-ю компонентов гораздо больше.",
+      "flag": null,
+      "speed": 0.7593,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.992
+    },
+    {
+      "ids": [
+        216
+      ],
+      "path": "segments/00216.wav",
+      "samples": 148224,
+      "duration": 6.176,
+      "sample_rate": 24000,
+      "start": 1885.69,
+      "end": 1891.93,
+      "target_sec": 6.24,
+      "max_sec": 7.21,
+      "text_tts": "На самом деле эта аналогия довольно точно отражает то, что происходит внутри компьютера эппл ии.",
+      "flag": null,
+      "speed": 0.8311,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9947
+    },
+    {
+      "ids": [
+        217
+      ],
+      "path": "segments/00217.wav",
+      "samples": 197888,
+      "duration": 8.245,
+      "sample_rate": 24000,
+      "start": 1892.9,
+      "end": 1901.18,
+      "target_sec": 8.28,
+      "max_sec": 9.28,
+      "text_tts": "А именно, дисководы для дискет — это книжные полки, а когда мы откроем сам компьютер, увидим чипы ди-ар-эй-эм, которые играют роль тележки.",
+      "flag": null,
+      "speed": 0.8897,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9885
+    },
+    {
+      "ids": [
+        218
+      ],
+      "path": "segments/00218.wav",
+      "samples": 279552,
+      "duration": 11.648,
+      "sample_rate": 24000,
+      "start": 1902.18,
+      "end": 1914.04,
+      "target_sec": 11.86,
+      "max_sec": 12.44,
+      "text_tts": "А заглянув внутрь процессора шесть тысяч пятьсот два, мы находим интегральную схему, или кристалл, с соответствующими секциями, которые складываются во внутреннюю архитектурную схему.",
+      "flag": null,
+      "speed": 0.8422,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9944
+    },
+    {
+      "ids": [
+        219
+      ],
+      "path": "segments/00219.wav",
+      "samples": 228608,
+      "duration": 9.525,
+      "sample_rate": 24000,
+      "start": 1914.62,
+      "end": 1925.96,
+      "target_sec": 11.34,
+      "max_sec": 12.06,
+      "text_tts": "На этой схеме видны дешифратор инструкций, АЛУ, счётчик команд, регистр текущей инструкции, остальные регистры и ещё несколько секций.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9884
+    },
+    {
+      "ids": [
+        220
+      ],
+      "path": "segments/00220.wav",
+      "samples": 245504,
+      "duration": 10.229,
+      "sample_rate": 24000,
+      "start": 1926.68,
+      "end": 1937.16,
+      "target_sec": 10.48,
+      "max_sec": 11.91,
+      "text_tts": "А именно, здесь счётчик команд используется для получения инструкции, а здесь инструкции и данные из чипов ди-ар-эй-эм передаются по шине в обе стороны.",
+      "flag": null,
+      "speed": 0.776,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9898
+    },
+    {
+      "ids": [
+        221
+      ],
+      "path": "segments/00221.wav",
+      "samples": 125440,
+      "duration": 5.227,
+      "sample_rate": 24000,
+      "start": 1938.59,
+      "end": 1943.97,
+      "target_sec": 5.38,
+      "max_sec": 5.78,
+      "text_tts": "И наконец, здесь инструкции декодируются и формируются управляющие сигналы.",
+      "flag": null,
+      "speed": 0.7668,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        222
+      ],
+      "path": "segments/00222.wav",
+      "samples": 281344,
+      "duration": 11.723,
+      "sample_rate": 24000,
+      "start": 1944.37,
+      "end": 1956.25,
+      "target_sec": 11.88,
+      "max_sec": 12.34,
+      "text_tts": "Стоит отметить, что в шесть тысяч пятьсот два нет кэша, потому что чипы ди-ар-эй-эм в восемьдесят-х были такими же быстрыми, как и сами инструкции, поэтому стол в нашей аналогии становится ещё меньше.",
+      "flag": null,
+      "speed": 0.8929,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9433
+    },
+    {
+      "ids": [
+        223
+      ],
+      "path": "segments/00223.wav",
+      "samples": 206080,
+      "duration": 8.587,
+      "sample_rate": 24000,
+      "start": 1956.71,
+      "end": 1965.27,
+      "target_sec": 8.56,
+      "max_sec": 8.84,
+      "text_tts": "Как мы говорили в начале видео, чип шесть тысяч пятьсот два состоит из четыре тысячи пятьсот двадцать восемь транзисторов.",
+      "flag": null,
+      "speed": 0.7711,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        224,
+        225
+      ],
+      "path": "segments/00224.wav",
+      "samples": 259584,
+      "duration": 10.816,
+      "sample_rate": 24000,
+      "start": 1965.55,
+      "end": 1976.42,
+      "target_sec": 10.87,
+      "max_sec": 11.29,
+      "text_tts": "Так что давайте посмотрим, как бы выглядел чип эм один с его шестнадцать миллиардами транзисторов. Для начала нам нужно значительно увеличить размер этого стола.",
+      "flag": null,
+      "speed": 0.8024,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9936
+    },
+    {
+      "ids": [
+        226
+      ],
+      "path": "segments/00226.wav",
+      "samples": 195072,
+      "duration": 8.128,
+      "sample_rate": 24000,
+      "start": 1976.84,
+      "end": 1985.22,
+      "target_sec": 8.38,
+      "max_sec": 8.58,
+      "text_tts": "Затем нужно выделить отдельные зоны под каждое производительное и энергоэффективное ядро, джи-пи-ю и другие блоки.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        227,
+        228
+      ],
+      "path": "segments/00227.wav",
+      "samples": 237824,
+      "duration": 9.909,
+      "sample_rate": 24000,
+      "start": 1985.42,
+      "end": 1995.42,
+      "target_sec": 10.0,
+      "max_sec": 10.6,
+      "text_tts": "Если сфокусироваться на одном из производительных ядер, мы снова видим ту самую сложную схему. Давайте обсудим, как эта схема соотносится с нашей аналогией.",
+      "flag": null,
+      "speed": 0.8427,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        229
+      ],
+      "path": "segments/00229.wav",
+      "samples": 143104,
+      "duration": 5.963,
+      "sample_rate": 24000,
+      "start": 1996.02,
+      "end": 2002.04,
+      "target_sec": 6.02,
+      "max_sec": 6.24,
+      "text_tts": "А именно, здесь есть отдельные кэши данных и инструкций по шестьдесят четыре килобайта каждый.",
+      "flag": null,
+      "speed": 0.8468,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        230
+      ],
+      "path": "segments/00230.wav",
+      "samples": 314608,
+      "duration": 13.109,
+      "sample_rate": 24000,
+      "start": 2002.26,
+      "end": 2015.72,
+      "target_sec": 13.46,
+      "max_sec": 13.76,
+      "text_tts": "Как упоминалось ранее, здесь есть конвейер, который ставит в очередь восемь инструкций за такт, и дополнительные блоки вроде предсказателя переходов, которые снижают проблемы с условными переходами и помогают конвейеру работать гладко.",
+      "flag": null,
+      "speed": 0.9523,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        231
+      ],
+      "path": "segments/00231.wav",
+      "samples": 146688,
+      "duration": 6.112,
+      "sample_rate": 24000,
+      "start": 2016.02,
+      "end": 2021.66,
+      "target_sec": 5.64,
+      "max_sec": 6.04,
+      "text_tts": "Здесь видны конвейеризованный дешифратор инструкций и тридцать два регистра общего назначения для каждого из этих регистров.",
+      "flag": null,
+      "speed": 1.1,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9672
+    },
+    {
+      "ids": [
+        232
+      ],
+      "path": "segments/00232.wav",
+      "samples": 188928,
+      "duration": 7.872,
+      "sample_rate": 24000,
+      "start": 2022.06,
+      "end": 2030.06,
+      "target_sec": 8.0,
+      "max_sec": 8.96,
+      "text_tts": "Одно ключевое отличие в том, что калькулятор разбит на восемь отдельных калькуляторов поменьше, каждый из которых отвечает за несколько функций.",
+      "flag": null,
+      "speed": 0.9798,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        233
+      ],
+      "path": "segments/00233.wav",
+      "samples": 95232,
+      "duration": 3.968,
+      "sample_rate": 24000,
+      "start": 2031.02,
+      "end": 2035.02,
+      "target_sec": 4.0,
+      "max_sec": 4.5,
+      "text_tts": "Кроме того, есть отдельный блок для инструкций лоуд и стор.",
+      "flag": null,
+      "speed": 0.7882,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9483
+    },
+    {
+      "ids": [
+        234
+      ],
+      "path": "segments/00234.wav",
+      "samples": 217856,
+      "duration": 9.077,
+      "sample_rate": 24000,
+      "start": 2035.52,
+      "end": 2046.52,
+      "target_sec": 11.0,
+      "max_sec": 11.62,
+      "text_tts": "Это устройство лишь одного ядра из восьми, а в графическом процессоре и в нейронном процессоре — совершенно другие архитектуры.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        235
+      ],
+      "path": "segments/00235.wav",
+      "samples": 341744,
+      "duration": 14.239,
+      "sample_rate": 24000,
+      "start": 2047.14,
+      "end": 2061.82,
+      "target_sec": 14.68,
+      "max_sec": 15.5,
+      "text_tts": "Важно отметить, что наличие этих трёх типов процессоров вместе с аппаратными ускорителями, такими как медиадвижок, делает чип эм один больше похожим на систему на кристалле, или сок, чем на традиционный си-пи-ю.",
+      "flag": null,
+      "speed": 0.7708,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9902
+    },
+    {
+      "ids": [
+        236
+      ],
+      "path": "segments/00236.wav",
+      "samples": 291072,
+      "duration": 12.128,
+      "sample_rate": 24000,
+      "start": 2062.64,
+      "end": 2074.96,
+      "target_sec": 12.32,
+      "max_sec": 12.54,
+      "text_tts": "Точно так же все процессоры в подобных устройствах, включая си-пи-ю в вашем настольном компьютере, можно назвать сок, так что разница здесь скорее маркетинговая, чем техническая.",
+      "flag": null,
+      "speed": 0.7773,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9971
+    },
+    {
+      "ids": [
+        237
+      ],
+      "path": "segments/00237.wav",
+      "samples": 194816,
+      "duration": 8.117,
+      "sample_rate": 24000,
+      "start": 2075.18,
+      "end": 2083.42,
+      "target_sec": 8.24,
+      "max_sec": 8.48,
+      "text_tts": "Отдельно стоит упомянуть, что эм один, как и все современные процессоры, — это запатентованные разработки и ноу-хоу,",
+      "flag": null,
+      "speed": 0.7581,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9954
+    },
+    {
+      "ids": [
+        238
+      ],
+      "path": "segments/00238.wav",
+      "samples": 175104,
+      "duration": 7.296,
+      "sample_rate": 24000,
+      "start": 2083.66,
+      "end": 2091.08,
+      "target_sec": 7.42,
+      "max_sec": 7.92,
+      "text_tts": "поэтому показанные нами схемы — это приближённые реконструкции, которые мы составили с помощью отраслевых экспертов.",
+      "flag": null,
+      "speed": 0.8617,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        239
+      ],
+      "path": "segments/00239.wav",
+      "samples": 148480,
+      "duration": 6.187,
+      "sample_rate": 24000,
+      "start": 2091.58,
+      "end": 2097.94,
+      "target_sec": 6.36,
+      "max_sec": 7.14,
+      "text_tts": "Наконец, давайте рассмотрим нашу аналогию применительно к чипам джи-пи-ю в видеокартах.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        240
+      ],
+      "path": "segments/00240.wav",
+      "samples": 305648,
+      "duration": 12.735,
+      "sample_rate": 24000,
+      "start": 2098.72,
+      "end": 2111.76,
+      "target_sec": 13.04,
+      "max_sec": 13.54,
+      "text_tts": "У нас есть отдельное видео о том, как работают видеокарты, но применительно к нашей аналогии одно ядро си-ю-ди-эй в джи-пи-ю по сложности очень похоже на архитектуру шесть тысяч пятьсот два.",
+      "flag": null,
+      "speed": 0.7751,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        241
+      ],
+      "path": "segments/00241.wav",
+      "samples": 232704,
+      "duration": 9.696,
+      "sample_rate": 24000,
+      "start": 2112.26,
+      "end": 2121.96,
+      "target_sec": 9.7,
+      "max_sec": 10.1,
+      "text_tts": "Поэтому, имея от десять тысяч до двадцать тысяч ядер си-ю-ди-эй в одном чипе джи-пи-ю, можно сказать, что это огромный массив ядер уровня шесть тысяч пятьсот два.",
+      "flag": null,
+      "speed": 0.8809,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9904
+    },
+    {
+      "ids": [
+        242
+      ],
+      "path": "segments/00242.wav",
+      "samples": 199680,
+      "duration": 8.32,
+      "sample_rate": 24000,
+      "start": 2122.36,
+      "end": 2130.8,
+      "target_sec": 8.44,
+      "max_sec": 8.54,
+      "text_tts": "Разница в том, что джи-пи-ю обычно используют тридцать два-битные калькуляторы-АЛУ и выполняют вычисления по принципу «одна инструкция — много потоков»,",
+      "flag": null,
+      "speed": 0.9776,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.973
+    },
+    {
+      "ids": [
+        243
+      ],
+      "path": "segments/00243.wav",
+      "samples": 168704,
+      "duration": 7.029,
+      "sample_rate": 24000,
+      "start": 2130.9,
+      "end": 2138.36,
+      "target_sec": 7.46,
+      "max_sec": 7.7,
+      "text_tts": "или эс-ай-эм-ти: одна инструкция выбирается, декодируется, а затем рассылается сразу на группу ядер,",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 0.9622
+    },
+    {
+      "ids": [
+        244
+      ],
+      "path": "segments/00244.wav",
+      "samples": 98304,
+      "duration": 4.096,
+      "sample_rate": 24000,
+      "start": 2138.6,
+      "end": 2143.28,
+      "target_sec": 4.68,
+      "max_sec": 5.08,
+      "text_tts": "и эти ядра выполняют её, используя разные адреса и данные.",
+      "flag": null,
+      "speed": 0.75,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        245
+      ],
+      "path": "segments/00245.wav",
+      "samples": 199936,
+      "duration": 8.331,
+      "sample_rate": 24000,
+      "start": 2143.68,
+      "end": 2152.16,
+      "target_sec": 8.48,
+      "max_sec": 9.8,
+      "text_tts": "Впрочем, у эс-ай-эм-ти и архитектуры джи-пи-ю есть ещё немало нюансов, а мы на этом завершим видео о том, как работают си-пи-ю.",
+      "flag": null,
+      "speed": 0.7749,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        246,
+        247
+      ],
+      "path": "segments/00246.wav",
+      "samples": 249600,
+      "duration": 10.4,
+      "sample_rate": 24000,
+      "start": 2153.48,
+      "end": 2163.93,
+      "target_sec": 10.45,
+      "max_sec": 11.2,
+      "text_tts": "Мы благодарны всем нашим спонсорам на патреон и в рамках членства на ютуб за поддержку наших видео. Если хотите поддержать нашу работу финансово, ссылки есть в описании под видео.",
+      "flag": null,
+      "speed": 0.9221,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        248
+      ],
+      "path": "segments/00248.wav",
+      "samples": 189440,
+      "duration": 7.893,
+      "sample_rate": 24000,
+      "start": 2164.68,
+      "end": 2172.74,
+      "target_sec": 8.06,
+      "max_sec": 8.32,
+      "text_tts": "Это бранч эдукейшн, и мы создаём три ди-анимации, которые подробно раскрывают технологии, движущие современным миром.",
+      "flag": null,
+      "speed": 0.786,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        249
+      ],
+      "path": "segments/00249.wav",
+      "samples": 127744,
+      "duration": 5.323,
+      "sample_rate": 24000,
+      "start": 2173.0,
+      "end": 2178.22,
+      "target_sec": 5.22,
+      "max_sec": 5.9,
+      "text_tts": "Посмотрите другое видео бранч, нажав на одну из этих карточек, или нажмите здесь, чтобы подписаться.",
+      "flag": null,
+      "speed": 1.0,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    },
+    {
+      "ids": [
+        250
+      ],
+      "path": "segments/00250.wav",
+      "samples": 46080,
+      "duration": 1.92,
+      "sample_rate": 24000,
+      "start": 2178.9,
+      "end": 2180.84,
+      "target_sec": 1.94,
+      "max_sec": null,
+      "text_tts": "Спасибо, что досмотрели до конца.",
+      "flag": null,
+      "speed": 0.9113,
+      "seed": 42,
+      "attempts": 1,
+      "synth_sim": 1.0
+    }
+  ]
+}

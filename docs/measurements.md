@@ -781,9 +781,10 @@ for every silent-dub cause (all-empty `text_tts`, a broken mix, a wrong-path reg
 settled both the breakage and the repair in one second each (`-91.0 dB` broken; mean -21.9 /
 -22.7 / -22.0 dB on the re-synthesized batch).
 
-Fixture: the three `report.json` + `segments/manifest.json` pairs were copied to
-`work/_silent-dub-2026-08-04/` before the re-synthesis — that state is not reproducible
-afterwards, and those six files are the whole evidence base.
+Fixture: the three `report.json` + `segments/manifest.json` pairs were copied out before the
+re-synthesis and are tracked in `fixtures/silent-dub/<id>/` (moved there from the disposable
+`work/` on 2026-11-24) — that state is not reproducible afterwards, and those six files are the
+whole evidence base.
 
 ## Triage and reporting
 
