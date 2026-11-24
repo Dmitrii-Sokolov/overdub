@@ -80,7 +80,7 @@ from overdub.config import Config                       # noqa: E402
 from overdub.normalize import (                          # noqa: E402
     normalize_for_tts, spoken_form, written_form)
 from overdub.timings import (                            # noqa: E402
-    iso_from_epoch, record_stage_span, record_stage_timing)
+    iso_from_epoch, record_stage_detail, record_stage_span, record_stage_timing)
 from overdub.stages.translate import _is_bad            # noqa: E402
 from overdub.workdir import WorkDir, unsettled           # noqa: E402
 
@@ -456,6 +456,9 @@ def main(argv: list[str] | None = None) -> None:
     else:
         wall = round(win[1] - win[0], 3)
         record_stage_timing(work, "translate", wall)
+        # The whole wave is work — it grows with the transcript, and no part of it is a load the
+        # seam could tell apart — so the same figure goes in and the stage's overhead reads 0.
+        record_stage_detail(work, "translate", work_sec=wall)
         # Both stamps are the marker: the agent touches it as its FIRST action, so whatever it
         # spent queueing behind the concurrency cap happened before any clock this seam can read.
         # The wave is the one span whose enqueued is a floor rather than the real decision point.

@@ -42,11 +42,12 @@ import json
 import shutil
 import subprocess
 import sys
+import time
 
 import numpy as np
 import soundfile as sf
 
-from .. import host, report
+from .. import host, report, timings
 from ..pipeline import Context
 from ..runreport import unrecovered_spans
 from ..workdir import replace_retry
@@ -343,6 +344,7 @@ class MuxStage:
 
     def run(self, ctx: Context) -> None:
         cfg = ctx.cfg
+        t0 = time.perf_counter()
         if shutil.which("ffmpeg") is None:
             raise RuntimeError("ffmpeg not found on PATH — required for mux. "
                                "Install ffmpeg; overdub does not auto-install.")
@@ -507,6 +509,8 @@ class MuxStage:
         finally:
             for p in (dub48, orig48, bed48, mix_wav, w.output.with_suffix(".mkv.tmp")):
                 p.unlink(missing_ok=True)
+        # The whole wall is work: the extractions, the mix and the encode all grow with the video.
+        timings.record_stage_detail(ctx.work, "mux", work_sec=round(time.perf_counter() - t0, 3))
         if pass_sec:
             print(f"       {len(pass_patches)} span(s) / {pass_sec:.1f}s of uncovered speech play "
                   f"the ENGLISH original instead of the bed")

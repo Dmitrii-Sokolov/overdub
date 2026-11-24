@@ -17,7 +17,9 @@ from __future__ import annotations
 import json
 import re
 import sys
+import time
 
+from .. import timings
 from ..normalize import normalize_for_tts
 from ..pipeline import Context
 
@@ -164,6 +166,7 @@ class TranslateStage:
         Raising is otherwise the whole point: without it the run would carry on and mux a video
         with no dub, which is the silent-failure class the project forbids. The fix is always to
         produce the artifact at the seam (route B), never to restart something here."""
+        t0 = time.perf_counter()
         sentences = _load_sentences(ctx)
         if sentences == []:
             # NO SPEECH. whisper returned nothing for this video — a music clip, an instrumental,
@@ -180,6 +183,10 @@ class TranslateStage:
             ctx.work.translation.write_text("[]", encoding="utf-8")
             print(f"       [info] no speech in {ctx.work.root.name} — empty translation written; "
                   "the video will ship without a dub", file=sys.stderr)
+            # This exit returns, so the pipeline records a `translate` wall for it, and no wave
+            # ran whose helper would have written the work figure beside that wall.
+            timings.record_stage_detail(ctx.work, "translate",
+                                        work_sec=round(time.perf_counter() - t0, 3))
             return
         raise RuntimeError(
             f"{ctx.work.translation.name} is missing for {ctx.work.root.name} — translation is "

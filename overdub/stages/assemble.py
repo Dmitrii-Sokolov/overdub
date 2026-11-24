@@ -33,11 +33,12 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 import numpy as np
 import soundfile as sf
 
-from .. import report
+from .. import report, timings
 from ..pipeline import Context
 from ..tts import engine_sample_rate
 from ..workdir import replace_retry
@@ -372,6 +373,14 @@ class AssembleStage:
         return True
 
     def run(self, ctx: Context) -> None:
+        # The whole wall is work — unit placement, atempo and the srt tracks all grow with the
+        # video — and it is timed out here so the degraded exits report it as well.
+        t0 = time.perf_counter()
+        self._run(ctx)
+        timings.record_stage_detail(ctx.work, "assemble",
+                                    work_sec=round(time.perf_counter() - t0, 3))
+
+    def _run(self, ctx: Context) -> None:
         cfg = ctx.cfg
         # The two degraded exits come BEFORE the ffmpeg check on purpose: neither builds audio,
         # so neither needs the tool, and demanding it would turn a missing translation into an

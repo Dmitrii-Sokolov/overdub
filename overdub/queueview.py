@@ -424,9 +424,9 @@ def render_run_report(run, offenders):
     rtf_part = f"RTF {rtf} ({src})" if rtf is not None else f"RTF n/a ({src})"
     # The load-excluded pair, printed ONLY when it exists — a run.json predating the detail
     # entries has neither key and prints exactly what it always did. `~` marks partial coverage:
-    # some stages still report no work_sec, so the figure is an upper bound, and a bare number
-    # would read as the finished one. The coverage list itself stays in run.json rather than the
-    # digest line, which is already at its width.
+    # some stage wall has no work_sec beside it, so the figure is an upper bound, and a bare
+    # number would read as the finished one. The coverage list itself stays in run.json rather
+    # than the digest line, which is already at its width.
     work_part = ""
     if t.get("rtf_work") is not None:
         mark = "" if t.get("work_complete") else "~"

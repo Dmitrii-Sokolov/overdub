@@ -117,6 +117,14 @@ def record_stage_detail(work, stage, **fields) -> None:
     is what a before/after optimization comparison needs and what the wall clock cannot give:
     load lands on whichever video happens to be first in the sweep.
 
+    One field is common to every stage: `work_sec`, the part of the stage that scales with the
+    length of the audio. runreport subtracts it from `stages[x]` to get the stage's overhead, and
+    a stage wall with no `work_sec` beside it leaves run.json's `work_complete` False. download,
+    assemble, mux and translate bill their whole wall as work; verify leaves its model load out
+    and records it beside as `model_load_sec`. A stage writes it only when it returns, the same
+    moment the pipeline writes `stages[x]` — a figure written on the way out of a raise would sit
+    beside the wall of an earlier run.
+
     Same never-raises contract as record_stage_timing."""
     try:
         path, doc = load_timings(work)

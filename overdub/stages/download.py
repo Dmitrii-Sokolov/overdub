@@ -5,6 +5,7 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from .. import timings
@@ -162,7 +163,12 @@ class DownloadStage:
         return ctx.work.source_video.exists() and ctx.work.source_audio.exists()
 
     def run(self, ctx: Context) -> None:
+        # The whole wall is work: the fetch and the wav extraction both grow with the source, and
+        # no model load or worker spawn sits beside them.
+        t0 = time.perf_counter()
         self._fetch_audio(ctx) if self.audio_only else self._fetch_video(ctx)
+        timings.record_stage_detail(ctx.work, "download",
+                                    work_sec=round(time.perf_counter() - t0, 3))
 
     def _fetch_video(self, ctx: Context) -> None:
         w = ctx.work

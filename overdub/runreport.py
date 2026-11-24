@@ -224,7 +224,8 @@ def _stage_overhead(stages, detail):
 
     Three ways a stage is left out, all silent by design because each means "the overhead is not
     known", never "it was zero":
-      - no detail entry (download, separate, verify, assemble, mux today);
+      - no detail entry: the wall was recorded before its stage reported its own work, which
+        download, verify, assemble, mux and translate did not do until 2026-11-24;
       - a stage that was SKIPPED this run: record_stage_timing only writes for stages that
         actually ran, but detail from an EARLIER session survives in the same file, so the pair
         can straddle two runs. The stage wall is then the older one too (both keys are upserted),

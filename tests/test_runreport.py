@@ -249,6 +249,31 @@ def test_partial_detail_coverage_is_declared_not_hidden() -> None:
         assert t["total_work_s"] == 54.0            # download's 10 s of overhead is unknown
 
 
+def test_work_complete_takes_a_work_figure_from_every_stage_of_a_full_run() -> None:
+    # The whole pipeline plus the translate seam. One stage wall with no work_sec beside it is
+    # enough to make total_work_s an upper bound again, whichever stage it is.
+    names = ["download", "transcribe", "diarize", "translate", "synthesize", "verify",
+             "assemble", "separate", "mux"]
+    stages = {name: 10.0 for name in names}
+    detail = {name: {"work_sec": 8.0} for name in names}
+    with tempfile.TemporaryDirectory() as d:
+        work = _mkwork(d, translation=[{"id": 0, "status": "ok"}],
+                       timings={"stages": stages, "detail": detail}, info={"duration": 100.0})
+        t = runreport.build_run_report(work, _CFG)["timings"]
+        assert t["work_coverage"] == sorted(names)
+        assert t["work_complete"] is True
+        assert t["total_work_s"] == 72.0                         # 90 of wall, 2 s off each stage
+    for missing in ("download", "verify", "assemble", "mux", "translate"):
+        partial = {name: entry for name, entry in detail.items() if name != missing}
+        with tempfile.TemporaryDirectory() as d:
+            work = _mkwork(d, translation=[{"id": 0, "status": "ok"}],
+                           timings={"stages": stages, "detail": partial},
+                           info={"duration": 100.0})
+            t = runreport.build_run_report(work, _CFG)["timings"]
+            assert missing not in t["work_coverage"], missing
+            assert t["work_complete"] is False, missing
+
+
 def test_a_detail_that_outlives_its_stage_wall_is_dropped_not_clamped() -> None:
     # A work_sec ABOVE the stage wall means the two halves came from different sessions (detail
     # survives a run that re-recorded no wall for that stage). Clamping to zero would report the

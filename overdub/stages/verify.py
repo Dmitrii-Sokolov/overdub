@@ -20,10 +20,11 @@ from __future__ import annotations
 
 import json
 import sys
+import time
 
 import soundfile as sf
 
-from .. import completeness, report
+from .. import completeness, report, timings
 from ..asr import roundtrip_similarity
 from ..normalize import normalize_for_compare
 from ..pipeline import Context
@@ -64,6 +65,7 @@ class VerifyStage:
 
     def run(self, ctx: Context) -> None:
         cfg = ctx.cfg
+        t0 = time.perf_counter()
         segs = json.loads(ctx.work.translation.read_text(encoding="utf-8"))
         if [s["id"] for s in segs] != list(range(len(segs))):
             raise RuntimeError("translation ids not contiguous (verify never-drop)")
@@ -80,7 +82,9 @@ class VerifyStage:
         # Loaded ONLY when the round-trip runs: with it off the stage is pure CPU text work and
         # loading whisper would spend the whole cost the switch exists to avoid.
         roundtrip = bool(cfg.verify_roundtrip)
+        t_load = time.perf_counter()
         model = ctx.session.whisper(cfg, cfg.verify_model, role="verify") if roundtrip else None
+        load_s = time.perf_counter() - t_load
         if not roundtrip:
             print("       [info] verify: round-trip OFF (verify_roundtrip) — units are NOT "
                   "checked against the audio; completeness still runs", file=sys.stderr)
@@ -196,6 +200,13 @@ class VerifyStage:
                                "n_dup_adjacent": n_dup, "n_rate_implausible": n_rate}
 
         report.save(ctx.work.report, rep)
+        # The load is kept out of work_sec because the session hands the model to every video of
+        # a sweep: the first one pays for it and the rest get it for nothing. model_load_sec is
+        # written on every run, 0.0 included — the entry is merged into the file, so a run that
+        # loaded nothing would otherwise keep the figure of an earlier one that did.
+        timings.record_stage_detail(
+            ctx.work, "verify", work_sec=round(time.perf_counter() - t0 - load_s, 3),
+            model_load_sec=round(load_s, 3))
         print(f"       {len(units)} units / {len(segs)} sentences verified "
               f"({n_flag} flagged, {n_retried} retried, {n_repaired} repaired)")
         print(f"       {len(segs)} sentences completeness-checked "
