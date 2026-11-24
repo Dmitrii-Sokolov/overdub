@@ -401,6 +401,11 @@ def _build_run_report(work, cfg):
     # (12 KB on one video here). `n_invented` is the pair's sum, so a consumer has one number to
     # trend without deciding what "letters" means. Absent file → all None, never 0: a workdir
     # built before this artifact existed, and a torn workdir, must not report a measured zero.
+    #
+    # The file also lists `cmudict` tokens — readings looked up from the word's phonemes, not
+    # invented. They get their own count beside `n_invented`, and `n_distinct` counts them too:
+    # it is every Latin token outside the hand-written dictionaries, the same population in a
+    # run.json written before the phoneme lookup existed, when these tokens were `fallback`.
     pa = _load_json(work.pronounce_audit)
     pa_tokens = pa.get("tokens") if isinstance(pa, dict) else None
     if isinstance(pa_tokens, dict):
@@ -415,10 +420,11 @@ def _build_run_report(work, cfg):
             "n_fallback": by_via.get("fallback", 0),
             "n_letters": by_via.get("letters", 0),
             "n_invented": by_via.get("fallback", 0) + by_via.get("letters", 0),
+            "n_cmudict": by_via.get("cmudict", 0),
         }
     else:
         pronounce_block = {"n_distinct": None, "n_fallback": None,
-                           "n_letters": None, "n_invented": None}
+                           "n_letters": None, "n_invented": None, "n_cmudict": None}
 
     # --- verify (rollup copied; by_type recomputed over UNIT leaders) --------
     vr = report.get("verify") if isinstance(report, dict) else None

@@ -9,8 +9,8 @@ Pure, deterministic, no I/O, no LLM. Two public functions:
                                   verify stage applies to BOTH text_tts and the ASR hypothesis.
 
 Latin / proper-noun resolution lives in pronounce.py (phrases -> words -> plural ->
-case-gated acronyms -> letter names -> rule transliteration), wired in as passes 0a/1b
-and the pass-6 resolver below.
+case-gated acronyms -> letter names -> CMUdict phonemes -> rule transliteration), wired
+in as passes 0a/1b and the pass-6 resolver below.
 
 Why idempotency matters (the verify coupling): the translate stage stores
 `text_tts = normalize_for_tts(text_ru)`. The verify stage compares

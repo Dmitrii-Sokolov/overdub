@@ -10,6 +10,7 @@ wrong expansion self-agrees and passes unflagged.
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -17,7 +18,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from overdub.normalize import normalize_for_compare, normalize_for_tts  # noqa: E402
 from overdub.pronounce import (  # noqa: E402
-    _ACRONYMS, _LETTER_NAMES, PHRASES, WORDS, transliterate_en)
+    _ACRONYMS, _LETTER_NAMES, PHRASES, WORDS, _cmudict_reading, _from_phonemes, _load_cmudict,
+    _resolve, audit_events, audit_summary, transliterate_en)
 
 _ASCII_ALNUM = re.compile(r"[0-9A-Za-z]")
 # Values are Cyrillic, spaces and hyphens — plus an optional Silero stress mark, which is only
@@ -50,13 +52,16 @@ GOLDEN = {
     # strips it (test_stress_mark_is_invisible_to_verify).
     "Reddit": "р+еддит", "Discord": "дискорд", "Twitch": "твитч",
     "Fortnite": "фортнайт", "Titanfall": "титанфолл",
+    # of / world / half / galactic / elden are WORDS pins: the CMUdict phonemes give
+    # ав / верлд / хэф / гал+эктик / +элдан
     "Deep Rock Galactic": "дип рок галактик", "Destiny": "дестини",
     "It Takes Two": "ит тейкс ту", "Overcooked": "оверкукт",
     "Space Marine": "спейс марин", "Bumble": "бамбл", "Slack": "слэк", "Steam": "стим",
     "Skyrim": "скайрим", "Fallout": "фоллаут", "Cyberpunk": "киберпанк",
     "Elden Ring": "элден ринг",
     "Warcraft": "варкрафт", "World of Warcraft": "ворлд оф варкрафт",
-    "Half-Life": "халф-лайф", "Counter-Strike": "каунтер-страйк",
+    # counter is read from the phonemes: the same letters, plus the dictionary's stress
+    "Half-Life": "халф-лайф", "Counter-Strike": "к+аунтер-страйк",
     # tech
     "Windows": "виндовс", "Windows 11": "виндовс одиннадцать",
     "Google": "гугл", "GitHub": "гитхаб", "Python": "пайтон", "Linux": "линукс",
@@ -86,7 +91,7 @@ GOLDEN = {
 # letter-spelled — never the rule fallback (NPCs -> нпкс was the id150 class reborn)
 CASE_GUARDS = {
     "It": "ит", "it": "ит", "IT": "ай-ти",
-    "Ok": "ок", "OK": "окей",
+    "Ok": "ок", "ok": "ок", "OK": "окей",
     "GPU": "джи-пи-ю", "GPUs": "джи-пи-ю", "APIs": "эй-пи-ай",
     "LLMs": "эл-эл-эм", "CPUs": "си-пи-ю",
     "NPCs": "эн-пи-си", "RPGs": "ар-пи-джи",
@@ -141,6 +146,54 @@ FALLBACK_PINNED = {
     "minecraft": "минекрафт",  # dict-pinned to майнкрафт: mine-e is not word-final
 }
 
+# via _resolve — words CMUdict lists are read from their phonemes. The first nine are the
+# measured spelling failures (буи, фиелдс, упдейт, эксекют, алчеми, алигнмент, буттон,
+# чанджс, брикинг); the rest pin the neighbouring-phoneme cases and the remaining phonemes,
+# so every row of the ARPAbet table has a direct golden.
+PHONEME_PINNED = {
+    "buy": "бай", "fields": "филдз", "update": "апд+ейт", "execute": "+эксакют",
+    "alchemy": "+элками", "alignment": "ал+айнмант", "button": "б+атан",
+    "changes": "ч+ейнджаз", "breaking": "бр+ейкинг",
+    "rock": "рок",           # AA -> о
+    "start": "старт",        # AA before R -> а
+    "finger": "ф+ингер",     # NG before G -> н, no doubled г
+    "user": "+юзер",         # Y + у -> ю
+    "young": "янг",          # Y + а -> я
+    "york": "йорк",          # Y + о -> йо
+    "early": "+эрли",        # word-initial е -> э
+    "create": "кри+эйт",     # е after a vowel -> э
+    "player": "пл+ейер",     # е after й stays е
+    "thread": "тред",        # TH -> т
+    # the phonemes no word above contains: AW HH, OY, UH, DH W, ZH V, SH
+    "however": "хау+эвер", "choice": "чойс", "good": "гуд", "with": "виз",
+    "vision": "в+ижан", "shell": "шел",
+    "baseball": "бейсбол",   # two primary stresses (B EY1 S B AO1 L) -> no mark
+    "STALKER": "ст+окер",    # all-caps past the letter-name cap is still a word
+    "man's": "мэнз",         # the possessive is its own entry
+}
+SPELLING_TRACES = ("буи", "фиелдс", "эксекют", "алчеми")
+
+# absent from CMUdict: these resolve exactly as they would with no dictionary file at all
+NOT_IN_CMUDICT = {
+    "mcp": ("letters", "эм-си-пи"),
+    "tmux": ("word", "тимакс"),
+    "shadcn": ("word", "шадсиэн"),
+    "anthropic": ("fallback", "антропик"),
+    "vercel": ("fallback", "версел"),
+    "hmm": ("letters", "эйч-эм-эм"),   # listed as HH M: no vowel to read, so not a hit
+}
+
+# the plural of an acronym written in lowercase: (via, reading) of the rules, although
+# CMUdict lists every one of these (айдиз, писиз, айз, +иоус, тивиз)
+ACRONYM_PLURALS = {
+    "ids": ("fallback", "идс"), "Ids": ("fallback", "идс"),
+    "pcs": ("letters", "пи-си-эс"), "ais": ("fallback", "ейс"),
+    "ios": ("fallback", "иос"), "tvs": ("letters", "ти-ви-эс"),
+}
+
+# a capital past the first letter: the lowercase of each IS a CMUdict entry
+INNER_CAPITAL = {"iOS": "иос", "McDonald": "мкдоналд", "eBay": "эбей", "iPad": "ипад"}
+
 # every Latin token that occurs in the four corpus translation.json files (text_ru)
 CORPUS_TOKENS = [
     "PvP", "Xbox", "Claude", "Halo", "YouTube", "Call", "Clawed", "Code", "Discord",
@@ -176,6 +229,96 @@ def test_fallback_pinned():
         assert got == expected, f"{src!r} -> {got!r}, expected {expected!r}"
 
 
+def test_cmudict_words_are_read_from_phonemes():
+    for src, expected in PHONEME_PINNED.items():
+        via, got = _resolve(src)
+        assert via == "cmudict", f"{src!r} resolved via {via!r}"
+        assert got == expected, f"{src!r} -> {got!r}, expected {expected!r}"
+        assert not any(t in got.replace("+", "") for t in SPELLING_TRACES), f"{src!r} -> {got!r}"
+    assert "к" in _resolve("alchemy")[1] and "ч" not in _resolve("alchemy")[1]
+
+
+def test_words_outside_cmudict_keep_their_old_route():
+    for src, (via, spoken) in NOT_IN_CMUDICT.items():
+        assert _cmudict_reading(src) is None, f"{src!r} unexpectedly read from CMUdict"
+        assert _resolve(src) == (via, spoken), f"{src!r} -> {_resolve(src)!r}"
+    for src in ("anthropic", "vercel"):
+        assert _resolve(src)[1] == transliterate_en(src)
+
+
+def test_an_acronym_in_lowercase_is_never_read_from_cmudict():
+    # CMUdict lists "ok" as OW1 K EY1: taken, it would give Ok a reading (оукей) that is
+    # neither the acronym's (окей) nor the case-gated word's (ок). Holds for the whole table,
+    # and for the plural of every entry — "ids" is listed too (айдиз), and is still id + s.
+    for acr in _ACRONYMS:
+        for tok in (acr.lower(), acr.capitalize(), acr.lower() + "s", acr.capitalize() + "s"):
+            assert _resolve(tok)[0] != "cmudict", f"{tok!r} -> {_resolve(tok)!r}"
+    assert _cmudict_reading("ok") == "оукей"      # the entries exist; the resolver skips them
+    assert _cmudict_reading("ids") == "айдиз"
+    for tok, expected in ACRONYM_PLURALS.items():
+        assert _resolve(tok) == expected, f"{tok!r} -> {_resolve(tok)!r}"
+
+
+def test_a_capital_inside_a_token_keeps_it_away_from_cmudict():
+    # "ios", "mcdonald", "ebay", "ipad" are all dictionary entries; the tokens are names
+    # assembled from parts, and the rules split them at the capital as they always did.
+    for tok, spoken in INNER_CAPITAL.items():
+        assert _cmudict_reading(tok.lower()) is not None, f"{tok!r}: no entry, nothing tested"
+        assert _resolve(tok) == ("fallback", spoken), f"{tok!r} -> {_resolve(tok)!r}"
+        assert spoken == transliterate_en(tok)
+    # one leading capital, or capitals throughout, is still an ordinary word
+    assert _resolve("Button") == ("cmudict", "б+атан")
+    assert _resolve("STALKER")[0] == "cmudict"
+
+
+def test_stress_mark_sits_on_the_vowel_cmudict_stresses():
+    # alignment is AH0 L AY1 N M AH0 N T: the mark belongs to the SECOND vowel, "ай".
+    # execute is EH1 K S AH0 K Y UW2 T: the first vowel, and the secondary stress gets none.
+    assert _load_cmudict()["alignment"] == "AH0 L AY1 N M AH0 N T"
+    assert _resolve("alignment")[1] == "ал+айнмант"
+    assert _load_cmudict()["execute"] == "EH1 K S AH0 K Y UW2 T"
+    assert _resolve("execute")[1] == "+эксакют"
+    # one vowel: nothing to choose, no mark
+    assert "+" not in _resolve("buy")[1] and "+" not in _resolve("fields")[1]
+
+
+def test_every_cmudict_reading_is_speakable():
+    # Over the WHOLE dictionary, not a sample: Silero's symbol filter silently drops a "+" that
+    # is not directly before a vowel, and a reading without a vowel is the скй class. An entry
+    # that cannot be read must come back as None so the token falls through to the rules.
+    for word, phones in _load_cmudict().items():
+        got = _from_phonemes(phones)
+        if got is None:
+            continue
+        assert _VALUE_RE.fullmatch(got) and " " not in got and "-" not in got, f"{word!r} -> {got!r}"
+        assert _VOWELS.search(got) and got.count("+") <= 1, f"{word!r} -> {got!r}"
+
+
+def test_importing_the_module_does_not_read_the_dictionary():
+    # A fresh interpreter, because any earlier test in this process may have loaded it already.
+    # Dictionary and acronym hits must not load it either — only a token that reaches CMUdict.
+    code = ("import overdub.normalize as n, overdub.pronounce as p\n"
+            "assert p._cmudict_cache is None, 'read at import'\n"
+            "n.normalize_for_tts('Reddit, GPU и 5 fps')\n"
+            "assert p._cmudict_cache is None, 'read for a dictionary hit'\n"
+            "n.normalize_for_tts('button')\n"
+            "assert p._cmudict_cache, 'not read when needed'\n")
+    done = subprocess.run([sys.executable, "-X", "utf8", "-c", code], capture_output=True,
+                          text=True, encoding="utf-8",
+                          cwd=Path(__file__).resolve().parents[1])
+    assert done.returncode == 0, done.stderr
+
+
+def test_audit_tells_a_looked_up_reading_from_an_invented_one():
+    text = "Нажми button в vercel через mcp и Reddit."
+    assert audit_events(text) == [("button", "cmudict", "б+атан"),
+                                  ("vercel", "fallback", "версел"),
+                                  ("mcp", "letters", "эм-си-пи")]      # Reddit: WORDS, no event
+    tokens = audit_summary("v", [{"id": 0, "text_ru": text}, {"id": 1, "text_ru": "button"}])["tokens"]
+    assert list(tokens) == ["vercel", "mcp", "button"]                 # invented readings first
+    assert tokens["button"] == {"count": 2, "via": "cmudict", "out": "б+атан", "ids": [0, 1]}
+
+
 def test_stress_mark_is_invisible_to_verify():
     """A stress mark must change synthesis and NOTHING else.
 
@@ -188,6 +331,8 @@ def test_stress_mark_is_invisible_to_verify():
            normalize_for_compare("На реддит это обсуждали.")
     # and the TTS side still carries it, or the mark would be pointless
     assert "+" in normalize_for_tts("На Reddit это обсуждали.")
+    # the same holds for a mark that comes from CMUdict, word-initial included
+    assert normalize_for_compare("Нажми button и execute.") == "нажми батан и эксакют"
 
 
 def test_data_invariants():

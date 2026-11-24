@@ -428,17 +428,28 @@ def test_the_pronounce_audit_reaches_the_rollup_and_the_digest() -> None:
         "heroes": {"count": 50, "via": "fallback", "out": "херос", "ids": [1]},
         "builder": {"count": 3, "via": "fallback", "out": "буилдер", "ids": [2]},
         "mcp": {"count": 7, "via": "letters", "out": "эм-си-пи", "ids": [3]},
+        # A reading looked up in CMUdict is not an invented one: it is counted apart, never in
+        # the invented total. It stays in n_distinct and on the digest line — a name the
+        # dictionary lists (Odin) must not vanish from the one surface the audit has.
+        "button": {"count": 4, "via": "cmudict", "out": "б+атан", "ids": [4]},
+        "odin": {"count": 2, "via": "cmudict", "out": "+оудан", "ids": [4]},
     }}
     with tempfile.TemporaryDirectory() as d:
         work = _mkwork(d, translation=[{"id": 0, "status": "ok"}])
         (Path(d) / "pronounce_audit.json").write_text(json.dumps(audit, ensure_ascii=False),
                                                       encoding="utf-8")
         run = runreport.build_run_report(work, _CFG)
-        assert run["pronounce"] == {"n_distinct": 3, "n_fallback": 53, "n_letters": 7,
-                                    "n_invented": 60}
+        assert run["pronounce"] == {"n_distinct": 5, "n_fallback": 53, "n_letters": 7,
+                                    "n_invented": 60, "n_cmudict": 6}
         assert run["flags_actionable"] == 0 and run["needs_triage"] is False   # advisory
-        assert "- pronounce: 60 invented readings (53 by rule, 7 letter-spelled)" in \
+        assert ("- pronounce: 60 invented readings (53 by rule, 7 letter-spelled), "
+                "6 read from CMUdict over 5 distinct latin tokens") in \
             queueview.render_run_report(run, [])
+        # a run.json written before n_cmudict existed still prints its line
+        old = dict(run, pronounce={"n_distinct": 3, "n_fallback": 53, "n_letters": 7,
+                                   "n_invented": 60})
+        assert ("- pronounce: 60 invented readings (53 by rule, 7 letter-spelled) "
+                "over 3 distinct latin tokens") in queueview.render_run_report(old, [])
     # No audit file → None, never 0: a workdir built before the artifact existed, and a torn
     # workdir, must not report a measured zero. The digest then prints no line at all.
     with tempfile.TemporaryDirectory() as d:

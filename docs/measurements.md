@@ -489,6 +489,22 @@ Compounds are the sharper case: `AlchemySerializeField` came out as one glued
 third external binary against the two the stack rule allows, and it answers only the
 brand/neologism tail the letter rules already own.
 
+**The shipped table over the whole dictionary, 2026-11-24** (`pronounce._from_phonemes`).
+`data/cmudict.dict` holds 126052 first-listing entries. 8 have no vowel phoneme (`hmm`, `shh`,
+`mm`, `fs`) and fall through to the letter rules; 1518 carry two or more primary stresses
+(`baseball`, `bitcoins`) and 55 polysyllabic ones carry none, so those get no stress mark.
+Four outputs depend on a neighbouring PHONEME (AA before R, NG before G/K, Y before a vowel,
+«е» turning «э» word-initially and after a vowel) and none on the spelling, so three classes
+of reading are decided by the table alone — what an ear check should listen for: AH0 is
+always «а» (`model → м+одал`, `token → т+оукан`), AA is «о» outside R and «а» before it
+(`father → ф+озер`, `java → дж+ова`, `sorry → с+ари`), ER is «ер» (`workflow → в+еркфлоу`,
+`framework → фр+еймверк`). Inflected forms the dictionary lacks stay with the letter rules
+while their stems do not (`tokens` is listed, `embeddings`, `refactoring` are not). A token
+that is a case-gated acronym in capitals never reaches the dictionary: `ok` is listed as
+`OW1 K EY1` → «оукей», a third reading beside `OK` → «окей» and `Ok` → «ок». Neither does
+the plural of one (`ids` is listed as «айдиз») nor a token with a capital past its first
+letter (`iOS` matches the entry `ios` → «+иоус»; `McDonald`, `eBay`, `iPad` are listed too).
+
 **Shader lectures, 2026-08-09** (routed from INBOX 2026-10-27): 236 (`E4PHFnvMzFc`) and 193
 (`mL8U8tIiRRg`) distinct Latin tokens through the fallback, 1266 and 693 invented readings. The
 `fallback` bucket letter-maps (`albedo → албедо`, `alpha → алфа`, `analysis → аналисис`,

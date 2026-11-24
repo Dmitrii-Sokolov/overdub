@@ -1,20 +1,24 @@
-"""Latin / proper-noun pronunciation: phrase dict + word dict + rule transliteration.
+"""Latin / proper-noun pronunciation: phrase dict + word dict + CMUdict phonemes + rule
+transliteration.
 
-Pure, deterministic, no I/O — module-level data only, compiled at import. normalize.py
+Pure and deterministic. The tables are module-level data compiled at import; the one piece
+of I/O is data/cmudict.dict, read once, on the first token that gets past the dictionaries
+and letter names — importing this module never opens it. normalize.py
 wires this in as pass 0a (phrases), pass 0b (letter<->digit seams) and the pass-6 token
 resolver; normalize_for_compare calls normalize_for_tts, so the verify stage and the
 synthesize reseed loop inherit IDENTICAL resolution on both sides automatically.
 
 Resolution chain (first hit wins): PHRASES -> WORDS -> plural tail -> _ACRONYMS
 (case-gated, trailing-S plurals resolve through the singular) -> letter names (single /
-unknown all-caps / all-caps plural stems) -> transliterate_en (rules; vowel-less rule
-output is letter-spelled instead — the net that keeps the скй class out).
+unknown all-caps / all-caps plural stems) -> CMUdict (the word's phonemes, not its
+spelling) -> transliterate_en (rules, for what CMUdict does not list: brands, neologisms;
+vowel-less rule output is letter-spelled instead — the net that keeps the скй class out).
 
 SAFETY-CRITICAL: verify normalizes both sides with this same data, so a wrong dictionary
 expansion self-agrees and passes unflagged (corpus proof: broken-translit sims sat at
-0.93-0.97, only id189 ever flagged); every PHRASES/WORDS entry and every fallback rule is
-gated ONLY by the direct goldens in tests/test_pronounce.py — the round-trip cannot catch
-them.
+0.93-0.97, only id189 ever flagged); every PHRASES/WORDS entry, every phoneme of the
+CMUdict table and every fallback rule is gated ONLY by the direct goldens in
+tests/test_pronounce.py — the round-trip cannot catch them.
 
 Accepted irregularity: the rule fallback targets *pronounceable and recognizable*, not
 correct — минекрафт/тво/йаутюб-class misses are dictionary work. The vowel-less cluster
@@ -127,6 +131,13 @@ WORDS = {
     "and": "энд",             # rules: анд
     "to": "ту",               # rules: то
     "other": "азер",          # rules: отер
+    # Parts of titles Russian already has a fixed reading for, where CMUdict's American
+    # phonemes give another one. Each line names what the phonemes said.
+    "of": "оф",               # AH1 V -> ав; "колл оф дьюти", "ворлд оф варкрафт"
+    "world": "ворлд",         # W ER1 L D -> верлд
+    "half": "халф",           # HH AE1 F -> хэф; "халф-лайф"
+    "galactic": "галактик",   # G AH0 L AE1 K T IH0 K -> гал+эктик; "дип рок галактик"
+    "elden": "элден",         # EH1 L D AH0 N -> +элдан; "элден ринг"
 }
 
 # --- acronyms / letter names (moved from normalize.py; the old plural keys GPUS/APIS
@@ -243,71 +254,116 @@ def transliterate_en(word: str) -> str:
 
 _CYR_VOWEL = re.compile(r"[аеёиоуыэюя]")
 
-# --- CMUdict stress transfer ---------------------------------------------------
-# Silero's automatic stress is trained on general vocabulary and mis-reads borrowed proper nouns
-# ("редд+ит" for Reddit, probed 2026-07-25). CMUdict knows where English stresses them, and the
-# transfer needs no phoneme-to-letter alignment: mark the Nth Cyrillic vowel where N is the index
-# of the stressed vowel PHONEME, because the transliteration is syllable-shaped by construction.
-#   reddit  -> R EH1 D IH0 T  -> 1st vowel stressed -> "реддит"  -> "р+еддит"
-#   discord -> D IH1 S K AO0 R D -> 1st              -> "дискорд" -> "д+искорд"
-# ENGLISH STRESS WINS on disagreement with Russian usage (user decision 2026-07-25): "диск+орд"
-# is the commoner Russian reading, but a predictable rule plus dictionary exceptions beats a
-# per-word judgement call. The rule DECLINES whenever the vowel counts disagree (silent final e,
-# "ю"/"я" spanning two English vowels, camelCase joins) — a mark on the wrong syllable is worse
-# than Silero's own guess, which is at least sometimes right.
+# --- CMUdict: reading a word from its phonemes ---------------------------------
+# The letter rules guess from spelling what the dictionary knows: buy is B AY1, not "буи";
+# the ch of alchemy is K. Each ARPAbet phoneme has one Cyrillic output, and the few that
+# depend on a NEIGHBOURING PHONEME are handled in _from_phonemes — never on the spelling.
+_ARPA_CONSONANTS = {
+    "B": "б", "CH": "ч", "D": "д", "F": "ф", "G": "г", "HH": "х", "JH": "дж", "K": "к",
+    "L": "л", "M": "м", "N": "н", "NG": "нг", "P": "п", "R": "р", "S": "с", "SH": "ш",
+    "T": "т", "V": "в", "W": "в", "Z": "з", "ZH": "ж",
+    "TH": "т", "DH": "з",      # thread -> тред; other -> азер, the reading WORDS already uses
+}
+# AH is both the stressed vowel of "but" and the schwa. "а" serves both: an unstressed
+# Russian "а" is itself reduced to a schwa, and the stress mark tells Silero which one is not.
+_ARPA_VOWELS = {
+    "AA": "о", "AE": "э", "AH": "а", "AO": "о", "AW": "ау", "AY": "ай", "EH": "е",
+    "ER": "ер", "EY": "ей", "IH": "и", "IY": "и", "OW": "оу", "OY": "ой", "UH": "у", "UW": "у",
+}
+# Y merges into the vowel after it the way Russian spells it: user -> юзер, young -> янг,
+# yes -> ес (a word-initial "е" is already read "йе"). Other vowels take a plain "й".
+_IOTATED = {"у": "ю", "а": "я", "е": "е"}
+
 _CMUDICT_PATH = Path(__file__).resolve().parent.parent / "data" / "cmudict.dict"
-_ARPA_VOWEL = re.compile(r"^[AEIOU]")          # ARPAbet vowels all start with a vowel letter
-_cmudict_cache: dict[str, int] | None = None
+_cmudict_cache: dict[str, str] | None = None
 
 
-def _load_cmudict() -> dict[str, int]:
-    """word -> 0-based index of the stressed vowel among that word's vowel phonemes.
+def _load_cmudict() -> dict[str, str]:
+    """word -> its phonemes as CMUdict writes them ("B AH1 T AH0 N"), split at lookup.
 
-    Only the primary stress (digit 1) counts; a word without one is omitted. Alternate
-    pronunciations ("word(2)") are skipped — the first listing is the common reading, and
-    choosing between variants is exactly the judgement this rule refuses to make."""
+    Alternate pronunciations ("word(2)") are skipped: the first listing is the common
+    reading, and choosing between variants needs the sentence, which a token resolver
+    does not have."""
     global _cmudict_cache
     if _cmudict_cache is not None:
         return _cmudict_cache
-    out: dict[str, int] = {}
+    out: dict[str, str] = {}
     try:
         with _CMUDICT_PATH.open(encoding="utf-8", errors="replace") as fh:
             for line in fh:
-                if not line or line.startswith(";;;"):
-                    continue
                 head, _, rest = line.partition(" ")
-                if not rest or head.endswith(")"):          # "word(2)" alternate
+                if head.endswith(")"):                       # "word(2)" alternate
                     continue
-                idx = -1
-                for ph in rest.split():
-                    if _ARPA_VOWEL.match(ph):
-                        idx += 1
-                        if ph.endswith("1"):
-                            out.setdefault(head.lower(), idx)
-                            break
-    except OSError:                                          # data file absent -> feature off,
-        pass                                                 # never a crash (same as host_guard)
+                phones = rest.partition("#")[0].strip()      # "# place, danish" tail comment
+                if phones:
+                    out[head] = phones
+    except OSError:                                          # data file absent -> the rules
+        pass                                                 # read every word, never a crash
     _cmudict_cache = out
     return out
 
 
-def stress_index(word: str) -> int | None:
-    """Index of the stressed vowel for an English word, or None if CMUdict does not know it."""
-    return _load_cmudict().get(word.lower().replace("'", "").replace("’", ""))
+def _from_phonemes(phones: str) -> str | None:
+    """Cyrillic reading of one CMUdict entry, or None when it has no vowel to pronounce.
+
+    A word of two or more vowels gets Silero's "+" before the vowel CMUdict stresses (digit
+    1). English stress wins where Russian usage puts it elsewhere (owner decision
+    2026-07-25): one predictable rule plus dictionary exceptions, not a per-word judgement.
+    No mark when there is nothing to choose (one vowel) or the entry does not choose (several
+    primary stresses: "baseball" is B EY1 S B AO1 L) — a mark on the wrong syllable is worse
+    than Silero's own guess."""
+    seq = phones.split()
+    mark_stress = (sum(p[-1].isdigit() for p in seq) > 1
+                   and sum(p[-1] == "1" for p in seq) == 1)
+    out: list[str] = []
+    glide = False                                            # a Y waiting for its vowel
+    for i, ph in enumerate(seq):
+        nxt = seq[i + 1] if i + 1 < len(seq) else ""
+        if ph == "Y":
+            glide = True
+            continue
+        if not ph[-1].isdigit():
+            cons = _ARPA_CONSONANTS.get(ph)
+            if cons is None:
+                return None
+            if glide:
+                out.append("й")
+                glide = False
+            # finger is F IH1 NG G ER0: the G is its own phoneme, "нг" + "г" would double it
+            out.append("н" if ph == "NG" and nxt in ("G", "K") else cons)
+            continue
+        base = ph[:-1]
+        cyr = _ARPA_VOWELS.get(base)
+        if cyr is None:
+            return None
+        if base == "AA" and nxt == "R":
+            # American English merged the vowels of "rock" and "father" into AA; Russian
+            # borrowings keep them apart (рок, старт). Before R it is the "а" one.
+            cyr = "а"
+        # Russian reads a word-initial or post-vowel "е" as "йе", so EH / ER / EY open with
+        # "э" there: execute -> эксакют, create -> криэйт
+        if cyr[0] == "е" and not glide and (not out or _CYR_VOWEL.match(out[-1][-1])):
+            cyr = "э" + cyr[1:]
+        pre = ""
+        if glide:
+            if cyr[0] in _IOTATED:
+                cyr = _IOTATED[cyr[0]] + cyr[1:]
+            else:
+                pre = "й"
+            glide = False
+        if mark_stress and ph[-1] == "1":
+            pre += "+"
+        out.append(pre + cyr)
+    if glide:
+        out.append("й")
+    spoken = "".join(out)
+    return spoken if _CYR_VOWEL.search(spoken) else None
 
 
-def apply_stress(cyrillic: str, idx: int | None) -> str:
-    """Insert '+' before the idx-th Cyrillic vowel. Returns `cyrillic` unchanged when it declines.
-
-    Declines on: no index, an out-of-range index (vowel counts disagree — the transfer's one
-    real failure mode), or a value that already carries a mark."""
-    if idx is None or "+" in cyrillic:
-        return cyrillic
-    hits = list(_CYR_VOWEL.finditer(cyrillic))
-    if not 0 <= idx < len(hits):
-        return cyrillic
-    at = hits[idx].start()
-    return cyrillic[:at] + "+" + cyrillic[at:]
+def _cmudict_reading(low: str) -> str | None:
+    """Reading for a lowercase token, or None when CMUdict does not list it."""
+    phones = _load_cmudict().get(low.replace("’", "'"))
+    return _from_phonemes(phones) if phones else None
 
 
 def _resolve(tok: str) -> tuple[str, str]:
@@ -331,7 +387,20 @@ def _resolve(tok: str) -> tuple[str, str]:
         return "letters", "-".join(_LETTER_NAMES[c] for c in up)
     if plural_caps and len(up) - 1 <= 6:                      # NPCs -> эн-пи-си (stem, number-neutral)
         return "letters", "-".join(_LETTER_NAMES[c] for c in up[:-1])
-    spoken = transliterate_en(tok)                            # incl. all-caps > 6: STALKER
+    # CMUdict reads a token written as an ordinary word, all-caps past the letter-name cap
+    # included (STALKER). Two shapes stay with the rules, whatever the dictionary lists:
+    # - an acronym's letters in another case, and its plural (ok, Ok, ids, pcs): CMUdict
+    #   has "ok" as the spelled-out OW1 K EY1 -> оукей, a third reading next to the
+    #   acronym's own (окей) and the lowercase word's (ок). The same skip keeps ordinary
+    #   words that share an acronym's letters (it, ram, its) on the rules.
+    # - a capital past the first letter (iOS, McDonald): a name assembled from parts, which
+    #   matches a dictionary entry only by its letters — "ios" is listed, and is not iOS.
+    acronym_letters = up in _ACRONYMS or (up.endswith("S") and up[:-1] in _ACRONYMS)
+    inner_capital = not tok.isupper() and tok[1:] != tok[1:].lower()
+    spoken = None if acronym_letters or inner_capital else _cmudict_reading(low)
+    if spoken is not None:
+        return "cmudict", spoken
+    spoken = transliterate_en(tok)
     if not _CYR_VOWEL.search(spoken):                         # vowel-less cluster (brb -> брб):
         return "letters", "-".join(_LETTER_NAMES[c] for c in up)  # the скй ear class must not ship
     return "fallback", spoken
@@ -341,23 +410,29 @@ def resolve_token(tok: str) -> str:
     return _resolve(tok)[1]
 
 
+AUDIT_VIAS = ("fallback", "letters", "cmudict")
+
+
 def audit_events(text: str) -> list[tuple[str, str, str]]:
-    """(token_lower, via, spoken) for every token the pipeline had to INVENT — via in
-    ("letters", "fallback") only; dictionary/acronym hits are by-design noise. AUDIT-ONLY
-    (translate writes pronounce_audit.json from this, nothing ever reads it back):
-    congruence with normalize's numeric passes is not required."""
+    """(token_lower, via, spoken) for every token the hand-written dictionaries do not
+    hold — via in AUDIT_VIAS; phrase/word/acronym hits are by-design noise. "letters" and
+    "fallback" are readings the pipeline INVENTED from the spelling; "cmudict" is one it
+    looked up, kept apart so the invented count does not swallow it. AUDIT-ONLY (translate
+    writes pronounce_audit.json from this; the run report reads back counts, never
+    readings): congruence with normalize's numeric passes is not required."""
     t = ALNUM_BOUNDARY.sub(" ", replace_phrases(text))
     events: list[tuple[str, str, str]] = []
     for m in TOKEN_RE.finditer(t):
         via, spoken = _resolve(m.group(0))
-        if via in ("letters", "fallback"):
+        if via in AUDIT_VIAS:
             events.append((m.group(0).lower(), via, spoken))
     return events
 
 
 def audit_summary(video_id: str, records: list[dict]) -> dict:
     """Aggregate audit_events over translation records into the pronounce_audit.json shape:
-    fallback entries first, then letters, alphabetical within each. Pure dict-building —
+    entries in AUDIT_VIAS order (the invented readings first), alphabetical within each.
+    Pure dict-building —
     the single source of the shape for both the translate stage and tools/renorm_workdir."""
     tokens: dict[str, dict] = {}
     for r in records:
@@ -368,4 +443,4 @@ def audit_summary(video_id: str, records: list[dict]) -> dict:
                 e["ids"].append(r["id"])
     return {"video_id": video_id,
             "tokens": dict(sorted(tokens.items(),
-                                  key=lambda kv: (kv[1]["via"] != "fallback", kv[0])))}
+                                  key=lambda kv: (AUDIT_VIAS.index(kv[1]["via"]), kv[0])))}

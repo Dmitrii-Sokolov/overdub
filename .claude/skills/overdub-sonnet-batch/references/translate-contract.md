@@ -188,8 +188,9 @@ text finds it. Mark id 19 `truncated` ("ends mid-thought; id 20 reads as its con
 - `attempts` — always `1` on this route (no reseed loop; Sonnet translated once).
 
 The helper also writes `work/<id>/pronounce_audit.json` (audit-only, read by nobody — same as
-the local route): what the pronounce chain invented for Latin tokens, for operator triage of
-the out-of-dict-name silent-loss class.
+the local route): what the pronounce chain invented for Latin tokens (`via` `fallback` or
+`letters`), for operator triage of the out-of-dict-name silent-loss class, and what it read
+from CMUdict phonemes instead (`via` `cmudict`).
 
 ## Gate — why a line comes back `status:"failed"`
 

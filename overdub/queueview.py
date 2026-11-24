@@ -512,10 +512,15 @@ def render_run_report(run, offenders):
     # pipeline had to invent a Russian reading for, most of them fine. The COUNT is the point —
     # 1587 invented readings in a 24-video batch reached no surface at all before 2026-07-25, so
     # nothing could tell a normal video (28 events) from the one that needs dictionary work (203).
+    # A reading taken from CMUdict is not invented, but it is still a reading nobody wrote by
+    # hand — a NAME the dictionary happens to list (Odin) lands there, so its count is printed
+    # beside the invented ones. A run.json older than that count prints the line without it.
     pr = run.get("pronounce", {}) or {}
+    cmu_part = (f", {pr.get('n_cmudict')} read from CMUdict"
+                if pr.get("n_cmudict") is not None else "")
     pron_line = (f"- pronounce: {pr.get('n_invented')} invented readings "
-                 f"({pr.get('n_fallback')} by rule, {pr.get('n_letters')} letter-spelled) "
-                 f"over {pr.get('n_distinct')} distinct latin tokens"
+                 f"({pr.get('n_fallback')} by rule, {pr.get('n_letters')} letter-spelled)"
+                 f"{cmu_part} over {pr.get('n_distinct')} distinct latin tokens"
                  if pr.get("n_invented") is not None else None)
 
     # Slot fill — the one number the speed line above CANNOT carry: speed_factor is floored at
