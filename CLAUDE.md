@@ -254,24 +254,16 @@ APPENDED when it belongs to a known subsystem — see "Artifacts" for what that 
 
 ## Artifacts — the queue is Deck (since 2026-11-24)
 
-Open work lives on the Deck board, project `OVD` (`deck list --project OVD`; `deck help` is the
-reference) — there is no `BACKLOG.md`, `INBOX.md` or `tasks/` any more (DECISIONS 2026-11-24).
-Rationale lives in `DECISIONS.md`, module-local facts in `overdub/CLAUDE.md`, measured evidence in
-`docs/measurements.md`. Shipped work is recoverable from git history — there is no CHANGELOG file
-and no PLAN.md.
+Open work is Deck project `OVD`; `BACKLOG.md`, `INBOX.md` and `tasks/`, which older docs and the
+decisions log still cite, are gone (DECISIONS 2026-11-24). Rationale: `DECISIONS.md`; module
+facts: `overdub/CLAUDE.md`; measured evidence: `docs/measurements.md`; shipped work: git history.
 
-- **A finding or idea becomes a draft card:** `deck create '<title>'` from the repo folder lands
-  it at the end of the `OVD` inbox. Grooming (inbox → todo or done) is the owner's, or an agent's
-  with `--agent groomer` when the owner asks for it. Order inside a column is the priority order;
-  the next measurement is allowed to overturn it.
-- **Admission rule:** a card must change the TOOL (see the top of this file) — repairing one
-  video is never a card.
-- **A card holds Goal, Plan and State** while it is in flight (body and comments). What the
-  work MEASURES is appended to `docs/measurements.md` under its subsystem, never left only on the
-  card: a closed card is not where anyone looks for evidence. A measurements heading names the
-  card it belongs to by key and slug.
-- Cards are named by key (`OVD-25`); the slugs that older docs and the decisions log cite
-  (`slot-fit`) are carried in each migrated card's body, so `git grep` and the card meet.
+- **Admission rule:** a card must change the TOOL — repairing one video is never a card.
+- Order inside a column is the priority order; the next measurement may overturn it.
+- What the work MEASURES is appended to `docs/measurements.md`, never left only on the card — a
+  closed card is not where anyone looks for a number. Its heading names the card by key and slug.
+- A migrated card carries its old slug (`slot-fit`) in the body, so a slug cited in an old doc
+  finds its card.
 
 **Decisions layout:** `DECISIONS.md` is the one-line index alone — thematic sections, a
 deliberate deviation from the format's flat rows — and the dated entries live in

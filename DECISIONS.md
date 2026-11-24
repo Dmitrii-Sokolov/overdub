@@ -1,8 +1,8 @@
 # DECISIONS
 
 One line per decision; the dated entries live in `docs/decisions-log.md` — cite as
-"DECISIONS YYYY-MM-DD" and resolve the date there. Written at triage only: an appended decision
-is two edits, the line here and the entry in the log, and `tests/test_decisions_index.py` keeps
+"DECISIONS YYYY-MM-DD" and resolve the date there. An appended decision is two edits in one
+change, the line here and the entry in the log, and `tests/test_decisions_index.py` keeps
 the two files in sync. A line ENDING in a `→ <path>` link is one whose detail lives in a module
 doc or `docs/measurements.md` instead of the log (a bare `→` inside a label is not a link). Deliberate deviation from the flat `DATE | decision | reason`
 shape: grouped by topic, newest first inside a group — at 100+ entries the thematic grouping is
