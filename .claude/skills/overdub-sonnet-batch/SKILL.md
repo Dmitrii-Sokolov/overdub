@@ -230,17 +230,45 @@ is left alone — the agent may still rewrite it. On the 2026-08-06 baseline
 the tail was 1145.6 s starting only after a 787.9 s wave had fully finished; draining puts most of
 it under the wave.
 
+**Start it as a BACKGROUND COMMAND OF THE SHELL TOOL — the tool call with
+`run_in_background: true` — never with `Start-Process`.** The tool reports back when the command
+exits and keeps its output; a `Start-Process` child ends without telling anyone. On 2026-10-25 a
+drain started that way exited at 01:04 and the pipeline sat idle until 06:40, when step 3 was
+started by hand. The exit notification is the signal to read the summary and go on to step 3.
+
 ```powershell
-Start-Process -NoNewWindow .venv-asr\Scripts\python.exe `
-  -ArgumentList '-X','utf8','scripts\drain.py','--queue','queue.txt'
+.venv-asr\Scripts\python.exe -X utf8 scripts\drain.py --queue queue.txt
 ```
+
+Single video: `--url <URL>` instead of `--queue queue.txt`. It drains that one video and reads no
+queue file, so whatever an earlier run left in `queue.txt` is not touched.
+
+**The line carries no `--timeout` and needs none.** The drain exits when every video is drained
+or failed, or on one of two deadlines, both printed in its first lines:
+
+- `--idle-timeout`, default 10800 s (3 h): that long with no video becoming ready and nothing
+  running — a tail or a background mux in progress is not idle time. This is the ordinary exit
+  when an agent never finishes its draft. The default is longer than a whole chunked wave (7296 s
+  on 2026-10-31), but one chain can outlast it by itself (12 links ran 3.11 h on 2026-08-09):
+  raise it when a single long chain is the only work the drain will be waiting for.
+- `--timeout`, default 28800 s (8 h): the upper bound on the whole run, counted from the start.
+  Past it the drain stops waiting.
+
+A deadline that fires gets one more pass over the queue, and the drain stops looking only after a
+pass that found nothing ready — so a video that became ready while the drain was inside another
+video's tail is drained, not reported `pending`. One window stays open, on the `--timeout` path
+only: after that last pass the drain still waits for the muxes it has already started and does not
+look at the queue again, so a video that becomes ready during that wait is reported `pending` —
+with the same `no usable draft` line as any other — and the step-3 resume owes it. The idle
+deadline has no such window: it cannot fire while a mux is running.
 
 **It REPLACES both the `separate` sweep below and the per-video `build_translation.py` loop** —
 draining a video runs the build and the tail in that order, so nothing can race on that video's
 `timings.json`. Run the two older steps only if you are NOT draining.
 
-Read its final summary. `pending` means no usable draft appeared before the deadline — the agent
-did not cover every id, or never touched `translate.done`; a video being RE-translated over a
+Read its final summary. `pending` means no usable draft had appeared when the drain stopped
+watching, on either deadline — the agent did not cover every id, or never touched
+`translate.done`; a video being RE-translated over a
 current `translation.json` waits the same way, from the moment `translate.pending` is created (the
 step above, and the per-job one for chunks) until a build removes it, and is never drained on the
 old text. A finished video with no mark is drained, whatever markers it has or lacks — one

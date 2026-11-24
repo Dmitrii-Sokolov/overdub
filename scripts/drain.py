@@ -30,9 +30,20 @@ simply never gets a usable draft, is reported as `pending` at the deadline, and 
 ordinary step-3 resume — which is also what happens to a video on the CHUNKED path, whose draft is
 derived rather than written by one agent (§5) and whose build the orchestrator still owns.
 
+WHEN IT EXITS. When every video is drained or failed, or on one of two deadlines. `--idle-timeout`
+is the ordinary one: that long with no video becoming ready and nothing running — a tail or a
+background mux in progress is not idle time. `--timeout` is the upper bound on the whole run,
+counted from the start. Neither ends the loop by itself: a deadline that fires gets one more sweep
+over the queue, and the loop ends only on a sweep that started nothing — so a video that became
+ready while the drain was inside another video's tail is drained, and `pending` in the summary
+means "not ready when the drain stopped watching", never "ready, but looked at too early".
+
 Run it in the background right after the Workflow call, from the repo root:
 
     .venv-asr\\Scripts\\python.exe -X utf8 scripts\\drain.py --queue queue.txt
+    .venv-asr\\Scripts\\python.exe -X utf8 scripts\\drain.py --url <URL>
+
+`--url` drains that one video and reads no queue file.
 
 It REPLACES the separate sweep and the per-video build loop in the route-B runbook: draining a
 video runs both, in the right order, so the two cannot race on that video's timings.json.
@@ -62,6 +73,8 @@ from overdub.stages import separate as separate_stage   # noqa: E402
 from overdub.workdir import WorkDir, unsettled, video_id  # noqa: E402
 
 _POLL_S = 5.0
+_IDLE_TIMEOUT_S = 3 * 3600.0       # longer than a whole chunked wave: its chains ran 7296 s (2026-10-31)
+_TIMEOUT_S = 8 * 3600.0            # the bound that wave's drain was given by hand
 _ROOT = Path(__file__).resolve().parent.parent
 _STOP_EXIT = 3                     # `-m overdub`'s exit code when it honored a STOP: halted, not failed
 
@@ -255,14 +268,36 @@ class MuxPool:
             time.sleep(1.0)
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     p = argparse.ArgumentParser(prog="drain", description=__doc__.split("\n", 1)[0])
-    p.add_argument("--queue", type=Path, required=True)
+    source = p.add_mutually_exclusive_group(required=True)
+    source.add_argument("--queue", type=Path, help="queue file, one URL per line")
+    source.add_argument("--url", help="drain this one video; no queue file is read")
     p.add_argument("--config", type=Path, default=Path("overdub.toml"))
-    p.add_argument("--timeout", type=float, default=3600.0,
-                   help="give up waiting for the remaining drafts after this many seconds")
+    p.add_argument("--idle-timeout", type=float, default=_IDLE_TIMEOUT_S,
+                   help="exit after this many seconds in which no video became ready and nothing "
+                        "ran (default: %(default).0f)")
+    p.add_argument("--timeout", type=float, default=_TIMEOUT_S,
+                   help="upper bound on the whole run, in seconds from the start: past it the "
+                        "drain stops waiting, drains what is ready and exits "
+                        "(default: %(default).0f)")
     p.add_argument("--poll", type=float, default=_POLL_S)
-    args = p.parse_args(argv)
+    return p.parse_args(argv)
+
+
+def watched_urls(args: argparse.Namespace) -> list[str]:
+    """The videos this run watches: the one `--url` names, or the queue file's.
+
+    The queue goes through the batch's own reader, so the drain sees the queue the CLI does: a BOM
+    stripped, and two spellings of one video read as ONE — they share a workdir, where two
+    background muxes would overwrite each other's intermediate files."""
+    if args.url is not None:
+        return [args.url]
+    return _read_queue(args.queue)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
 
     # Line-buffer stdout. This runs in the BACKGROUND beside a wave, so its output is always
     # redirected, and Python block-buffers a redirected stream: on the first real run the log
@@ -273,10 +308,7 @@ def main(argv: list[str] | None = None) -> int:
 
     cfg = Config.load(args.config) if args.config.exists() else Config()
     config = args.config.resolve()                        # what every child is told to read
-    # The batch's own reader, so the drain sees the queue the CLI does: a BOM stripped, and two
-    # spellings of one video read as ONE — they share a workdir, where two background muxes would
-    # overwrite each other's intermediate files.
-    urls = _read_queue(args.queue)
+    urls = watched_urls(args)
     if not urls:
         print("[FAIL] queue is empty", file=sys.stderr)
         return 2
@@ -305,8 +337,13 @@ def main(argv: list[str] | None = None) -> int:
         return bool(halted) or (cfg.work_root / STOP_NAME).exists()
 
     print(f"[drain] watching {len(urls)} video(s), poll {args.poll:.0f}s, "
-          f"timeout {args.timeout:.0f}s, up to {muxes.width} mux(es) in the background")
-    deadline = time.monotonic() + args.timeout
+          f"up to {muxes.width} mux(es) in the background")
+    print(f"[drain] idle timeout {args.idle_timeout:.0f}s: the drain exits once that long has "
+          "passed with no video becoming ready and nothing running")
+    print(f"[drain] timeout {args.timeout:.0f}s: upper bound on the whole run, counted from the "
+          "start — past it the drain stops waiting, drains what is ready and exits")
+    start = last_active = time.monotonic()
+    fired = ""                                            # the deadline now on its last pass
     while len(done) + len(failed) < len(urls):
         settle_muxes()
         if stopping():
@@ -355,11 +392,29 @@ def main(argv: list[str] | None = None) -> int:
                 break
             settle_muxes(block=True)
             continue
-        if time.monotonic() > deadline:
-            print("[drain] timeout — the rest are left for the ordinary resume")
-            break
-        if not progressed:
-            time.sleep(args.poll)
+        # A tail blocks for minutes, and a video early in the queue becomes ready while the sweep is
+        # inside a later one. So a sweep that started something is never the last: a deadline is
+        # acted on only after one that found nothing ready.
+        now = time.monotonic()
+        if progressed or muxes.running:
+            last_active = now
+        if progressed:
+            if fired == "idle":
+                fired = ""                                # no longer idle: that clock restarts
+            continue
+        if fired:
+            break                                         # the last pass found nothing ready
+        if now - start > args.timeout:
+            fired = "total"
+            print(f"[drain] timeout — {args.timeout:.0f}s since the start, the upper bound on "
+                  "the whole run; sweeping the queue until a sweep finds nothing ready")
+            continue
+        if now - last_active > args.idle_timeout:
+            fired = "idle"
+            print(f"[drain] idle timeout — nothing became ready for {args.idle_timeout:.0f}s; "
+                  "sweeping the queue until a sweep finds nothing ready")
+            continue
+        time.sleep(args.poll)
 
     stopped = stopping()
     if (cfg.work_root / STOP_NAME).exists():

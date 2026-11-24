@@ -107,18 +107,42 @@ class _HeldMuxes(drain.MuxPool):
         return out
 
 
-def _run(q: Path, c: Path, *extra: str, pool=_FakeMuxes) -> tuple[int, str]:
+class _Clock:
+    """Stands in for drain's `time`: a sleep advances the clock instead of waiting. `on_read`
+    runs on every reading of it — the one moment between a sweep and the deadline check."""
+
+    def __init__(self) -> None:
+        self.now = 0.0
+        self.on_read = None
+
+    def monotonic(self) -> float:
+        if self.on_read is not None:
+            self.on_read(self)
+        return self.now
+
+    def sleep(self, seconds: float) -> None:
+        self.now += seconds
+
+
+def _main(argv: list[str], *, pool=_FakeMuxes, clock: _Clock | None = None) -> tuple[int, str]:
+    """drain.main(argv) with `pool` for the muxes and, when given, `clock` for the time."""
     buf = io.StringIO()
-    real = drain.MuxPool
+    real_pool, real_time = drain.MuxPool, drain.time
     drain.MuxPool = pool
     pool.started = []
+    if clock is not None:
+        drain.time = clock
     try:
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            code = drain.main(["--queue", str(q), "--config", str(c),
-                               "--timeout", "0.2", "--poll", "0.01", *extra])
+            code = drain.main(argv)
     finally:
-        drain.MuxPool = real
+        drain.MuxPool, drain.time = real_pool, real_time
     return code, buf.getvalue()
+
+
+def _run(q: Path, c: Path, *extra: str, pool=_FakeMuxes) -> tuple[int, str]:
+    return _main(["--queue", str(q), "--config", str(c),
+                  "--timeout", "0.2", "--poll", "0.01", *extra], pool=pool)
 
 
 # --- readiness is COVERAGE, not parseability ----------------------------------
@@ -562,7 +586,260 @@ def test_a_mux_child_halted_by_STOP_is_neither_drained_nor_failed() -> None:
     assert pool.reap() == [("u", None, "mux exit 3: [stop] STOP file honored")]
 
 
+# --- the deadlines ------------------------------------------------------------
+def _unmarked(work: WorkDir, n: int = 3) -> None:
+    """A draft covering every id that its agent has not marked finished: `_done` makes it ready."""
+    _sentences(work, n)
+    _draft(work, json.dumps([{"id": i, "text_ru": "Привет."} for i in range(n)]))
+
+
+def _watch(q: Path, c: Path, *deadlines: str, clock: _Clock, tail=None,
+           pool=_FakeMuxes) -> tuple[int, str]:
+    """The drain over queue `q` on a fake clock, polling every 10 s, with `tail` for drain_one."""
+    real = drain.drain_one
+    drain.drain_one = tail or (lambda url, work, stages, config: (True, "tail"))
+    try:
+        return _main(["--queue", str(q), "--config", str(c), "--poll", "10", *deadlines],
+                     pool=pool, clock=clock)
+    finally:
+        drain.drain_one = real
+
+
+def test_a_video_that_becomes_ready_inside_another_videos_tail_is_drained() -> None:
+    # Measured 2026-10-25: 7 of 25 videos were reported pending although each had been ready for
+    # hours. Every one was unready when the sweep passed it, became ready while the sweep sat in a
+    # later video's tail, and the deadline — checked right after that sweep — ended the loop.
+    for deadline in ("--timeout", "--idle-timeout"):
+        seen: list = []
+        clock = _Clock()
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            q, c = _setup(tmp)
+            early = _work(tmp, VIDS[0])
+            _unmarked(early)
+            _full_draft(_work(tmp, VIDS[1]), 3)
+
+            def tail(url, work, stages, config):
+                seen.append(work.root.name)
+                if work.root.name == VIDS[1]:
+                    clock.now += 500                       # the tail outlasts the deadline,
+                    _done(early)                           # and the earlier agent finishes under it
+                return True, "tail"
+
+            code, out = _watch(q, c, deadline, "100", clock=clock, tail=tail)
+        assert seen == [VIDS[1], VIDS[0]], deadline
+        assert "2 drained, 0 failed, 0 pending" in out and code == 0, deadline
+
+
+def test_a_deadline_that_fires_gets_one_more_pass_and_the_loop_ends_only_on_an_empty_one() -> None:
+    # The sweep reads the later video as unready, its agent finishes, the clock is read and the
+    # deadline fires: without one more pass that video is pending while ready. And the pass that
+    # drains it makes the EARLIER video ready behind its back, so one extra pass is not enough.
+    for deadline, fired in (("--timeout", "[drain] timeout —"),
+                            ("--idle-timeout", "[drain] idle timeout —")):
+        seen: list = []
+        clock = _Clock()
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            q, c = _setup(tmp)
+            early, late = _work(tmp, VIDS[0]), _work(tmp, VIDS[1])
+            _unmarked(early)
+            _unmarked(late)
+
+            def finish_late(clk):
+                if clk.now > 100 and not late.translate_done.exists():
+                    _done(late)
+
+            def tail(url, work, stages, config):
+                seen.append(work.root.name)
+                if work.root.name == VIDS[1]:
+                    _done(early)
+                return True, "tail"
+
+            clock.on_read = finish_late
+            code, out = _watch(q, c, deadline, "100", clock=clock, tail=tail)
+        assert fired in out, deadline
+        assert seen == [VIDS[1], VIDS[0]], deadline
+        assert "2 drained, 0 failed, 0 pending" in out and code == 0, deadline
+
+
+def test_idle_time_is_counted_from_the_last_activity_not_from_the_start() -> None:
+    # The first tail ends at t=80 and the second video's agent finishes at t=150: 70 s of nothing,
+    # under an idle timeout of 100. Counted from the start, the same 100 leaves it pending.
+    clock = _Clock()
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        _full_draft(_work(tmp, VIDS[0]), 3)
+        late = _work(tmp, VIDS[1])
+        _unmarked(late)
+
+        def finish_late(clk):
+            if clk.now >= 150 and not late.translate_done.exists():
+                _done(late)
+
+        def tail(url, work, stages, config):
+            if work.root.name == VIDS[0]:
+                clock.now += 80
+            return True, "tail"
+
+        clock.on_read = finish_late
+        code, out = _watch(q, c, "--idle-timeout", "100", clock=clock, tail=tail)
+    assert "2 drained, 0 failed, 0 pending" in out and code == 0
+    assert "idle timeout —" not in out
+
+
+class _SlowMuxes(drain.MuxPool):
+    """MuxPool without children whose muxes all exit when `clock` reaches `until`; a blocking
+    reap waits for that moment."""
+    started: list = []
+    clock: _Clock | None = None
+    until = 0.0
+
+    def start(self, url: str, need: int) -> None:
+        self.running[url] = (None, None, need)
+
+    def reap(self, block: bool = False):
+        clock = _SlowMuxes.clock
+        if block:
+            clock.now = max(clock.now, _SlowMuxes.until)
+        if clock.now < _SlowMuxes.until:
+            return []
+        out = [(u, True, "drained") for u in self.running]
+        self.running.clear()
+        return out
+
+
+def test_a_running_mux_is_not_idle_time() -> None:
+    # The first video's mux runs until t=300 and the second video's agent finishes at t=250. Had
+    # the idle timeout of 100 fired under the mux, the drain would have stopped watching, waited
+    # the mux out, and exited with a video pending that had been ready for the last 50 s of it.
+    from overdub import host
+    clock = _Clock()
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        with c.open("a", encoding="utf-8") as f:
+            f.write("mux_concurrency = 2\n")
+        _full_draft(_work(tmp, VIDS[0]), 3)
+        late = _work(tmp, VIDS[1])
+        _unmarked(late)
+
+        def finish_late(clk):
+            if clk.now >= 250 and not late.translate_done.exists():
+                _done(late)
+
+        clock.on_read = finish_late
+        _SlowMuxes.clock, _SlowMuxes.until = clock, 300.0
+        real_ram, host.available_ram = host.available_ram, lambda: 2**40
+        try:
+            code, out = _watch(q, c, "--idle-timeout", "100", clock=clock, pool=_SlowMuxes)
+        finally:
+            host.available_ram = real_ram
+            _SlowMuxes.clock = None
+    assert "2 drained, 0 failed, 0 pending" in out and code == 0
+    assert "idle timeout —" not in out
+
+
+def test_with_nothing_ready_the_idle_timeout_is_waited_out_and_every_video_is_pending() -> None:
+    clock = _Clock()
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        for v in VIDS:
+            _unmarked(_work(tmp, v))
+        code, out = _watch(q, c, "--idle-timeout", "100", clock=clock)
+    assert "0 drained, 0 failed, 2 pending" in out and code == 0
+    assert "[drain] idle timeout — nothing became ready for 100s" in out
+    assert 100 < clock.now <= 120                          # the timeout, plus at most two polls
+
+
+def test_timeout_bounds_the_whole_run_and_both_of_its_lines_say_so() -> None:
+    # The first video's agent finishes at t=90, so the idle clock restarts there and alone would
+    # keep the drain watching past t=190. --timeout 150 ends the wait, whatever the idle clock says.
+    clock = _Clock()
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        first = _work(tmp, VIDS[0])
+        _unmarked(first)
+        _unmarked(_work(tmp, VIDS[1]))
+
+        def finish_first(clk):
+            if clk.now >= 90 and not first.translate_done.exists():
+                _done(first)
+
+        clock.on_read = finish_first
+        code, out = _watch(q, c, "--idle-timeout", "100", "--timeout", "150", clock=clock)
+    assert "1 drained, 0 failed, 1 pending" in out and code == 0
+    assert 150 < clock.now <= 170
+    assert "[drain] timeout 150s: upper bound on the whole run, counted from the start" in out
+    assert "[drain] timeout — 150s since the start, the upper bound on the whole run" in out
+    assert "[drain] idle timeout 100s:" in out and "[drain] idle timeout —" not in out
+
+
+def test_the_default_idle_timeout_outlasts_a_chunked_wave_and_the_run_bound_outlasts_both() -> None:
+    args = drain.parse_args(["--url", URLS[0]])
+    assert args.idle_timeout == 3 * 3600 > 7296            # the chunked wave of 2026-10-31
+    assert args.timeout > args.idle_timeout
+
+
 # --- the queue ----------------------------------------------------------------
+def test_url_and_queue_are_alternatives_and_one_of_them_is_required() -> None:
+    args = drain.parse_args(["--url", URLS[0]])
+    assert args.url == URLS[0] and args.queue is None
+    args = drain.parse_args(["--queue", "queue.txt"])
+    assert args.queue == Path("queue.txt") and args.url is None
+    for bad in ([], ["--url", URLS[0], "--queue", "queue.txt"]):
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                drain.parse_args(bad)
+        except SystemExit as e:
+            assert e.code == 2, bad
+        else:
+            raise AssertionError(f"accepted {bad}")
+
+
+def _no_queue_reader(path: Path) -> list[str]:
+    raise AssertionError(f"read a queue file: {path}")
+
+
+def test_url_watches_that_one_video_and_the_queue_form_reads_the_file() -> None:
+    real = drain._read_queue
+    drain._read_queue = _no_queue_reader
+    try:
+        assert drain.watched_urls(drain.parse_args(["--url", URLS[1]])) == [URLS[1]]
+    finally:
+        drain._read_queue = real
+    with tempfile.TemporaryDirectory() as d:
+        q, _c = _setup(Path(d))
+        assert drain.watched_urls(drain.parse_args(["--queue", str(q)])) == URLS
+
+
+def test_url_drains_one_video_with_no_queue_file() -> None:
+    # A single-URL run has no queue.txt of its own: watching one anyway means draining whatever
+    # a previous run left in it. Both videos are ready here and only the named one may be touched.
+    seen: list = []
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        q.unlink()
+        for v in VIDS:
+            _full_draft(_work(tmp, v), 3)
+        real_one, real_reader = drain.drain_one, drain._read_queue
+        drain.drain_one = lambda url, work, stages, config: (seen.append(url), (True, "tail"))[1]
+        drain._read_queue = _no_queue_reader
+        try:
+            code, out = _main(["--url", URLS[1], "--config", str(c),
+                               "--timeout", "0.2", "--poll", "0.01"])
+        finally:
+            drain.drain_one, drain._read_queue = real_one, real_reader
+    assert seen == [URLS[1]]
+    assert [u for u, _n in _FakeMuxes.started] == [URLS[1]]
+    assert "watching 1 video(s)" in out
+    assert "1 drained, 0 failed, 0 pending" in out and code == 0
+
+
 def test_two_spellings_of_one_video_are_drained_once() -> None:
     # They share a workdir: drained twice, two background muxes would overwrite each other's
     # intermediate files there. The BOM is what Notepad and PowerShell put on line 1.
