@@ -162,7 +162,8 @@ def _ffprobe_duration(work):
     non-numeric output) just returns None and the caller falls through to the sentences bound."""
     if not shutil.which("ffprobe"):
         return None
-    for f in (work.source_audio, work.source_video):
+    # output.mkv is all that is left to probe once the post-mux cleanup took the two sources
+    for f in (work.source_audio, work.source_video, work.output):
         try:
             if not f.exists():
                 continue

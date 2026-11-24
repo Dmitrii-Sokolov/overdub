@@ -533,6 +533,10 @@ $t0 = Get-Date
   killed mid-`separate` that way while the identical command with a redirect exited 0.
 - Interrupt/resume: re-run the same command — completed stages fast-skip. Graceful stop:
   create `work/STOP`. Exit codes: 0 ok / 1 any fail / 2 usage / 3 stop-halt.
+- A video whose dub already shipped is NOT a skip (`clean_after_mux`, default on): its mux deleted
+  `source.mkv`, `source.wav`, the bed, `dub_ru.wav` and `segments/`, so step 1 fetches it again
+  and this command — or the drain — synthesizes, separates and muxes it again from its
+  `translation.json`. A queue that still lists finished videos pays that for each of them.
 - Morning triage: `work/<id>/report.json` — any `*_flag`, or `speed_factor > 1.8`. Translate
   flags also surface as `status:"failed"` lines in `translation.json`; `pronounce_audit.json`
   (the helper writes it, parity with the local route) lists what the pipeline invented for

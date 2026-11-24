@@ -30,6 +30,15 @@ class Config:
                                      # mux holds ~3.8 GiB per hour of video at its peak (2.92 GiB
                                      # measured on a 46.6-min video, 2026-10-30) — and the scheduler
                                      # admits a mux only while the sum of the running ones fits.
+    clean_after_mux: bool = True     # after a mux that shipped the dub, delete source.mkv,
+                                     # source.wav, source_bed.wav, dub_ru.wav and segments/ from
+                                     # the workdir (WorkDir.clean_after_mux). The transcript, the
+                                     # translation, the subtitles and the reports stay, and
+                                     # output.mkv keeps the picture and the original audio. A mux
+                                     # without a dub deletes nothing: the sources are still owed
+                                     # to the dub. False keeps every binary, which is what makes
+                                     # a later re-assemble or re-mux reuse them instead of
+                                     # rendering the units again.
     # export — title-named final MKVs: "<title> [<video id>].mkv" (hardlink/copy of output.mkv)
     output_dir: Path = Path("out")
 

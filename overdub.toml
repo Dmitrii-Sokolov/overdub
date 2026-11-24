@@ -3,6 +3,9 @@
 
 # work_root = "work"
 # output_dir = "out"        # named final MKVs: "<title> [<video id>].mkv"
+# clean_after_mux = true    # a mux that shipped the dub deletes source.mkv, source.wav,
+#                           # source_bed.wav, dub_ru.wav and segments/ from the workdir; false
+#                           # keeps them, so a re-assemble or re-mux reuses the rendered units
 
 # --- STT (faster-whisper) ---
 # whisper_model = "large-v3"

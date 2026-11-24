@@ -26,7 +26,7 @@ invocation that muxes; video is stream-copied, never re-encoded. done() self-hea
 dub_mix flip, a resynthesis (synth_key stamp) or a track that has APPEARED since the last
 mux all re-run mux automatically.
 
-DEGRADED OUTPUT (2026-07-28). Only `source.mkv` is required. The dub and the two subtitle
+DEGRADED OUTPUT (2026-07-28). Only the video container is required. The dub and the two subtitle
 tracks are OPTIONAL: whatever is on disk is muxed, whatever is missing is omitted END TO END
 (input, -map, codec, metadata, disposition), and the omission is printed as a [warn] and
 recorded in the report's `tracks` stamp. Rationale: a video whose translate or synthesize
@@ -34,6 +34,16 @@ never produced anything used to yield NO artifact at all — the run died on `mu
 missing` after the video was already downloaded and transcribed. The missing-artifact case
 DEGRADES; an INCONSISTENT one (a dub with no manifest, an unknown dub_mix, bed mode with no
 bed) still raises — losing a track is a reportable outcome, shipping a wrong one is not.
+
+CLEANUP (cfg.clean_after_mux). A mux that shipped the dub ends by deleting the binaries it was
+built from — source.mkv, source.wav, the bed, dub_ru.wav and segments/ — because the result is
+in output.mkv and its export. A mux without a dub deletes nothing: those sources are still owed
+to the dub. Afterwards the video container is output.mkv itself (WorkDir.video_container): a
+re-mux reads the picture and the original track back out of it, still as a stream copy, and
+writes the new container through the same .tmp. A cleaned workdir is also the one place where a
+missing dub does NOT degrade: the dub exists only inside output.mkv, a dub-less re-mux would
+overwrite exactly that file, and so run() raises instead — whether the picture would come from
+output.mkv or from a source.mkv fetched again since.
 """
 
 from __future__ import annotations
@@ -67,8 +77,11 @@ _PASS_MIN_S = 0.25                # a passthrough piece shorter than this is dro
 
 
 def _extract(src, dst, *, sr=_MIX_SR, ch=2) -> None:
+    """Decode the FIRST audio track of `src` to a wav. Mapped explicitly: when the original is
+    read back out of our own output.mkv, the unmapped pick follows the default flag to the dub."""
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
-                    "-vn", "-ac", str(ch), "-ar", str(sr), "-c:a", "pcm_s16le", str(dst)],
+                    "-map", "0:a:0", "-vn", "-ac", str(ch), "-ar", str(sr),
+                    "-c:a", "pcm_s16le", str(dst)],
                    check=True)
 
 
@@ -287,6 +300,26 @@ def gained_tracks(stamped, now) -> list[str]:
     return sorted(k for k, v in (now or {}).items() if v and not stamped.get(k))
 
 
+def shipped_stamp(work) -> dict:
+    """The stamp of the mux that wrote output.mkv; {} when there is no output.mkv or its report
+    holds none (unreadable, or no mux recorded)."""
+    if not work.output.exists():
+        return {}
+    try:
+        stamp = json.loads(work.report.read_text(encoding="utf-8"))["mux"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return {}
+    return stamp if isinstance(stamp, dict) else {}
+
+
+def shipped_tracks(work) -> dict | None:
+    """The `tracks` stamp of the mux that wrote output.mkv: which optional tracks that container
+    carries. None when there is no output.mkv or its report holds no stamp (written before
+    2026-07-28, or unreadable) — unknown, never "no tracks"."""
+    tracks = shipped_stamp(work).get("tracks")
+    return tracks if isinstance(tracks, dict) else None
+
+
 class MuxStage:
     name = "mux"
 
@@ -349,12 +382,38 @@ class MuxStage:
             raise RuntimeError("ffmpeg not found on PATH — required for mux. "
                                "Install ffmpeg; overdub does not auto-install.")
         w = ctx.work
-        if not w.source_video.exists():
+        video = w.video_container()
+        if video is None:
             # the ONE hard input: without a video stream there is no container to degrade into
             raise RuntimeError(f"mux input missing: {w.source_video} — run download first")
         if cfg.dub_mix not in ("replace", "duck", "bed"):
             raise ValueError(f"unknown dub_mix: {cfg.dub_mix!r}")
         tracks = tracks_on_disk(w)
+        if not tracks["dub"]:
+            # Degrading here would not lose a track, it would DESTROY one: the container about
+            # to be replaced is the only place the dub still exists. Two shapes, both raised
+            # before anything is written, like the silent-dub gate below. A workdir cleaned
+            # after mux, and it stays one until a mux with a dub writes a new stamp: neither a
+            # re-fetched source.mkv nor a manifest that synthesize has already rewritten puts
+            # the dub back on disk — a rebuild that stopped before assemble finished has both.
+            # Read off the stamp's own `cleaned`, and off a dubbed export with no manifest for a
+            # workdir emptied by hand. And output.mkv as the picture's only source, unless its
+            # stamp says it never had a dub. Where no cleanup ran, a dub deleted by hand beside
+            # its manifest still drops the track.
+            stamp = shipped_stamp(w)
+            shipped = (shipped_tracks(w) or {}).get("dub")
+            cleaned = shipped is True and (stamp.get("cleaned") is True
+                                           or not w.seg_manifest.exists())
+            if cleaned or (video == w.output and shipped is not False):
+                raise RuntimeError(
+                    f"dub_ru.wav is missing while {w.output.name} is the only copy of the dub "
+                    f"(the workdir was cleaned after mux, or its mux stamp does not say the "
+                    f"export shipped without one) — a re-mux now would replace it with a "
+                    f"dub-less container. {w.output.name} is left as it was; rebuild the dub "
+                    f"first (--only synthesize verify assemble separate mux)")
+        # Only behind a shipped dub: a dub-less mux is a video whose dub is still to come, and
+        # that dub is built from exactly the files the cleanup deletes.
+        clean = bool(cfg.clean_after_mux and tracks["dub"])
         subs = [(lang, p) for lang, p in (("eng", w.en_srt), ("rus", w.ru_srt)) if p.exists()]
         missing = [name for name, present in (("dub_ru.wav", tracks["dub"]),
                                               ("en.srt", tracks["en_srt"]),
@@ -404,7 +463,7 @@ class MuxStage:
                 _extract(w.dub_audio, dub48)               # 24k mono → 48k stereo
                 dub, _ = sf.read(str(dub48), dtype="float32")
                 dub48.unlink()
-                _extract(w.source_video, orig48)           # original: gain reference (+ duck base)
+                _extract(video, orig48)                    # original: gain reference (+ duck base)
                 orig, _ = sf.read(str(orig48), dtype="float32")
                 orig48.unlink()
 
@@ -468,7 +527,7 @@ class MuxStage:
                 del base, dub, mix, flat
 
             tmp = w.output.with_suffix(".mkv.tmp")
-            argv = mux_args(w.source_video, dub=(mix_wav if tracks["dub"] else None),
+            argv = mux_args(video, dub=(mix_wav if tracks["dub"] else None),
                             subs=subs, out=tmp, dub_mix=cfg.dub_mix)
             # the AAC encode is single-threaded and nearly all of this stage's wall clock, so it
             # goes to the P-cores rather than wherever the scheduler happens to put it
@@ -504,7 +563,13 @@ class MuxStage:
                           # is a real answer (nothing to pass through, or a mode that does not do
                           # it); None means no dub was mixed at all. It also gates done() below.
                           "orig_passthrough_sec": (round(pass_sec, 1) if tracks["dub"] else None),
-                          "orig_passthrough_spans": (len(pass_patches) if tracks["dub"] else None)}
+                          "orig_passthrough_spans": (len(pass_patches) if tracks["dub"] else None),
+                          # Written BEFORE the cleanup below deletes anything: from that moment
+                          # this container is the only copy of its dub, and a later mux that
+                          # finds no dub_ru.wav has to know that whatever else has come back to
+                          # the workdir since. Stamped after the deletion, a crash between the
+                          # two would leave a cleaned workdir that does not say so.
+                          "cleaned": clean}
             report.save(w.report, rep)
         finally:
             for p in (dub48, orig48, bed48, mix_wav, w.output.with_suffix(".mkv.tmp")):
@@ -517,3 +582,11 @@ class MuxStage:
         shipped = "dub_mix=" + cfg.dub_mix if tracks["dub"] else "NO DUB"
         print(f"       → {w.output.name} ({shipped}, subs: "
               f"{'+'.join(lang for lang, _ in subs) or 'none'})")
+        # LAST, after the container and its stamp are both in place: until then every one of
+        # these files is still an input to a retry.
+        if clean:
+            removed, failed = w.clean_after_mux()
+            if removed:
+                print(f"       cleaned: {', '.join(removed)}")
+            for why in failed:
+                print(f"       [warn] mux: could not clean {why}", file=sys.stderr)

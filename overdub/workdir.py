@@ -6,6 +6,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import time
 from dataclasses import dataclass
@@ -278,23 +279,38 @@ class WorkDir:
         video either way; anything about the FORMAT that was fetched (its resolution) is not."""
         return all(p.exists() for p in self.info_paths)
 
-    def source_size(self) -> tuple[int | None, int | None, str]:
-        """(width, height, source) of source.mkv's video stream; (None, None, "none") when unknown.
+    def video_container(self) -> Path | None:
+        """The file that holds this video's picture and its ORIGINAL audio; None when neither
+        candidate is on disk.
 
-        No source.mkv — an audio-only workdir — means no answer and no probe: a size in its
-        sidecar describes a container that is not here. The sidecar is believed only when it is
-        the ONE sidecar on disk (info_is_ambiguous): the name read first could be a failed
+        source.mkv while it exists. The post-mux cleanup removes it, and from then on output.mkv
+        is the only copy of both: mux stream-copies the picture to v:0 and the original track to
+        a:0, so a reader that maps those two streams gets from output.mkv exactly what source.mkv
+        held. The map has to be explicit — output.mkv also carries the dub, flagged default, and
+        an unmapped ffmpeg read follows that flag."""
+        for path in (self.source_video, self.output):
+            if path.exists():
+                return path
+        return None
+
+    def source_size(self) -> tuple[int | None, int | None, str]:
+        """(width, height, source) of the fetched video stream; (None, None, "none") when unknown.
+
+        No container (video_container) — an audio-only workdir — means no answer and no probe: a
+        size in its sidecar describes a file that is not here. The sidecar is believed only when
+        it is the ONE sidecar on disk (info_is_ambiguous): the name read first could be a failed
         attempt's, reporting a resolution that was never downloaded. Then, and when the sidecar
         names no height, the file itself is probed."""
         def dim(v):
             return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
 
-        if not self.source_video.exists():
+        container = self.video_container()
+        if container is None:
             return None, None, "none"
         side = {} if self.info_is_ambiguous() else (self.info() or {})
         if dim(side.get("height")):
             return dim(side.get("width")), side["height"], "info_json"
-        probed = probe_video_size(self.source_video)
+        probed = probe_video_size(container)
         return (*probed, "ffprobe") if probed else (None, None, "none")
 
     def source_duration(self) -> float:
@@ -464,4 +480,37 @@ class WorkDir:
                     removed.append(rel)
             except OSError as e:
                 failed.append(f"{p.name}: {e}")
+        return removed, failed
+
+    def clean_after_mux(self) -> tuple[list[str], list[str]]:
+        """Delete the binaries a muxed dub no longer needs. Returns (removed, failed) as
+        workdir-relative names; never raises.
+
+        Five targets and nothing else: source.mkv, source.wav, source_bed.wav, dub_ru.wav and
+        segments/ whole. Everything textual stays — transcript, translation, subtitles, reports,
+        timings, the sidecar — and so does output.mkv, which from here on is the only copy of the
+        picture and the original audio (video_container).
+
+        segments/manifest.json goes FIRST, and while it cannot be removed no unit wav is touched.
+        A manifest whose unit wavs are gone is the 2026-08-04 shape: synthesize fast-skips on it
+        and the next assemble has no audio to place. Without the manifest synthesize is simply
+        not done, so a later run re-renders the units instead of trusting a list of missing files.
+        """
+        removed: list[str] = []
+        failed: list[str] = []
+
+        try:
+            self.seg_manifest.unlink(missing_ok=True)
+            if self.segments_dir.is_dir():
+                shutil.rmtree(self.segments_dir)
+                removed.append("segments/")
+        except OSError as e:
+            failed.append(f"segments/: {e}")
+        for path in (self.dub_audio, self.source_bed, self.source_audio, self.source_video):
+            try:
+                if path.exists():
+                    path.unlink()
+                    removed.append(path.name)
+            except OSError as e:
+                failed.append(f"{path.name}: {e}")
         return removed, failed

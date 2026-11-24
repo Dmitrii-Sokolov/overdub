@@ -87,7 +87,9 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   `low_resolution_<h>p` to `run.json.degraded` and sets `needs_triage`. The class is "long side
   at least 1280 or short side at least 720" (`runreport._below_720p`), not 720 lines: a 720p
   rendition of a picture wider than 16:9 (1280x694) is not low resolution, 640x360 and 854x480
-  are. An audio-only workdir has no `source.mkv` and gets no size.
+  are. An audio-only workdir has no `source.mkv` and gets no size; a workdir cleaned after mux has
+  none either and keeps its size, read from the sidecar or probed on `output.mkv`
+  (`WorkDir.video_container`).
 - **`run.json.degraded` is a LIST of reasons** (`runreport._build_run_report`): assemble's own
   reason, `no_<track>` per track mux shipped without, `low_resolution_<h>p`. Empty means not
   degraded. A `run.json` written before 2026-11-24 carries a bool there — read it by truthiness.

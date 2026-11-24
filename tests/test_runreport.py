@@ -1008,8 +1008,8 @@ def test_classify_workdir_matrix() -> None:
 
 def test_classify_workdir_source_mkv_flips_transcribed_to_pending() -> None:
     # The discriminator itself: same transcript, the container's presence is the ONLY
-    # difference between "transcript only" and "a parked full dub" (nothing ever deletes
-    # source.mkv).
+    # difference between "transcript only" and "a parked full dub" (nothing deletes source.mkv
+    # from a workdir that has neither a report nor a translation).
     with tempfile.TemporaryDirectory() as d:
         wd = _mkkind(Path(d), "vidFLIP00000", sentences=[{"id": 0, "end": 5.0}])
         work = WorkDir(wd)

@@ -42,6 +42,7 @@ from .. import report, timings
 from ..pipeline import Context
 from ..tts import engine_sample_rate
 from ..workdir import replace_retry
+from .mux import shipped_tracks
 from .synthesize import units_of
 
 _BROKEN = 1.8   # combined compression factor at/above which a unit is "candidate broken"
@@ -343,7 +344,13 @@ class AssembleStage:
         # resume and does the real work the moment translation.json / the manifest appear.
         # Cheap by construction — _write_srt leaves an identical file untouched.
         if not ctx.work.dub_audio.exists():
-            return False
+            # One exception, the workdir cleaned after mux: the dub this stage built is inside
+            # output.mkv and its unit wavs went together with the manifest, so there is nothing
+            # to assemble FROM. Running anyway would take the no_synthesis exit and stamp a
+            # shipped dub as degraded. Once synthesize has rendered the units again the manifest
+            # is back, and this is False as for any dub still to be built.
+            return (not ctx.work.seg_manifest.exists()
+                    and (shipped_tracks(ctx.work) or {}).get("dub") is True)
         try:
             rep = json.loads(ctx.work.report.read_text(encoding="utf-8"))
             stamp = rep.get("assemble") or {}

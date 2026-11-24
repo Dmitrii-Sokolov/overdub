@@ -91,6 +91,12 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   Single video: same command with a URL instead of `--batch`.
 - **Interrupt/resume: re-run the same command** — completed stages fast-skip. Graceful stop:
   create `work/STOP`. Exit codes: 0 ok / 1 any fail / 2 usage / 3 stop-halt.
+- **A video whose dub shipped keeps its text and loses its binaries** (`clean_after_mux`, default
+  on): the mux deletes `source.mkv`, `source.wav`, `source_bed.wav`, `dub_ru.wav` and `segments/`.
+  For such a video the resume above is not a skip — `download` and `synthesize` have nothing on
+  disk, so the same command fetches the source again and rebuilds the dub from `translation.json`.
+  `--only synthesize verify assemble separate mux` rebuilds it without the fetch, taking the
+  picture and the original audio from `output.mkv`. `clean_after_mux = false` keeps the binaries.
 - **A batch runs stage-major**: every video through `download`, then every video through
   `transcribe`, and so on, so each model loads once per BATCH instead of once per video. The trade
   is that no MKV is finished until late in the run; a failed video drops out of the remaining
@@ -101,7 +107,7 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   admitted while their RAM fits. A STOP during the mux sweep lets the running muxes finish and
   starts no new one.
 - **A MISSING artifact degrades; an INCONSISTENT one raises.** No translation → `en.srt` off the
-  transcript and no dub; `mux` needs only `source.mkv` and ships whatever tracks exist. An EMPTY
+  transcript and no dub; `mux` needs only the video container and ships whatever tracks exist. An EMPTY
   transcript is neither — a video with no speech gets `translation.json` as `[]` from the pipeline
   itself and ships without a dub, so a queue always converges. Artifacts that DISAGREE still raise:
   a lost track is reportable, a confidently wrong dub is not. Every degrade is stamped

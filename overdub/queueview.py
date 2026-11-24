@@ -92,7 +92,8 @@ def classify_workdir(work) -> str:
       - "run":     report.json OR translation.json exists — the same two files build_run_report
                    gates on, so "run" means exactly "build_run_report would try to roll this up".
                    (A present-but-torn file still classifies "run"; the build then degrades to
-                   None and the renderer keeps its honest skipped note.)
+                   None and the renderer keeps its honest skipped note.) A workdir cleaned after
+                   mux lands here too: both files survive the cleanup.
       - "pending": sentences.json parses to a list AND source.mkv exists — a promoted video
                    parked between download and translate (route B step 1 parks the WHOLE batch
                    like this until Sonnet writes translation.json; a workdir between --repair-asr
@@ -108,10 +109,13 @@ def classify_workdir(work) -> str:
 
     source.mkv is the transcribed/pending discriminator, and the only fact on disk that settles
     it: the audio-only fetch writes no container (DownloadStage._fetch_audio — the video-ready
-    gate depends on it staying absent), and nothing in the pipeline ever deletes source.mkv
-    (invalidate_downstream keeps it as a named survivor). Its presence is therefore a permanent
-    record that the FULL download ran — the workdir is a parked dub, and reporting it as
-    transcript-only would present a video that needs RE-RUNNING as one that is merely undubbed."""
+    gate depends on it staying absent), and invalidate_downstream keeps it as a named survivor.
+    The one thing that deletes it is the cleanup after a mux that shipped the dub
+    (WorkDir.clean_after_mux), and that cannot reach this check: such a workdir has report.json
+    and translation.json and is a "run" two lines earlier, while a mux without a dub cleans
+    nothing. So below the "run" line its presence still records that the FULL download ran —
+    the workdir is a parked dub, and reporting it as transcript-only would present a video that
+    needs RE-RUNNING as one that is merely undubbed."""
     if work.report.exists() or work.translation.exists():
         return "run"
     sents = _load_json(work.sentences)

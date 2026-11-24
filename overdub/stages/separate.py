@@ -31,6 +31,10 @@ from ..workdir import replace_retry
 
 
 SR = 44100                                                 # htdemucs's rate; the bed matches it
+_ORIGINAL = "0:a:0"                                        # the track to separate, named outright:
+                                                           # in our own output.mkv the dub is the
+                                                           # default one and an unmapped read
+                                                           # would separate the Russian voice
 
 _RAM_PER_CHUNK_HOUR = int(18.2 * 2**30)   # peak RAM per hour of the largest chunk: 17.32 GiB for a
                                           # 3600 s chunk, 13.74 GiB for a 46.6-min video in one
@@ -82,7 +86,8 @@ def _extract_chunks(src: Path, dst_dir: Path, plan: list[tuple[float, float]]) -
         p = dst_dir / f"part_{n:03d}.wav"
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{a:.6f}", "-t", f"{b - a:.6f}",
-             "-i", str(src), "-vn", "-ac", "2", "-ar", str(SR), "-c:a", "pcm_s16le", str(p)],
+             "-i", str(src), "-map", _ORIGINAL, "-vn", "-ac", "2", "-ar", str(SR),
+             "-c:a", "pcm_s16le", str(p)],
             check=True,
         )
         paths.append(p)
@@ -190,7 +195,10 @@ class SeparateStage:
             raise RuntimeError(
                 f"demucs venv missing: {cfg.demucs_python} — create .venv-demucs per SETUP.md; "
                 "overdub does not auto-install")
-        if not ctx.work.source_video.exists():
+        # output.mkv once the post-mux cleanup took source.mkv: its first audio track is the same
+        # original, stream-copied, so a dub rebuilt on a cleaned workdir gets its bed from there
+        source = ctx.work.video_container()
+        if source is None:
             raise RuntimeError("source.mkv missing — run download before separate")
 
         full = ctx.work.root / "source_full.wav"           # 44.1k stereo, temp
@@ -198,11 +206,11 @@ class SeparateStage:
         part_dir = ctx.work.root / "_parts"
         try:
             t0 = time.perf_counter()
-            duration = _probe_duration(ctx.work.source_video)
+            duration = _probe_duration(source)
             chunk_s = cfg.separate_chunk_sec
             if chunk_s and duration > chunk_s:
                 plan = _plan_chunks(duration, chunk_s, cfg.separate_overlap_sec)
-                parts = _extract_chunks(ctx.work.source_video, part_dir, plan)
+                parts = _extract_chunks(source, part_dir, plan)
                 starts = [a for a, _ in plan]
                 print(f"       {duration / 3600:.2f}h → {len(parts)} chunk(s) "
                       f"of {chunk_s}s (+{cfg.separate_overlap_sec:g}s overlap)")
@@ -211,8 +219,8 @@ class SeparateStage:
                 # stereo s16) anything past 6h46m overflows it. Unreachable while chunking is
                 # on — it is the net for cfg.separate_chunk_sec = 0.
                 subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(ctx.work.source_video),
-                     "-vn", "-ac", "2", "-ar", str(SR), "-c:a", "pcm_s16le",
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(source),
+                     "-map", _ORIGINAL, "-vn", "-ac", "2", "-ar", str(SR), "-c:a", "pcm_s16le",
                      "-rf64", "auto", str(full)],
                     check=True,
                 )
