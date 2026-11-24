@@ -8,6 +8,8 @@ gate, id-contiguity — so a malformed draft fails LOUD (exit) instead of reachi
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import sys
@@ -283,6 +285,29 @@ def test_id_problem_still_exits_despite_src_leniency() -> None:
 # --- chunked path (--plan / --join), for transcripts one agent cannot cover -------------------
 
 
+_BASE = 1_700_000_000.0        # an arbitrary epoch: the settle tests set every mtime explicitly
+
+
+def _stamp(path: Path, at: float, text: str = "") -> Path:
+    """Write `path` and set its mtime to _BASE + at — never rely on write order for a freshness
+    check."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    os.utime(path, (_BASE + at, _BASE + at))
+    return path
+
+
+def _chunk_files(work: WorkDir, chunk_files: dict[str, list[dict]],
+                 done: dict[str, float | None] | None = None) -> None:
+    """Write translate/<name> chunk files at t=100, each with its .done marker at t=200 — a
+    finished chunk. `done` overrides the marker time per file name; None leaves that marker out."""
+    for name, recs in chunk_files.items():
+        path = _stamp(work.translate_dir / name, 100, json.dumps(recs, ensure_ascii=False))
+        at = (done or {}).get(name, 200)
+        if at is not None:
+            _stamp(path.with_suffix(".done"), at)
+
+
 def _join(sentences: list[dict], chunk_files: dict[str, list[dict]], chunk: int):
     """Write sentences + the given translate/<name> chunk files, run join_chunks(), return the
     assembled draft as a list. `chunk_files` is keyed by file name so a test can name a range the
@@ -291,10 +316,7 @@ def _join(sentences: list[dict], chunk_files: dict[str, list[dict]], chunk: int)
         tmp = Path(d)
         work = WorkDir(root=tmp)
         work.sentences.write_text(json.dumps(sentences, ensure_ascii=False), encoding="utf-8")
-        work.translate_dir.mkdir(parents=True, exist_ok=True)
-        for name, recs in chunk_files.items():
-            (work.translate_dir / name).write_text(json.dumps(recs, ensure_ascii=False),
-                                                   encoding="utf-8")
+        _chunk_files(work, chunk_files)
         plan = build_translation.plan_chunks(sentences, chunk)
         build_translation.join_chunks(work, plan)
         return json.loads((tmp / "translation.draft.json").read_text(encoding="utf-8"))
@@ -369,6 +391,146 @@ def test_join_exits_when_a_stale_plan_names_chunks_that_are_not_on_disk() -> Non
     # the same signal an agent that never finished gives, and the message names both causes.
     sents = [_sent(i, f"line {i}") for i in range(12)]
     assert _join_exits(sents, {"0-3.json": _ru(0, 3), "4-7.json": _ru(4, 7)}, 4)
+
+
+# --- the settle gate: a draft is built only once its agent has marked it finished --------------
+# Measured 2026-10-31: 2 of 7 chunked videos and 1 of 5 per-video drafts were rewritten 26-47 s
+# after the build, and the superseded text reached the dub with no flag. Existence and id coverage
+# cannot see that; the agent's last-action marker can.
+
+
+def _main(tmp: Path, *argv: str) -> str | None:
+    """Run main() on the workdir `tmp`, quietly. Returns the refusal message, or None if it built."""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            build_translation.main([str(tmp), "--config", str(tmp / "absent.toml"), *argv])
+    except SystemExit as e:
+        assert isinstance(e.code, str) and e.code, "a refusal exits non-zero WITH its reason"
+        return e.code
+    return None
+
+
+def _tree(tmp: Path) -> list[str]:
+    return sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*"))
+
+
+def _per_video(tmp: Path, done_at: float | None) -> WorkDir:
+    """A complete two-sentence draft written at t=100; translate.done at `done_at`, or absent."""
+    work = WorkDir(root=tmp)
+    work.sentences.write_text(json.dumps([_sent(0, "a"), _sent(1, "b")]), encoding="utf-8")
+    _stamp(tmp / "translation.draft.json", 100, json.dumps(_ru(0, 1), ensure_ascii=False))
+    if done_at is not None:
+        _stamp(work.translate_done, done_at)
+    return work
+
+
+def test_main_refuses_a_complete_draft_with_no_done_marker_and_writes_nothing() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _per_video(tmp, done_at=None)
+        before = _tree(tmp)
+        why = _main(tmp)
+        assert why is not None and "translate.done is missing" in why
+        assert _tree(tmp) == before            # no translation.json, no audit, no timings
+
+
+def test_main_refuses_a_done_marker_older_than_the_draft_and_writes_nothing() -> None:
+    # The previous attempt's marker over a draft the next attempt is still writing — or a draft
+    # its own agent touched again after declaring it finished.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _per_video(tmp, done_at=40)
+        before = _tree(tmp)
+        why = _main(tmp)
+        assert why is not None and "translate.done is older than translation.draft.json" in why
+        assert _tree(tmp) == before
+
+
+def test_main_builds_a_draft_whose_done_marker_is_not_older() -> None:
+    for done_at in (100, 160):                 # the same instant counts as finished
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            work = _per_video(tmp, done_at=done_at)
+            assert _main(tmp) is None
+            assert [r["id"] for r in json.loads(work.translation.read_text(encoding="utf-8"))] == [0, 1]
+
+
+def _chunked(tmp: Path, done: dict[int, float | None]) -> tuple[WorkDir, list[str]]:
+    """Ten sentences cut into chunks of ~4, every chunk file complete. `done` is _chunk_files'
+    override, keyed by the chunk's position in the plan."""
+    sents = [_sent(i, f"line {i}") for i in range(10)]
+    work = WorkDir(root=tmp)
+    work.sentences.write_text(json.dumps(sents), encoding="utf-8")
+    plan = build_translation.plan_chunks(sents, 4)
+    names = [f"{ch['from']}-{ch['to']}.json" for ch in plan]
+    assert len(names) >= 3
+    _chunk_files(work, {n: _ru(ch["from"], ch["to"]) for n, ch in zip(names, plan)},
+                 {names[i]: at for i, at in done.items()})
+    return work, names
+
+
+def test_join_refuses_and_names_every_chunk_without_a_fresh_done_marker() -> None:
+    # One chunk with no marker, one with a previous attempt's: both named, the finished one not,
+    # and no draft is written from the mix.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _, names = _chunked(tmp, {0: None, 2: 40})
+        before = _tree(tmp)
+        why = _main(tmp, "--join", "--chunk", "4")
+        assert why is not None and ".done" in why
+        assert names[0] in why and names[2] in why and names[1] not in why
+        assert "stale plan" not in why         # every file is there: nothing suggests a moved cut
+        assert _tree(tmp) == before            # no translation.draft.json, no translation.json
+
+
+def test_join_names_every_open_chunk_of_a_chain_in_flight_including_one_with_no_file() -> None:
+    # Chunks are chained, so the ordinary state mid-wave is: one finished, one being written, the
+    # next not started. The refusal must name BOTH open ones — stopping at the first chunk with no
+    # file would hide the one still being written behind it, or the other way round.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work, names = _chunked(tmp, {1: None, 2: None})
+        (work.translate_dir / names[2]).unlink()
+        before = _tree(tmp)
+        why = _main(tmp, "--join", "--chunk", "4")
+        assert why is not None
+        assert f"{Path(names[1]).stem}.done is missing" in why      # written, not marked
+        assert f"{names[2]} is missing" in why                      # not started
+        assert names[0] not in why
+        assert "stale plan" in why             # a missing FILE keeps its second explanation
+        assert _tree(tmp) == before
+
+
+def test_join_builds_from_finished_chunks_and_asks_for_no_translate_done() -> None:
+    # The joined draft is written by the script, not by an agent: the chunk markers are the whole
+    # gate on this path.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work, _ = _chunked(tmp, {})
+        assert _main(tmp, "--join", "--chunk", "4") is None
+        assert not work.translate_done.exists()
+        assert len(json.loads(work.translation.read_text(encoding="utf-8"))) == 10
+
+
+def test_a_successful_build_ends_the_announced_retranslate_and_a_refusal_does_not() -> None:
+    # translate.pending is the orchestrator's "being translated again" mark, and the drain holds
+    # the video back while it exists. It goes when translation.json carries the new text — on
+    # both build paths — and stays through every refusal, or a refused build would release the
+    # old translation to the tail.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work = _per_video(tmp, done_at=None)
+        _stamp(work.translate_pending, 50)
+        assert _main(tmp) is not None and work.translate_pending.exists()
+        _stamp(work.translate_done, 160)
+        assert _main(tmp) is None and not work.translate_pending.exists()
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work, names = _chunked(tmp, {1: None})
+        _stamp(work.translate_pending, 50)
+        assert _main(tmp, "--join", "--chunk", "4") is not None and work.translate_pending.exists()
+        _stamp((work.translate_dir / names[1]).with_suffix(".done"), 200)
+        assert _main(tmp, "--join", "--chunk", "4") is None and not work.translate_pending.exists()
 
 
 # --- translate-wave wall clock (the seam's only timing) ----------------------------------------

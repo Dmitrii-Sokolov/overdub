@@ -85,11 +85,16 @@ def main(argv: list[str]) -> int:
     # Since 2026-08-11 text_ru is the WRITTEN side of a [[written|spoken]] draft, and the spoken
     # side is not recoverable from it — re-deriving text_tts here hands every marked name back to
     # the rule fallback that invents pronunciations, which is the exact loss the markup removed.
-    # Rebuild from the draft instead: scripts/build_translation.py work/<id>.
+    # Rebuild from the draft instead: scripts/build_translation.py work/<id> (--join for a video
+    # translated in chunks). That build takes only a draft its translator marked finished: with
+    # no translate.done, or one older than the draft, it refuses — so a workdir whose translator
+    # left no marker has to be translated again before it can be rebuilt at all.
     if any(re.search(r"[A-Za-z0-9]", r.get("text_ru", "")) for r in records):
         print("[warn] text_ru carries latin/digits — this translation came from a dual-form "
-              "draft and re-normalizing it DOWNGRADES text_tts. Re-run build_translation.py "
-              "on the draft rather than this tool.", file=sys.stderr)
+              "draft and re-normalizing it DOWNGRADES text_tts. Rebuild from the draft with "
+              "build_translation.py rather than this tool (--join for a chunked video). It "
+              "refuses a draft without a fresh translate.done: a workdir whose translator left "
+              "no such marker must be re-translated first.", file=sys.stderr)
     out, changed = [], []
     for r in records:
         new_tts = normalize_for_tts(r["text_ru"])

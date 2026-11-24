@@ -7,8 +7,9 @@ agent finishes, even though the FIRST video's translation was ready minutes earl
 the 2026-08-06 baseline: a 787.9 s wave followed by a 1145.6 s tail, with the machine idle for
 most of the wave.
 
-WHAT THIS DOES. Watches for each video's `translation.draft.json` to appear, and the moment one
-does, builds that video's translation.json and runs its pipeline to MKV — while the other agents
+WHAT THIS DOES. Watches for each video's `translation.draft.json` to be FINISHED — covering every
+sentence, with the agent's `translate.done` marker not older than it — and the moment one is,
+builds that video's translation.json and runs its pipeline to MKV — while the other agents
 are still writing. Videos are drained ONE AT A TIME on purpose: the tail contains `separate`
 (htdemucs, the one GPU stage left in it), and serializing here is what keeps this from needing a
 GPU queue of its own. The exception is mux, the last stage: it uses no GPU, so each video's mux
@@ -58,7 +59,7 @@ from overdub.pipeline import STOP_NAME, Context          # noqa: E402
 from overdub.stages import all_stages                    # noqa: E402
 from overdub.stages import mux as mux_stage             # noqa: E402
 from overdub.stages import separate as separate_stage   # noqa: E402
-from overdub.workdir import WorkDir, video_id            # noqa: E402
+from overdub.workdir import WorkDir, unsettled, video_id  # noqa: E402
 
 _POLL_S = 5.0
 _ROOT = Path(__file__).resolve().parent.parent
@@ -66,9 +67,13 @@ _STOP_EXIT = 3                     # `-m overdub`'s exit code when it honored a 
 
 
 def draft_ready(work: WorkDir) -> bool:
-    """Is the draft on disk, parseable, AND covering every sentence in the transcript?
+    """Has the agent FINISHED the draft, and does it cover every sentence in the transcript?
 
-    COVERAGE, not parseability, is the readiness test, and the difference is not academic — it
+    The agent's `translate.done` marker comes first: a draft that covers every id can still be
+    rewritten (the agent reads it back and fixes it), and building from it then ships text the
+    agent has already replaced. No marker, or one older than the draft, is "not yet".
+
+    COVERAGE, not parseability, is the other half, and the difference is not academic — it
     cost two videos on the first real run (2026-08-07). A sub-agent builds the draft in batches
     and REWRITES the whole file each time, so every intermediate state is perfectly valid JSON
     holding a prefix of the records. A parse-only check waves those through, the build then exits
@@ -81,8 +86,11 @@ def draft_ready(work: WorkDir) -> bool:
     unready until the deadline and is reported `pending`, which is the honest answer — the step-3
     resume still owes it.
     """
+    path = work.root / "translation.draft.json"
+    if unsettled(path, work.translate_done) is not None:
+        return False
     try:
-        draft = json.loads((work.root / "translation.draft.json").read_text(encoding="utf-8"))
+        draft = json.loads(path.read_text(encoding="utf-8"))
         sents = json.loads(work.sentences.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return False
@@ -101,6 +109,35 @@ def already_built(work: WorkDir) -> bool:
     if not work.sentences.exists():
         return True
     return t.stat().st_mtime >= work.sentences.stat().st_mtime
+
+
+def translation_stands(work: WorkDir) -> bool:
+    """Is there a current translation.json the tail may run on, even if it cannot be rebuilt?
+
+    A FINISHED VIDEO: the translation is not older than its draft and nobody has announced a
+    re-translate. Which markers the run that made it left behind does not matter — a workdir
+    translated before the markers existed has none and is just as finished.
+
+    What holds a finished-looking video back is the orchestrator's `translate.pending`. It is
+    created before a translator is spawned over an existing translation, because from that moment
+    until the new agent's first write nothing else on disk has changed: the old draft and the old
+    translation are still a finished pair. The build removes the mark when it writes the new text.
+
+    NO SPEECH: the transcript is empty and there is no draft. TranslateStage wrote the `[]`
+    itself; no agent ran, none is coming, and waiting for one would hold the drain to its timeout.
+
+    Everything else waits: a transcript WITH speech whose translation has no draft, and a draft
+    newer than the translation — that one is draft_ready's to judge and the build's to take."""
+    if not already_built(work) or work.translate_pending.exists():
+        return False
+    try:
+        built = work.translation.stat().st_mtime
+        return (work.root / "translation.draft.json").stat().st_mtime <= built
+    except OSError:                                       # no draft at all
+        try:
+            return json.loads(work.sentences.read_text(encoding="utf-8")) == []
+        except (OSError, ValueError):
+            return False                                  # absent is not "no speech"
 
 
 def tail_ram_need(url: str, work: WorkDir, cfg: Config) -> int:
@@ -130,6 +167,15 @@ def drain_one(url: str, work: WorkDir, tail_stages: list[str],
               config: Path) -> tuple[bool | None, str]:
     """Build this video's translation, then run its pipeline up to (not including) mux.
 
+    The build runs whenever it can: it re-derives `text_tts` with the normalizer and dictionary as
+    they are NOW, so a finished video drained again after either changed is synthesized from the
+    current reading, not from the one frozen into its old translation.json. It is skipped only
+    where it would be refused although the translation stands (translation_stands): a draft with
+    no fresh `translate.done` — joined from chunks, or written before the markers existed — and
+    the `[]` of a video with no speech, which has no draft at all. In every other state the build
+    is asked, and it either builds the draft or refuses loudly — the tail never runs on a
+    translation its draft outranks.
+
     mux is split off because it is the one tail stage that needs nothing the NEXT video wants: no
     GPU, no model, only cores and RAM. Run inline it held the next video's synthesize and separate
     back for its whole encode; started in the background (MuxPool) it overlaps them.
@@ -139,10 +185,12 @@ def drain_one(url: str, work: WorkDir, tail_stages: list[str],
 
     `ok` is None when a STOP halted the video: neither drained nor failed, the resume owes it."""
     py = sys.executable
-    code, out = _run([py, "-X", "utf8", str(_ROOT / "scripts" / "build_translation.py"),
-                      str(work.root), "--config", str(config)])
-    if code != 0:
-        return False, f"build failed: {_last_line(out)}"
+    buildable = unsettled(work.root / "translation.draft.json", work.translate_done) is None
+    if buildable or not translation_stands(work):
+        code, out = _run([py, "-X", "utf8", str(_ROOT / "scripts" / "build_translation.py"),
+                          str(work.root), "--config", str(config)])
+        if code != 0:
+            return False, f"build failed: {_last_line(out)}"
     # the tail child removes a STOP it finds at startup as stale, so one written during the build
     # has to be seen here (work.root is <work_root>/<id>)
     if (work.root.parent / STOP_NAME).exists():
@@ -268,7 +316,9 @@ def main(argv: list[str] | None = None) -> int:
             if u in done or u in failed or u in muxes.running:
                 continue
             w = works[u]
-            if not (already_built(w) or draft_ready(w)):
+            # a current translation is NOT ready while a re-translate is announced or its draft is
+            # missing or newer: draining now would dub the text that is being replaced
+            if not (translation_stands(w) or draft_ready(w)):
                 continue
             vid = video_id(u)
             # the tail runs BESIDE the background muxes, and its separate is the biggest single

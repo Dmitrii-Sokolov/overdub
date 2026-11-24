@@ -146,7 +146,8 @@ from it.
 #    deletes the translation)
 .venv-asr\Scripts\python.exe -X utf8 -m overdub --batch queue.txt --only download transcribe diarize
 
-# 2. the seam: Sonnet sub-agents write work/<id>/translation.draft.json, then
+# 2. the seam: Sonnet sub-agents write work/<id>/translation.draft.json and, as their last
+#    action, the empty marker work/<id>/translate.done; then (refused without a fresh marker)
 .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\<id>"
 
 # 3. resume — download/transcribe/translate fast-skip, the rest runs
@@ -165,6 +166,14 @@ pipeline's own normalizer (never the LLM's spelling, because verify compares thr
 function), gates each line, and enforces id-contiguity so a malformed draft fails loud instead of
 reaching synthesize. Full schemas and the `src` vocabulary:
 [`translate-contract.md`](.claude/skills/overdub-sonnet-batch/references/translate-contract.md).
+
+**A draft is built only once its agent has marked it finished.** The agent rewrites the draft as
+it goes, so the file existing — even covering every sentence — does not mean it is done; its last
+action is to touch `translate.done` (`translate/<from>-<to>.done` per chunk on the chunked path).
+`build_translation.py` refuses a draft whose marker is missing or older than the draft, writing
+nothing. So a workdir translated before the marker existed cannot be rebuilt from its draft: it
+is rebuilt only after the video is translated again. The rules are
+[`docs/queue-contract.md`](docs/queue-contract.md) §5 and §7.
 
 ### E. Clean a queue into readable text — no summary, no dub
 

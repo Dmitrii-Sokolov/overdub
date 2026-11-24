@@ -169,12 +169,28 @@ derived-artifact rule, [`docs/queue-contract.md`](../../../docs/queue-contract.m
 video to `$todo` and re-translate it; do not reason your way out of the contradiction by opening
 the derived file.
 
-**Delete stale markers for the videos about to be respawned** (contract §7), or the fan-out check
-below pairs a fresh run with the previous attempt's timestamps:
+**Announce the re-translate, then delete the stale markers, for the videos about to be respawned**
+(contract §7). Both halves, before the Workflow call and before any drain is started:
 
 ```powershell
-$todo | ForEach-Object { Remove-Item "work\$_\translate.started" -ErrorAction SilentlyContinue }
+$todo | ForEach-Object {
+  New-Item -ItemType File -Force "work\$_\translate.pending" | Out-Null
+  Remove-Item "work\$_\translate.started", "work\$_\translate.done" -ErrorAction SilentlyContinue }
 ```
+
+`translate.pending` is YOURS, not the agent's: it says "this video is being translated again",
+and it is the only thing that holds the drain back from a video that already has a current
+`translation.json` — until the new agent's first write, that video is file for file a finished
+one. `build_translation.py` removes the mark when it writes the new `translation.json`; never
+remove it yourself to get a video through. The deletions do the other job: without them the
+fan-out check below pairs a fresh run with the previous attempt's timestamps, and a previous
+attempt's `translate.done` over its old draft reads as a finished pair the build would take.
+
+The `Remove-Item` does not touch the chunk markers (`translate\<from>-<to>.done`) of a video that
+went through the chunked path, and must not: a half-finished chain resumes on them. They are
+deleted per job, right before the `translate-chunks` call below. A video once joined from chunks
+and now sent to the per-video translator therefore keeps its chunk markers — the mark is what
+holds it.
 
 ### DO NOT spawn the sub-agents yourself. Run the workflow.
 
@@ -206,8 +222,11 @@ line that did not parse — **not a failure**, and the disk decides.
 ### Then DRAIN the queue while the wave runs (added 2026-08-06) — replaces the two steps below
 
 **Start this right after the Workflow call returns its task id.** It watches for each video's
-`translation.draft.json` and, the moment one appears, builds that video's `translation.json` and
-runs its pipeline to MKV — while the other agents are still writing. On the 2026-08-06 baseline
+`translation.draft.json` and, the moment its agent has FINISHED one, builds that video's
+`translation.json` and runs its pipeline to MKV — while the other agents are still writing.
+Finished is `draft_ready`: the draft covers every sentence AND the agent's last-action marker
+`translate.done` is not older than it (contract §5). A draft that merely exists, complete or not,
+is left alone — the agent may still rewrite it. On the 2026-08-06 baseline
 the tail was 1145.6 s starting only after a 787.9 s wave had fully finished; draining puts most of
 it under the wave.
 
@@ -220,7 +239,14 @@ Start-Process -NoNewWindow .venv-asr\Scripts\python.exe `
 draining a video runs the build and the tail in that order, so nothing can race on that video's
 `timings.json`. Run the two older steps only if you are NOT draining.
 
-Read its final summary. `pending` means no usable draft appeared before the deadline — that video
+Read its final summary. `pending` means no usable draft appeared before the deadline — the agent
+did not cover every id, or never touched `translate.done`; a video being RE-translated over a
+current `translation.json` waits the same way, from the moment `translate.pending` is created (the
+step above, and the per-job one for chunks) until a build removes it, and is never drained on the
+old text. A finished video with no mark is drained, whatever markers it has or lacks — one
+translated before the markers existed included; it is rebuilt first when its draft still carries a
+fresh `translate.done`, and goes to the tail on its existing `translation.json` when the build
+would refuse it (a joined draft, or one from before the markers). A `pending` video
 is not lost and not finished, the step-3 resume still owes it, and step 3 below runs unchanged and
 picks up whatever the drain left. `pending` with "not drained before the STOP" means a STOP
 stopped the drain first — the same resume owes it. `failed` means the build or the pipeline exited
@@ -299,6 +325,9 @@ $todo | ForEach-Object { .venv-asr\Scripts\python.exe -X utf8 scripts\build_tran
 
 The helper **exits non-zero and loud** on any missing id, extra id, or non-contiguous set — that is
 the safety net, and it is why a truncated transcript read costs a respawn rather than half a dub.
+It exits the same way, before reading the draft and writing nothing, when `translate.done` is
+missing or older than the draft: that agent has not finished (contract §5). Wait for it, or
+respawn it if it is gone — never touch the marker yourself.
 It also clamps the `src` vocabulary, prints each anomaly with its EN source at the seam, and
 reports how many records carried a `src` at all — all as `[warn]`s: a source-anomaly problem is
 never a helper failure (a hard exit would leave `translation.json` unwritten and send that video
@@ -368,6 +397,27 @@ draft record shape into `work/<id>/translate/<from>-<to>.json`, and `--join` con
 .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\<id>" --plan
 ```
 
+**Before the call, announce the re-translate and delete the `.done` of every chunk in its job
+list** (contract §7) — a whole chain or one re-run link alike. A chunk left by a previous attempt,
+file and marker both, reads as finished until the new agent's first write lands, so the join loop
+below would pass at once and `--join` would build `translation.json` from the old text:
+
+```powershell
+# per video $v: $respawn = the <from>-<to> names in THIS call's job list, e.g. '0-371','372-810'
+New-Item -ItemType File -Force "work\$v\translate.pending" | Out-Null
+$respawn | ForEach-Object { Remove-Item "work\$v\translate\$_.done" -ErrorAction SilentlyContinue }
+Remove-Item "work\$v\translate.done" -ErrorAction SilentlyContinue   # an earlier per-video attempt's
+```
+
+`translate.pending` is what holds the DRAIN back, exactly as on the per-video path: a video with a
+current `translation.json` and no mark goes to its tail, so a chunk re-run started
+without the mark is dubbed from the old translation while its agent is still working. `--join`
+removes the mark when it writes the new `translation.json`.
+
+Chunks NOT in the list keep their markers. A chunk whose `.done` is not older than its file is
+finished, and leaving it out of the job list is how a half-done chain resumes — so never sweep
+`translate\*.done` wholesale, and never create a marker by hand.
+
 Feed that cut to the workflow, adding `prev` (the previous chunk's file name) to every job but the
 first — that is what carries terminology across a boundary:
 
@@ -390,15 +440,20 @@ orchestrator that waits for that notification parks every video's tail behind th
 Chains are chained by construction, so their lengths diverge hard: on the 7-video queue of
 2026-08-09 (5 chunked videos, 35 chunks) `h7PMmsUb5w0` ran 12 links over 3.11 h while four other
 chains landed 0.6-2.5 h earlier. Joining each as it appeared moved **4886 s (1.36 h)** of tail work
-under the wave — the drain does the rest by itself, because a joined draft covers every id and
-`draft_ready` then passes.
+under the wave — the drain does the rest by itself, because `--join` leaves a current
+`translation.json` not older than its draft and no `translate.pending`,
+and the drain starts the tail of such a video without rebuilding (`translation_stands`). `draft_ready` does NOT pass for a joined
+video and is not meant to: the joined draft is the script's and carries no `translate.done`.
 
-**A chunk FILE is not a finished chunk, so the join's exit code is the readiness test.** The agent
-writes incrementally, so the file exists from its first batch; `--join` exits non-zero naming the
-missing ids and writes nothing, which makes it safe to call on a loop and retry until it passes:
+**A chunk FILE is not a finished chunk — its `.done` marker is, and the join's exit code is the
+readiness test.** The agent writes incrementally, so the file exists from its first batch, and it
+may rewrite a file that already covers its range; each chunk agent touches
+`translate/<from>-<to>.done` as its last action. `--join` exits non-zero and writes nothing unless
+every chunk of the plan has a marker not older than its file — listing the chunks that lack one —
+which makes it safe to call on a loop and retry until it passes:
 
 ```powershell
-$have = @($cut | Where-Object { Test-Path "work\$v\translate\$_.json" })   # $cut = the --plan names
+$have = @($cut | Where-Object { Test-Path "work\$v\translate\$_.done" })   # $cut = the --plan names
 if ($have.Count -eq $cut.Count) {
   .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$v" --join   # retry on non-zero
 }
@@ -413,7 +468,8 @@ Three things that bite:
   as one of its two causes.
 - **A present `translation.draft.json` is not evidence on this path** — it is derived from the chunk
   files ([`docs/queue-contract.md`](../../../docs/queue-contract.md) §5, which spells out that route
-  B's draft changes sides depending on which translator ran).
+  B's draft changes sides depending on which translator ran). It also has no `translate.done`, so
+  the plain `build_translation.py "work\<id>"` refuses it: a chunked video is built with `--join`.
 
 This is the escape hatch, not the default: the per-video agent sees the whole video at once, which
 is this route's stated advantage, and chunking trades some of it for coverage.

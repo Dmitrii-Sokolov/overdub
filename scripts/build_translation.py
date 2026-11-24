@@ -52,6 +52,15 @@ in the ordinary draft record shape, --join concatenates them into translation.dr
 build below proceeds unchanged. On THIS path the chunk files are the evidence a human checks and
 translation.draft.json is derived from them (queue-contract §5) -- the reverse of the one-agent
 path, where the draft is what the agent itself wrote.
+
+A draft is built only once its agent has FINISHED it. Existence and id coverage do not show that:
+the agent rewrites the file in batches and sometimes once more after reading it back. So each
+agent touches an empty marker as its last action -- work/<id>/translate.done for the one-agent
+draft, work/<id>/translate/<from>-<to>.done per chunk -- and this script refuses, writing nothing,
+when a marker is missing or older than the file it vouches for.
+
+A successful build also removes work/<id>/translate.pending, the orchestrator's "this video is
+being translated again" mark: the drain holds a video back while it is there.
 """
 
 from __future__ import annotations
@@ -73,7 +82,7 @@ from overdub.normalize import (                          # noqa: E402
 from overdub.timings import (                            # noqa: E402
     iso_from_epoch, record_stage_span, record_stage_timing)
 from overdub.stages.translate import _is_bad            # noqa: E402
-from overdub.workdir import WorkDir                      # noqa: E402
+from overdub.workdir import WorkDir, unsettled           # noqa: E402
 
 # Route E's cut, reused rather than re-derived. "Break the range on the longest pause, absorb a
 # stub tail" is the same problem here as there, and the one thing worse than a cross-route import
@@ -198,6 +207,14 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
     must carry EXACTLY its own declared range -- a missing id costs a dub, an id outside the range
     means two agents wrote one sentence and the later one silently wins.
 
+    Every chunk of the plan must also carry a fresh <from>-<to>.done marker (workdir.unsettled):
+    a chunk file exists from its agent's first batch, and one that already covers its range can
+    still be rewritten. The whole plan is checked in one pass before anything is read, and a
+    chunk with no file yet counts as unfinished like any other -- chunks are chained, so "the next
+    one has not started" is the ordinary state of a wave in flight. The refusal therefore names
+    every chunk still open, and the draft is never written from a mix of finished and unfinished
+    chunks.
+
     Returns (draft_path, rows) where rows are (chunk name, record count) for the operator print.
     """
     sentences = json.loads(work.sentences.read_text(encoding="utf-8"))
@@ -205,17 +222,26 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
         sys.exit(f"[FAIL] {work.sentences} is not a non-empty sentence list")
     sent_ids = {s["id"] for s in sentences}
 
+    paths = [work.translate_dir / f"{ch['from']}-{ch['to']}.json" for ch in chunks]
+    open_chunks = [(p, why) for p in paths
+                   if (why := unsettled(p, p.with_suffix(".done"))) is not None]
+    if open_chunks:
+        # A chunk FILE that is missing is also the shape a STALE plan takes: a --repair-asr pass
+        # renumbers every later id, so the cut moves and the chunk files on disk are named for
+        # ranges nobody now asks for.
+        stale = ("" if all(p.exists() for p, _ in open_chunks) else
+                 " A chunk with no file at all is also what a stale plan looks like: if a "
+                 "--repair-asr pass renumbered the ids, re-run --plan and translate the new cut.")
+        sys.exit(f"[FAIL] {len(open_chunks)} of {len(paths)} chunk(s) are not finished: "
+                 f"{', '.join(f'{p.name} ({why})' for p, why in open_chunks)} -- a sub-agent "
+                 f"touches its chunk's .done as its last action, so these are not started, still "
+                 f"being written, or marked by a previous attempt; wait for them, or re-run those "
+                 f"chunks alone (the others are on disk).{stale} Nothing written.")
+
     merged: dict[int, tuple[str, str | None, str]] = {}
     rows: list[tuple[str, int]] = []
-    for ch in chunks:
-        name = f"{ch['from']}-{ch['to']}.json"
-        path = work.translate_dir / name
-        if not path.exists():
-            # Also the shape a STALE plan takes: a --repair-asr pass renumbers every later id, so
-            # the cut moves and the chunk files on disk are named for ranges nobody now asks for.
-            sys.exit(f"[FAIL] chunk {name} is missing -- either its sub-agent did not finish (re-run "
-                     f"that chunk alone; the others are on disk), or the plan is stale because a "
-                     f"--repair-asr pass renumbered the ids (re-run --plan and translate the new cut)")
+    for ch, path in zip(chunks, paths):
+        name = path.name
         part = _load_draft(path)
         expected = [i for i in sent_ids if ch["from"] <= i <= ch["to"]]
         missing = sorted(i for i in expected if i not in part)
@@ -397,9 +423,22 @@ def main(argv: list[str] | None = None) -> None:
         draft_path = args.draft or (work.root / "translation.draft.json")
     if not draft_path.exists():
         sys.exit(f"[FAIL] draft not found: {draft_path}")
+    if not args.join:
+        # --join is exempt: it wrote this draft itself a moment ago, from chunks whose own markers
+        # it has just checked, so there is no agent left whose last write could still be coming.
+        why = unsettled(draft_path, work.translate_done)
+        if why is not None:
+            sys.exit(f"[FAIL] draft not finished: {why} -- the translator touches "
+                     f"{work.translate_done.name} as its last action, so it is still writing, died "
+                     f"before the end, or the marker is a previous attempt's (a draft joined from "
+                     f"chunk files is built with --join instead). Nothing written.")
 
     total, n_fail, n_anom, n_scanned, anom_rows = build(work, draft_path,
                                                         Config.load(args.config))
+    # translation.json now holds the new text, so the re-translate the orchestrator announced is
+    # over. Removed here and nowhere else: every refusal above leaves the mark in place, and the
+    # video stays held back until a build goes through.
+    work.translate_pending.unlink(missing_ok=True)
     # The seam surface: step 2 runs HOURS before synthesize, so an anomaly named here is one a
     # human can still act on cheaply (--repair-asr <ids>, then re-run step 2 for that video).
     if n_scanned == 0:

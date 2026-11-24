@@ -22,15 +22,20 @@ export const meta = {
 // into translation.draft.json before building translation.json exactly as before. Everything
 // downstream of the seam is byte-identical either way.
 //
-// THE MARKER IS NOT FOR VERIFICATION HERE, IT IS THE WAVE'S START CLOCK. Verification needs none
-// on this path — the chunk files ARE per-agent evidence, six files with six mtimes say more than
-// one marker would, and --join names the missing one (the reasoning queue-contract §7 gives
-// route E). But build_translation.py times the seam as `last agent write - translate.started`,
+// THE translate.started MARKER IS NOT FOR VERIFICATION HERE, IT IS THE WAVE'S START CLOCK. That
+// the fan-out happened needs no marker on this path — the chunk files ARE per-agent evidence, six
+// files with six mtimes say more than one marker would, and --join names the missing one (the
+// reasoning queue-contract §7 gives route E). But build_translation.py times the seam as
+// `last agent write - translate.started`,
 // and without a start stamp a chunked video contributes NOTHING to the one measurement that says
 // what the translate seam costs. So the FIRST chunk touches it and the rest do not: one marker
 // per video, same name and same meaning as the per-video route, and the chain guarantees the
 // first chunk really is first. Re-running a middle chunk alone therefore leaves the marker
 // pointing at the original wave — that video's recorded wall is then a floor, not its cost.
+//
+// EVERY chunk writes its own <from>-<to>.done as its LAST action, and that one IS a gate: a chunk
+// file exists from the agent's first batch and can be rewritten after it already covers its range,
+// so --join builds only from chunks whose marker is not older than the file.
 //
 // THE CHUNK BOUNDARIES ARE NOT DECIDED HERE. build_translation.py --plan cuts on the longest pause
 // near the target and the same function re-derives the cut at --join time, so the planner and the
@@ -64,6 +69,7 @@ const CONTRACT = ROOT + '\\.claude\\skills\\overdub-sonnet-batch\\references\\tr
 function translatorPrompt(job) {
   const dir = ROOT + '\\work\\' + job.video
   const name = `${job.from}-${job.to}.json`
+  const done = `${job.from}-${job.to}.done`
   const count = job.to - job.from + 1
   // Terminology carryover. Chunking's one real cost is that the whole-video rolling context the
   // per-video translator relies on is gone, and the seam between two chunks is where it shows:
@@ -159,6 +165,19 @@ three things: it holds exactly ${count} records; the ids run from ${job.from} to
 gaps and no duplicates; every record has a src. This check is the whole reason you are trusted with
 a file — build_translation.py --join exits hard on a gap and that costs this chunk a respawn,
 whereas you can still fix it right now.
+
+Your LAST action, once that check passes and every fix is on disk: create the empty marker file
+${dir}\\translate\\${done}
+
+Use the PowerShell TOOL for it — not Bash, and never powershell wrapped inside Bash:
+  New-Item -ItemType File -Force "${dir}\\translate\\${done}" | Out-Null
+It is how the pipeline knows you have FINISHED this chunk. build_translation.py --join refuses a
+chunk that has no marker, or whose marker is older than the chunk file — a file that merely exists,
+even one covering its whole range, may still be about to change. So nothing touches the chunk file
+after the marker: if you do write the file again for any reason, create the marker again
+afterwards. Write it ONLY for a chunk you are about to report as OK. On INCOMPLETE or
+CONTRACT-MISSING leave it out — a marker over an unfinished chunk tells the pipeline to build from
+it.
 
 Your final text is a STATUS LINE, not a report. Return exactly ONE of these and nothing else — no
 summary of your choices, no list of the anomalies, no terminology notes, no preamble, and above all

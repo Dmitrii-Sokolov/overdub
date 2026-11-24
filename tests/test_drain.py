@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -56,10 +57,19 @@ def _sentences(work: WorkDir, n: int) -> None:
         encoding="utf-8")
 
 
+def _done(work: WorkDir, after: float = 1.0) -> None:
+    """The agent's translate.done, stamped `after` seconds past the draft's own mtime (negative:
+    a previous attempt's marker)."""
+    at = (work.root / "translation.draft.json").stat().st_mtime + after
+    work.translate_done.write_text("", encoding="utf-8")
+    os.utime(work.translate_done, (at, at))
+
+
 def _full_draft(work: WorkDir, n: int) -> None:
-    """A draft covering every id — what readiness actually requires."""
+    """A draft covering every id AND marked finished by its agent — what readiness requires."""
     _sentences(work, n)
     _draft(work, json.dumps([{"id": i, "text_ru": "Привет."} for i in range(n)]))
+    _done(work)
 
 
 class _FakeMuxes(drain.MuxPool):
@@ -121,8 +131,25 @@ def test_a_VALID_but_PARTIAL_draft_is_not_ready() -> None:
         w = _work(Path(d), VIDS[0])
         _sentences(w, 165)
         _draft(w, json.dumps([{"id": i, "text_ru": "Привет."} for i in range(100)]))
+        _done(w)                                          # coverage still decides, marker or not
         assert drain.draft_ready(w) is False
         _full_draft(w, 165)
+        assert drain.draft_ready(w) is True
+
+
+def test_a_COMPLETE_draft_is_not_ready_until_its_agent_marks_it_done() -> None:
+    # Measured 2026-10-31: 1 of 5 per-video drafts was rewritten after it had been built from —
+    # it covered every id and its agent was still correcting it. Coverage cannot see that.
+    with tempfile.TemporaryDirectory() as d:
+        w = _work(Path(d), VIDS[0])
+        _sentences(w, 3)
+        _draft(w, json.dumps([{"id": i, "text_ru": "Привет."} for i in range(3)]))
+        assert drain.draft_ready(w) is False              # no marker: the agent is still writing
+        _done(w, after=-60)
+        assert drain.draft_ready(w) is False              # a previous attempt's marker
+        _done(w, after=0)
+        assert drain.draft_ready(w) is True
+        _done(w, after=30)
         assert drain.draft_ready(w) is True
 
 
@@ -131,6 +158,7 @@ def test_a_half_written_draft_is_not_ready() -> None:
         w = _work(Path(d), VIDS[0])
         _sentences(w, 3)
         _draft(w, '[{"id": 0, "text_ru": "Прив')
+        _done(w)
         assert drain.draft_ready(w) is False
 
 
@@ -140,6 +168,7 @@ def test_an_absent_or_empty_draft_is_not_ready() -> None:
         _sentences(w, 3)
         assert drain.draft_ready(w) is False              # absent
         _draft(w, "[]")
+        _done(w)
         assert drain.draft_ready(w) is False              # present but carries nothing
 
 
@@ -149,6 +178,7 @@ def test_a_draft_without_a_transcript_to_check_against_is_not_ready() -> None:
     with tempfile.TemporaryDirectory() as d:
         w = _work(Path(d), VIDS[0])
         _draft(w, json.dumps([{"id": 0, "text_ru": "Привет."}]))
+        _done(w)
         assert drain.draft_ready(w) is False
 
 
@@ -187,6 +217,35 @@ def test_a_video_with_a_draft_is_drained_and_one_without_stays_pending() -> None
     assert seen == [VIDS[0]]
     assert "1 drained, 0 failed, 1 pending" in out
     assert VIDS[1] in out and "still owes it" in out
+
+
+def test_a_retranslate_in_flight_is_pending_and_never_drained_on_the_text_it_replaces() -> None:
+    # A current translation.json beside a NEWER draft its agent has not marked finished. Drained
+    # now, the video would be dubbed from the outranked translation and reported done; failed now,
+    # it would be lost to a look that came too early. It waits.
+    base = 1_700_000_000.0
+    seen: list = []
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        w = _work(tmp, VIDS[0])
+        _sentences(w, 3)
+        os.utime(w.sentences, (base + 100, base + 100))
+        w.translation.write_text("[]", encoding="utf-8")
+        os.utime(w.translation, (base + 200, base + 200))
+        _draft(w, json.dumps([{"id": i, "text_ru": "Привет."} for i in range(3)]))
+        os.utime(w.root / "translation.draft.json", (base + 300, base + 300))
+        real = drain.drain_one
+        drain.drain_one = lambda url, work, stages, config: (seen.append(work.root.name), (True, "tail"))[1]
+        try:
+            code, out = _run(q, c)
+            assert seen == [] and "0 drained, 0 failed, 2 pending" in out and code == 0
+            _done(w)                                       # the agent finishes: now it drains
+            code, out = _run(q, c)
+        finally:
+            drain.drain_one = real
+    assert seen == [VIDS[0]]
+    assert "1 drained, 0 failed, 1 pending" in out
 
 
 def test_a_failed_drain_is_reported_and_never_silently_dropped() -> None:
@@ -311,6 +370,182 @@ def test_drain_one_reads_exit_3_as_a_STOP_and_checks_STOP_before_the_tail() -> N
             assert (tmp / "work" / STOP_NAME).exists()
         finally:
             drain._run = real
+
+
+def _drain_one_calls(draft_at: float | None, *, done: bool = False, build_exit: int = 0,
+                     n: int = 3) -> tuple[bool | None, str, list[str]]:
+    """drain_one over a workdir whose `n`-sentence transcript is stamped t=100 and whose CURRENT
+    translation.json t=200, with the draft at `draft_at` (None: no draft) and optionally its
+    translate.done. Returns (ok, detail, the children it started: "build" / "tail")."""
+    base = 1_700_000_000.0
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        w = _work(tmp, VIDS[0])
+        _sentences(w, n)
+        os.utime(w.sentences, (base + 100, base + 100))
+        w.translation.write_text("[]", encoding="utf-8")
+        os.utime(w.translation, (base + 200, base + 200))
+        if draft_at is not None:
+            _draft(w, json.dumps([{"id": i, "text_ru": "Привет."} for i in range(3)]))
+            os.utime(w.root / "translation.draft.json", (base + draft_at, base + draft_at))
+            if done:
+                _done(w)
+        calls: list[str] = []
+
+        def run(argv):
+            kind = "build" if "build_translation.py" in " ".join(argv) else "tail"
+            calls.append(kind)
+            return (build_exit, "[FAIL] refused") if kind == "build" else (0, "")
+
+        real = drain._run
+        drain._run = run
+        try:
+            ok, detail = drain.drain_one(URLS[0], w, ["synthesize"], tmp / "overdub.toml")
+        finally:
+            drain._run = real
+        return ok, detail, calls
+
+
+def test_drain_one_rebuilds_a_finished_video_and_skips_the_build_only_where_it_would_refuse() -> None:
+    # The build re-derives text_tts with today's normalizer and dictionary, so a finished video
+    # drained again after either changed must go through it — skipping there synthesizes the old
+    # reading with nothing said.
+    ok, _detail, calls = _drain_one_calls(draft_at=150, done=True)
+    assert ok is True and calls == ["build", "tail"]
+    # The two states the build cannot take, though the translation is good: a draft without the
+    # agent's marker (joined from chunks, or written before the markers existed), and the `[]` of
+    # a video with no speech, which has no draft. Asking would only collect a refusal and fail a
+    # finished video.
+    ok, _detail, calls = _drain_one_calls(draft_at=150, done=False, build_exit=1)
+    assert ok is True and calls == ["tail"]
+    ok, _detail, calls = _drain_one_calls(draft_at=None, n=0, build_exit=1)
+    assert ok is True and calls == ["tail"]
+
+
+def _dubbed(tmp: Path, vid: str, *, done_at: float | None = None,
+            chunks: dict[str, tuple[float, float | None]] | None = None,
+            pending: bool = False) -> WorkDir:
+    """A video translated on an earlier run: transcript t=100, draft t=150, translation.json
+    t=200. `done_at` stamps the per-video translate.done (None: no marker). `chunks` describes a
+    draft --join assembled: chunk name -> (file time, its .done time or None). `pending` is the
+    orchestrator's mark that the video is being translated again."""
+    base = 1_700_000_000.0
+
+    def at(path: Path, t: float, text: str = "") -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+        os.utime(path, (base + t, base + t))
+
+    w = _work(tmp, vid)
+    _sentences(w, 3)
+    os.utime(w.sentences, (base + 100, base + 100))
+    at(w.root / "translation.draft.json", 150,
+       json.dumps([{"id": i, "text_ru": "Привет."} for i in range(3)]))
+    at(w.translation, 200, "[]")
+    if done_at is not None:
+        at(w.translate_done, done_at)
+    for name, (file_at, marker_at) in (chunks or {}).items():
+        at(w.translate_dir / f"{name}.json", file_at, "[]")
+        if marker_at is not None:
+            at(w.translate_dir / f"{name}.done", marker_at)
+    if pending:
+        at(w.translate_pending, 250)
+    return w
+
+
+_JOINED = {"0-1": (120.0, 130.0), "2-2": (125.0, 135.0)}       # two finished chunks, then --join
+
+
+def test_a_finished_translation_stands_unless_a_retranslate_is_announced() -> None:
+    # Until the new agent's first write, a video about to be re-translated is the same files as a
+    # finished one. The agents' markers cannot tell the two apart — an old workdir has none, a
+    # joined one keeps its chunk markers through a per-video re-run — so the orchestrator's mark is
+    # the only thing that does.
+    def stands(**state) -> bool:
+        with tempfile.TemporaryDirectory() as d:
+            return drain.translation_stands(_dubbed(Path(d), VIDS[0], **state))
+
+    for finished in ({"done_at": 160.0},                   # per-video translator
+                     {"chunks": _JOINED},                  # joined from chunks
+                     {},                                   # translated before the markers existed
+                     {"done_at": 140.0}):                  # a marker from an attempt before the draft
+        assert stands(**finished) is True, finished
+        assert stands(**finished, pending=True) is False, finished
+
+
+def test_only_the_retranslate_mark_holds_a_finished_video_back_in_the_drain() -> None:
+    # VIDS[0] was joined from chunks and is now sent WHOLE to the per-video translator: its chunk
+    # markers stay on disk, the new agent has written nothing. VIDS[1] predates the markers and
+    # nobody is translating it. The first must wait, the second must not hold the drain.
+    calls: list = []
+
+    def run(argv):
+        line = " ".join(argv)
+        calls.append(("build" if "build_translation.py" in line else "tail",
+                      next(v for v in VIDS if v in line)))
+        return 0, ""
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        resent = _dubbed(tmp, VIDS[0], chunks=_JOINED, pending=True)
+        _dubbed(tmp, VIDS[1])
+        real = drain._run
+        drain._run = run
+        try:
+            code, out = _run(q, c)
+            assert calls == [("tail", VIDS[1])]
+            assert "1 drained, 0 failed, 1 pending" in out and code == 0
+            # the new agent finishes: its draft is newer than the translation and marked done,
+            # and that draft is what the tail then runs on
+            calls.clear()
+            _draft(resent, json.dumps([{"id": i, "text_ru": "Снова."} for i in range(3)]))
+            _done(resent)
+            code, out = _run(q, c)
+        finally:
+            drain._run = real
+    assert calls == [("build", VIDS[0]), ("tail", VIDS[0]), ("tail", VIDS[1])]
+    assert "2 drained, 0 failed, 0 pending" in out and code == 0
+
+
+def test_a_no_speech_video_translated_on_an_earlier_run_is_drained_without_a_draft() -> None:
+    # An empty transcript has no agent, no draft and no marker: TranslateStage wrote its `[]`
+    # itself. Read as "a re-translate in flight" it would wait for a draft nobody will write and
+    # hold the drain to its full timeout after every other video was done.
+    ok, _detail, calls = _drain_one_calls(draft_at=None, n=0)
+    assert ok is True and calls == ["tail"]
+    base = 1_700_000_000.0
+    seen: list = []
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        w = _work(tmp, VIDS[0])
+        _sentences(w, 0)
+        os.utime(w.sentences, (base + 100, base + 100))
+        w.translation.write_text("[]", encoding="utf-8")
+        os.utime(w.translation, (base + 200, base + 200))
+        _full_draft(_work(tmp, VIDS[1]), 3)
+        real = drain.drain_one
+        drain.drain_one = lambda url, work, stages, config: (seen.append(work.root.name), (True, "tail"))[1]
+        try:
+            code, out = _run(q, c)
+        finally:
+            drain.drain_one = real
+    assert seen == VIDS and code == 0
+    assert "2 drained, 0 failed, 0 pending" in out
+
+
+def test_drain_one_never_runs_a_tail_on_a_translation_its_draft_outranks() -> None:
+    # A current translation.json whose draft is gone, or is being written anew, is the one a
+    # re-translate is replacing. Skipping the build there would dub the outranked text and report
+    # the video drained; the build is asked instead, and its refusal is a visible failure.
+    for draft_at in (None, 300):
+        ok, detail, calls = _drain_one_calls(draft_at=draft_at, build_exit=1)
+        assert ok is False and calls == ["build"], draft_at
+        assert detail.startswith("build failed"), draft_at
+    # and once that newer draft is finished, it is what gets built
+    ok, _detail, calls = _drain_one_calls(draft_at=300, done=True)
+    assert ok is True and calls == ["build", "tail"]
 
 
 def test_a_mux_child_halted_by_STOP_is_neither_drained_nor_failed() -> None:

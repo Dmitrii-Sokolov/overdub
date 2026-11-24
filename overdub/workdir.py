@@ -194,6 +194,29 @@ def safe_filename(name: str, max_len: int = 120) -> str:
     return name
 
 
+def unsettled(draft: Path, marker: Path) -> str | None:
+    """Why a route-B agent's `draft` cannot be taken as finished, or None when it can.
+
+    The agent writes the draft in batches, rewriting the whole file each time, and may rewrite it
+    once more after reading it back — so neither the file's existence nor full id coverage says
+    the agent is done. On 2026-10-31, 2 of 7 chunked videos and 1 of 5 per-video drafts were
+    rewritten 26-47 s after translation.json had been built from them, and the superseded text
+    reached the dub with no flag. The agent therefore touches `marker` as its LAST action. A
+    missing marker means it is still working (or died); a marker older than the draft was left by
+    a previous attempt, or the draft was written again after it — both read as "not yet"."""
+    try:
+        written = draft.stat().st_mtime
+    except OSError:
+        return f"{draft.name} is missing"
+    try:
+        finished = marker.stat().st_mtime
+    except OSError:
+        return f"{marker.name} is missing"
+    if finished < written:
+        return f"{marker.name} is older than {draft.name}"
+    return None
+
+
 @dataclass
 class WorkDir:
     root: Path
@@ -277,7 +300,21 @@ class WorkDir:
     def diar(self) -> Path: return self.root / "diar.json"                # diarize: raw speaker segments
 
     @property
-    def translate_dir(self) -> Path: return self.root / "translate"       # route B chunked: per-chunk agent drafts
+    def translate_dir(self) -> Path: return self.root / "translate"       # route B chunked: per-chunk agent drafts,
+                                                                          # each with a <from>-<to>.done beside it
+
+    @property
+    def translate_done(self) -> Path: return self.root / "translate.done"  # route B: the per-video translator's
+                                                                           # LAST action (see unsettled)
+
+    @property
+    def translate_pending(self) -> Path:
+        """Route B: "this video is being translated again". The ORCHESTRATOR creates it before it
+        spawns a translator over a workdir that already holds a translation, and the build removes
+        it once translation.json carries the new text. Until an agent's first write lands, a
+        finished video and one about to be re-translated are the same files on disk — this mark is
+        the only difference, so it has to exist before any agent runs."""
+        return self.root / "translate.pending"
 
     @property
     def clean_dir(self) -> Path: return self.root / "clean"               # route E: per-chunk agent drafts
@@ -386,6 +423,10 @@ class WorkDir:
                                                          # draft above is joined from — keyed by id
                                                          # too, and a surviving chunk would be
                                                          # re-joined against renumbered sentences
+            self.translate_done,                         # the "agent finished" markers go with the
+            *sorted(self.translate_dir.glob("*.done")),  # drafts they vouch for
+            self.translate_pending,                      # "being translated again" marks a
+                                                         # translation.json, and that file goes too
             self.clean_doc,                              # route E, same reason as the draft above:
             self.clean_md,                               # every route-E artifact is keyed by id,
             *sorted(self.clean_dir.glob("*.json")),      # so a renumber silently re-points each

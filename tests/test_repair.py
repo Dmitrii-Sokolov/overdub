@@ -397,8 +397,8 @@ def test_splice_refuses_overlapping_replacements() -> None:
 # --- write / invalidate / mode behaviour ----------------------------------------------
 
 _DOWNSTREAM = ["translation.json", "translation.jsonl", "pronounce_audit.json",
-               "translation.draft.json", "report.json", "dub_ru.wav", "en.srt", "ru.srt",
-               "output.mkv", "run.json"]
+               "translation.draft.json", "translate.done", "translate.pending", "report.json",
+               "dub_ru.wav", "en.srt", "ru.srt", "output.mkv", "run.json"]
 _SURVIVORS = ["words.json", "sentences.json", "source.wav", "source.mkv",
               "source.info.json", "source_bed.wav", "timings.json"]
 
@@ -408,6 +408,8 @@ def _all_artifacts() -> dict:
     art["segments|manifest.json"] = "{}"
     art["segments|00000.wav"] = "w"
     art["segments|00007.wav"] = "w"
+    art["translate|0-3.json"] = "[]"
+    art["translate|0-3.done"] = ""
     return art
 
 
@@ -425,6 +427,10 @@ def test_invalidate_deletes_exactly_the_downstream_set() -> None:
         assert not work.seg_manifest.exists()
         assert not (tmp / "segments" / "00000.wav").exists()
         assert not (tmp / "segments" / "00007.wav").exists()
+        # the chunk drafts, and the "agent finished" markers that vouch for them
+        assert not (tmp / "translate" / "0-3.json").exists()
+        assert not (tmp / "translate" / "0-3.done").exists()
+        assert "translate/0-3.done" in removed
         for name in _SURVIVORS:
             assert (tmp / name).exists(), name
 

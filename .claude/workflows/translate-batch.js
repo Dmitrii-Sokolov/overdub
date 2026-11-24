@@ -142,6 +142,18 @@ the highest id with no gaps and no duplicates; every record has a src. This chec
 reason you are trusted with a file — build_translation.py will exit hard on a gap and that costs a
 full respawn, whereas you can still fix it right now.
 
+Your LAST action, once that check passes and every fix is on disk: create the empty marker file
+${dir}\\translate.done
+
+With the PowerShell TOOL again, same form as the first marker:
+  New-Item -ItemType File -Force "${dir}\\translate.done" | Out-Null
+It is how the pipeline knows you have FINISHED the draft. build_translation.py and the drain refuse
+a draft that has no marker, or whose marker is older than the draft — a draft that merely exists,
+even one covering every id, may still be about to change. So nothing touches the draft after the
+marker: if you do write the draft again for any reason, create the marker again afterwards. Write
+it ONLY for a draft you are about to report as OK. On INCOMPLETE or CONTRACT-MISSING leave it out —
+a marker over an unfinished draft tells the pipeline to build from it.
+
 Your final text is a STATUS LINE, not a report. Return exactly ONE of these and nothing else — no
 summary of your choices, no list of the anomalies, no terminology notes, no preamble, and above all
 no account of the verification you just did:

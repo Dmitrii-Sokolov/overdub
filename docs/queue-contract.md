@@ -140,9 +140,9 @@ it — and unlike a lost video, nothing reports it.**
   instead of in chat.
 - What goes IN the queue is the human's decision, and no route takes it for them. The reports
   describe what the videos are; nothing in this repo ranks them or drops one.
-- **Never hand-write a completion artifact** (a draft, a chunk) to clear a "pending"
-  line. That line is the pass's only completion signal, and forging it is the silent failure in
-  miniature.
+- **Never hand-write a completion artifact** (a draft, a chunk, a `.done` marker) to clear a
+  "pending" line. That line is the pass's only completion signal, and forging it is the silent
+  failure in miniature.
 
 ---
 
@@ -172,16 +172,53 @@ Every route has the same shape: a sub-agent writes a **draft**, a `build_*.py` h
 **built** artifact from it. The helper guarantees the built file is well-formed — which is exactly
 why a well-formed built file proves nothing about whether the agent ran.
 
-| route | the agent's draft (the evidence) | derived, proves nothing |
-|---|---|---|
-| B | `translation.draft.json` | `translation.json` |
-| B, chunked | `translate/<from>-<to>.json` | `translation.draft.json`, `translation.json` |
-| E | `clean/<from>-<to>.json` | `clean.json`, `clean.md` |
+| route | the agent's draft (the evidence) | finished when | derived, proves nothing |
+|---|---|---|---|
+| B | `translation.draft.json` | `translate.done` is not older than it | `translation.json` |
+| B, chunked | `translate/<from>-<to>.json` | `translate/<from>-<to>.done` is not older than it | `translation.draft.json`, `translation.json` |
+| E | `clean/<from>-<to>.json` | the join covers its range (no marker) | `clean.json`, `clean.md` |
 
 **Route B's draft changes sides depending on which translator ran** — it is the evidence when one
 agent translated the whole video, and a DERIVED artifact once `--join` assembled it from chunk
 files. So on a long video a present `translation.draft.json` over an empty `translate/` proves
 nothing at all: it is last run's, and the rule above applies to it unchanged.
+
+**On route B a draft is evidence only once its agent has FINISHED it.** The agent writes the file
+in batches, rewriting it whole each time, and may rewrite it again after reading it back — so a
+draft that exists, and even one that covers every id, can still be about to change. Measured
+2026-10-31: 2 of 7 chunked videos and 1 of 5 per-video drafts were rewritten 26-47 s after
+`translation.json` had been built from them, and the superseded text reached the dub with no flag.
+The signal is an empty marker the agent touches as its **last action**: `translate.done` for the
+per-video translator, `translate/<from>-<to>.done` for a chunk. A marker older than its draft is a
+previous attempt's, or the draft was written again after it; either way it does not count.
+
+- `build_translation.py` without a fresh `translate.done` exits non-zero, names the reason and
+  writes nothing.
+- `--join` wants a fresh `.done` on every chunk of the plan and otherwise lists every chunk that
+  lacks one — a chunk with no file yet included — writing nothing. The draft it then assembles
+  carries no `translate.done` — the script wrote it, and the chunk markers are what vouched for
+  it — so a plain build over a joined draft is refused: on a chunked video the build is always
+  `--join`.
+- `drain.py` reads a draft without a fresh marker as not ready, however complete it looks. A
+  video translated on an earlier run — its `translation.json` current and not older than its
+  draft — goes to the tail, whatever markers that run left or did not leave: a workdir from
+  before the markers has none and is just as finished. What holds such a video back is
+  `translate.pending`, the orchestrator's "being translated again" mark (§7). With the mark
+  present, the draft newer than the translation, or no draft at all, the video waits. The one
+  exception is an empty transcript: a no-speech video has no agent and no draft, and the `[]`
+  `TranslateStage` wrote for it goes to the tail as it is.
+- The drain rebuilds a finished video before its tail whenever the build would accept the draft
+  (a fresh `translate.done`): the build re-derives `text_tts` with the current normalizer and
+  dictionary, so a queue drained again after either changed is not synthesized from the old
+  reading. The rebuild is skipped only where it would be refused — a draft joined from chunks or
+  written before the markers existed, and the no-speech `[]` — and those videos keep the
+  `text_tts` of their last build.
+- A successful build, plain or `--join`, removes `translate.pending`; a refused one leaves it.
+- `invalidate_downstream` deletes the markers and the mark with the drafts.
+
+**Never touch a `.done` yourself to get a build through** — that is the forged completion artifact
+§3 forbids. A draft whose agent finished the text and skipped the marker stays unbuilt until that
+agent (or that chunk) is run again.
 
 **A missing draft OUTRANKS a present built artifact. Always. Never the reverse.** Do not resolve
 the contradiction by opening the built file and finding it consistent — it will always be
@@ -275,7 +312,34 @@ $spawned | Where-Object { Test-Path "work\$_\<marker>" } |
 ```
 
 **Delete stale markers for the videos about to be respawned**, or a re-run pairs a fresh draft with
-the previous attempt's timestamp and reports the gap between runs as work.
+the previous attempt's timestamp and reports the gap between runs as work. That covers the
+last-action markers too, by the same unit as the respawn: `translate.done` for a video going back
+to the per-video translator, and for a `translate-chunks` call `translate/<from>-<to>.done` of
+**every chunk in its job list**, a whole chain or a single link alike, plus that video's
+`translate.done` if an earlier per-video attempt left one. Until the new agent's first write
+lands, a previous attempt's file and its marker still read as a finished pair: a drain started
+beside the wave would build from that draft, and `--join` — or a loop waiting on the `.done`
+files to call it — would take last attempt's chunks for this one's and build `translation.json`
+from the old text. Never sweep the whole `translate/` directory instead: the markers of the
+chunks left OUT of the job list are what let a half-finished chain resume.
+
+**In the same step, create `translate.pending` in the workdir of every video about to be
+respawned** — per-video translator and `translate-chunks` alike. It is an empty mark the
+ORCHESTRATOR writes, not the agent, and it means "this video is being translated again". Deleting
+markers cannot say that: a video with a current `translation.json` is, until the new agent's first
+write, file for file a finished one — a workdir from before the markers has none to delete, and a
+video once joined from chunks keeps its chunk markers when it goes back to the per-video
+translator. So the drain reads the positive signal instead: with the mark present it holds the
+video back, without it a current translation not older than its draft goes to the tail (§5). A
+re-translate spawned WITHOUT the mark is dubbed from the old translation.
+
+The mark's life ends in code: `build_translation.py` removes it when it writes the new
+`translation.json` (plain and `--join`), and `invalidate_downstream` removes it with the
+translation it describes. A mark still there after a wave means that video's build has not gone
+through — the agent died, returned `INCOMPLETE`, or its build was refused — and the video stays
+`pending` in every drain until one does. It holds work back and finishes nothing, so creating it
+is not the forged completion artifact §3 forbids; deleting it by hand to release a video is the
+operator's call for a re-translate that was called off, never the orchestrator's shortcut.
 
 This check exists because on 2026-07-20 an orchestrator's own account of a wave was wrong in both
 specifics it offered — it reported one call with six blocks, and a blocked `Write` the transcript
@@ -288,6 +352,12 @@ first instruction; the work is good and only that video's timing is gone. The `b
 warns per video — but nothing re-runs
 an agent for a timing, and doing so by hand would discard valid work to recover a number. Measured
 2026-07-21: 1 of 6 agents did this.
+
+**That leniency is for the first-action marker only.** The agents also touch a marker as their
+**last action** — `translate.done`, or `translate/<from>-<to>.done` per chunk — and that one is a
+gate, not a timing: it is the only signal that the agent has stopped writing its draft, and
+nothing is built from a draft without it (§5). The two are symmetric in form and opposite in
+weight: a missing `translate.started` costs a number, a missing `.done` holds the video back.
 
 The **wave start** (`$waveStart`, stamped before spawning anything and unrecoverable afterwards) is
 NOT the per-video time: it is shared by every agent in the spawn, so for an agent that waited behind
