@@ -34,7 +34,7 @@ survive and the batch reports the video as failed with the cause in the message.
 **Why the wav check sits in `assemble`, not in `SynthesizeStage.done()`.** In `done()` it would
 re-synthesize every finished workdir whose segment wavs were cleaned off disk, on every resume,
 even when nothing downstream needs them (assemble's own gate skips a dub whose keys match) —
-pure Silero time, and the planned post-mux cleanup (tasks/clean-workdir-after-mux.md) would
+pure Silero time, and the planned post-mux cleanup (BACKLOG) would
 make it the common case. In `assemble` it fires only when a dub is actually about to be built
 from the missing wavs. The cost: the fix is an operator act (`--force --only synthesize`, named
 in the message) rather than a self-heal.

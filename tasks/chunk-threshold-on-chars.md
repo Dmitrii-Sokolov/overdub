@@ -19,8 +19,8 @@ AC: not frozen — task imported from PLAN.md (2026-08-24), fix AC at pickup.
 ## State
 
 Not started. Imported from PLAN.md at the 2026-08-24 agent-docs migration. Also stale against
-the dual-form markup (tasks/dual-form-seam-cost.md): the rule grows output volume, so the
-threshold moves again once that is measured.
+the dual-form markup (DECISIONS 2026-08-11): the rule grows output volume, so the threshold
+moved with it.
 
 ## Findings
 

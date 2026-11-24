@@ -4,7 +4,7 @@
 
 The out-of-dictionary `pronounce` fallback transliterates from PHONEMES (ARPAbet→Cyrillic,
 `data/cmudict.dict`) instead of guessing from spelling, so ordinary English words stop needing
-the translator's dual-form markup. Blocks tasks/stress-audit.md.
+the translator's dual-form markup. Blocks the stress audit (BACKLOG).
 AC: not frozen — task imported from PLAN.md (2026-08-24), fix AC at pickup. Needs an ear check
 either way.
 

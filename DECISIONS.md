@@ -57,6 +57,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `11-05` everything gitignored is DISPOSABLE; what must survive is tracked (`fixtures/`) or kept outside
 - `10-31` `--transcribe-only` is a READ: a finished dub is never re-cut (`keep_dub`, a transcript view instead) → overdub/CLAUDE.md
 - `10-30` mux: fast AAC coder (94% of mux was the encode; ear: negligible), P-core pin, 4 at once under a RAM gate → tasks/pipeline-batch-latency.md
+- `10-27` a silent dub RAISES at the mux gate instead of degrading — a degrade would re-mux over the good export → tasks/silent-dub-guard.md
 - `08-24` routes C and D LEAVE the project; the audio-only fetch (`--transcribe-only`) and the queue page survive them
 - `08-24` the log is PRUNED: dead-engine and dead-route entries deleted or trimmed
 - `08-24` DECISIONS splits: the index stays at the root, the entries move to docs/decisions-log.md

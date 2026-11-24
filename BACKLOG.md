@@ -7,45 +7,38 @@ references stayed put, so "item 1" meant four different things by 2026-07-22 (DE
 Line order inside a section is the priority order; the next measurement is allowed to overturn it.
 Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video is never an item.
 
-## Open — ordered by value (re-cut 2026-10-27; there is no blocker)
+## Open — ordered by value (re-cut 2026-11-24; there is no blocker)
 
-- [x] A multi-speaker video is dubbed with a distinct voice per speaker; turns never share a sentence → tasks/multi-speaker-dubbing.md
-- [x] A silent dub never reaches an export: level check at the `mux` gate, `synthesize` done() checks its wavs → tasks/silent-dub-guard.md
 - [ ] A YouTube download neither fails nor silently ships 360p under the `web_embedded` SABR experiment (7 videos 2026-11-06…11-23; one never recovered on a re-run, the default client fetched it); the shipped resolution is recorded in `run.json` → tasks/download-client-sabr.md
 - [ ] A translation is built only from a draft or chunk its agent has finished with: existence is not completion (2 of 7 chunked videos and 1 of 5 per-video drafts rewritten 26-47 s after the build, 2026-10-31; stale text reached the dub unflagged) → tasks/draft-settle-gate.md
 - [ ] Phantom speaker names never reach the transcript, the subs or the dub ("Aaron Powell" in 33 of 956 `sentences.json`, 2026-10-31); the cause is established first → tasks/phantom-speaker-names.md
-- [ ] A diarized interview does not change voice mid-sentence and has no sub-second one-word units (22.6% of 7906 turns follow an unterminated sentence, 19 videos, 2026-10-30; A-B-A slivers ≤0.32 s); interruptions told from mislabels by ear first → tasks/diarize-turn-cuts.md
+- [ ] A diarized interview does not change voice mid-sentence and has no sub-second one-word units (22.6% of 7906 turns follow an unterminated sentence, 19 videos, 2026-10-30; A-B-A slivers ≤0.32 s); interruptions told from mislabels by ear first; the rebuild's own cuts on unpunctuated speech (166 of 388 `truncated`, whisper era) re-measured on Parakeet in the same pass → tasks/diarize-turn-cuts.md
 - [ ] `needs_triage` means "open this video" again: `num_loss` advisory (0/25 measured), no-speech out, holes sited by ear → tasks/needs-triage-recalibration.md
 - [ ] `drain.py` leaves nothing ready behind, its timeout bounds what it says, and its exit is announced → tasks/drain-deadline.md
 - [ ] The first video reaches its post-translate tail while the next still translates: mux profiled and taken, a clean end-to-end figure, acceptance re-phrased → tasks/pipeline-batch-latency.md
 - [ ] Proper nouns survive ASR into all three surfaces (dub, EN subs, RU subs) via a name list at the source pass → tasks/asr-name-list.md
-- [ ] Promotion into route B confirmed once on real media (transcribe fast-skips, download re-runs) → tasks/promotion-to-dub.md
-- [ ] The translation is sized to its slot (target chars = slot ÷ voice rate); the runaway gate re-anchored → tasks/slot-fit.md
+- [ ] Promotion into route B confirmed once on real media: 2 videos transcribed audio-only, then dubbed, and their `run.json` read transcribe ≈ 0, download > 0 → tasks/promotion-to-dub.md
 - [ ] The dub stops reading flat: translator punctuation quality + `<p>`/`<s>` SSML → tasks/input-prosody.md
 - [ ] Out-of-dict pronunciation comes from CMUdict phonemes, not spelling → tasks/cmudict-transliteration.md
-- [ ] Stress audit of the dictionary (gated on the CMUdict task) → tasks/stress-audit.md
-- [ ] Voice post-processing: compression/EQ on the dub, judged by ear → tasks/voice-postprocessing.md
-- [ ] The batch is re-timed on Silero (after slot-fit) → tasks/retime-batch-silero.md
+- [ ] Stress audit of the dictionary, by ear, after the CMUdict task (of the top 60 invented tokens only 10 disagree with Silero's own stress, and half of those mark a broken transliteration) → tasks/stress-audit.md
+- [ ] Dub-track polish, judged by ear and after input-prosody: compression/EQ (`acompressor`, a 2-4 kHz presence lift, `speechnorm`), LUFS `loudnorm` instead of peak; `libopus` instead of aac; singing/music detection → keep original; `--subs-only` fast path → tasks/dub-track-polish.md
 
 ## Also open — independent, not ordered against Open
 
-- [ ] Dual-form seam cost measured on the first real batch; pre-set rule: too expensive → roll back → tasks/dual-form-seam-cost.md
 - [ ] The chunked-translate threshold re-sited on characters, not sentences → tasks/chunk-threshold-on-chars.md
-- [ ] Next-batch watchlist worked through once (repair recall, download outlier, needs_triage rate, gap column, translate-batch unexercised paths) → tasks/next-batch-watchlist.md
 - [ ] Transcribe's 35× wall variance explained; transcribe figures quotable again → tasks/transcribe-wall-variance.md
-- [ ] host_guard gates on the SM clock instead of utilization.gpu → tasks/host-guard-sm-clock.md
-- [ ] Batch capacity persisted to work/capacity.jsonl with a config fingerprint → tasks/persist-batch-capacity.md
-- [ ] Per-video sub-agent token cost recorded, keyed per 1000 sentences → tasks/record-sonnet-cost.md
-- [ ] The sentence rebuild stops cutting unpunctuated sentences in half (166 of 388 truncated are ours) → tasks/rebuild-truncated-endings.md
+- [ ] host_guard gates on the SM clock, memory second, `utilization.gpu` printed only (210 MHz idle vs 2445 MHz loaded, DECISIONS 2026-08-07; lowering `BUSY_UTIL_PCT` is not the fix) → tasks/host-guard-sm-clock.md
+- [ ] Batch capacity (audio ÷ machine time, with a config fingerprint) and sub-agent token cost (per 1000 sentences) are persisted per batch, outside the disposable `work/` → tasks/persist-batch-record.md
 - [ ] work/<id>/ binaries cleaned after a successful mux; mux input moves to output.mkv first → tasks/clean-workdir-after-mux.md
 - [ ] effort:'low' A/B for route-B translators — shorter turn chain vs Russian quality, ear-judged (numbers: DECISIONS 2026-08-20) → tasks/translator-effort-low.md
 - [ ] Decided whether the detector-driven repair half needs a home on Parakeet (completeness-seeded re-reads; that class's rate on Parakeet unmeasured; DECISIONS 2026-08-06) → tasks/parakeet-repair-home.md
 - [ ] download/verify/assemble/mux report timing `detail`, so `work_complete` can go True on a real run → tasks/stage-timing-detail.md
-- [ ] `video_id` recognises every YouTube URL shape in use (`/live/` observed), pinned by a test → tasks/video-id-url-shapes.md
+- [ ] `video_id` recognises every YouTube URL shape in use, pinned by a test (a `/live/` URL lands in a hash-named workdir and slips past queue dedupe, 2026-08-14) → tasks/video-id-url-shapes.md
 - [ ] Route E diagnostics say something on a healthy run: entity detector stops firing on corrected spellings, `--stats`, floors re-sited, per-chunk source file → tasks/route-e-diagnostics.md
 
 ## Backlog — lower value
 
+- [ ] The translation is sized to its slot (target chars = slot ÷ voice rate); the runaway gate re-anchored → tasks/slot-fit.md
 - [ ] Per-chunk silence trimming + crossfade at joins (the "seams") → tasks/seam-crossfade.md
 - [ ] A versioned stress dictionary (`terms.tsv`) for domain terms — the class `pronounce_audit.json` surfaces and nothing consumes → tasks/terms-tsv.md
 - [ ] `MIN_SENT_CHARS` re-validated on Silero (calibrated on retired F5; synth sub-15-char units alone vs merged and listen — before any further merge tuning, every other merge knob is calibrated against this one) → tasks/min-sent-chars-silero.md
@@ -54,12 +47,10 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 - [ ] `english_echo` stops writing `failed` on deliberately preserved terms → tasks/translation-audit-remainders.md
 - [ ] Per-SERIES terminology glossary (`terms.tsv` per playlist into every translate prompt, checked after; drift measured across the 12-video course) → tasks/series-glossary.md
 - [ ] Name-safety pass: `pronounce_audit.json` as a pre-batch operator gate + per-run known-names check on `src_en` (Bungie → бунджи self-agrees through verify unflagged; CLAWD→Claude) → tasks/name-safety-pass.md
-- [x] `--no-playlist` on both yt-dlp fetches (a `&list=` URL follows the playlist into one workdir, verified 2026-07-24; the only guard today is queue-contract §1 instruction, not code) → tasks/no-playlist-flag.md
 - [ ] Enumeration-head detector (unique head in a run of ≥3 `^(and )?X to …` sentences; 1 fire / 1101 sentences, the true positive, 0 FP, ~15 LOC) → tasks/enumeration-head-detector.md
 - [ ] `--repair id,id --seed N`: point re-synth + remux at the GROUP grain → tasks/point-resynth.md
 - [ ] Normalize polish: range+unit ("3.5-4.5 GHz" voices the unit as "гхз"), "90х" → "девяностох", "10-20%" keeps a literal dash → tasks/normalize-polish.md
 - [ ] Audio-only fetch reused on promotion instead of re-fetching — but first answer WHY a re-fetch changed the transcript (2057→2055 words, DECISIONS 2026-08-06; the two downloads were never compared for format or bytes) → tasks/reuse-audio-on-promotion.md
-- [ ] Dub-track polish: `libopus` instead of aac; loudnorm/EQ; singing/music detection → keep original; `--subs-only` fast path → tasks/dub-track-polish.md
 - [ ] Cross-video stage pipelining (translate ∥ synth/verify) if nights get tight → tasks/cross-video-pipelining.md
 - [ ] RU analogue for the "four Ds" mnemonic class (Д/Ф/К/Д does not spell "4D" — prompt unpacking or a RU mnemonic) → tasks/ru-mnemonics.md
 - [ ] Translation completeness tail: EN↔RU content-word ratio / back-translation on outliers (failure class: DECISIONS 2026-07-18 — the class carries to any route, the measured rate died with the local translator) → tasks/translation-completeness-tail.md
