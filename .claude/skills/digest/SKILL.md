@@ -1,9 +1,9 @@
 ---
-name: video-digest
-description: "One or more videos, YouTube URLs or local files → one Russian digest judged as of today: facts and ideas, what to do about them, and a check of errors, outdated claims and forecasts against the current date, plus a topic outline of the whole talk with time ranges. Several videos make one aggregated report, not a digest each. Runs the transcript pass, applies the digest prompt, saves digests/<date>-<id>.md or digests/<date>-<slug>.md. Trigger on '/video-digest <URL or file> ...', 'сделай выжимку видео', 'выжимка по ссылке', 'общий отчёт по этим видео', 'что нового в этом видео', 'digest this video'. For the bare transcript use transcript; for a dub use overdub-sonnet-batch."
+name: digest
+description: "One or more videos, YouTube URLs or local files → one Russian digest judged as of today: facts and ideas, what to do about them, and a check of errors, outdated claims and forecasts against the current date, plus a topic outline of the whole talk with time ranges. Several videos make one aggregated report, not a digest each. Runs the transcript pass, applies the digest prompt, saves digests/<date>-<id>.md or digests/<date>-<slug>.md. Trigger on '/digest <URL or file> ...', 'сделай выжимку видео', 'выжимка по ссылке', 'общий отчёт по этим видео', 'что нового в этом видео', 'digest this video'. For the bare transcript use transcript; for the digest read aloud use audio-digest; for a dub use overdub-sonnet-batch."
 ---
 
-# video-digest — videos → one digest
+# digest — videos → one digest
 
 Arguments: one or more inputs, each a YouTube URL or a path to a local media file.
 
