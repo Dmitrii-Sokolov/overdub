@@ -2,9 +2,10 @@
 
 This module never runs a model, never touches the GPU, never hits the network — it reads
 report.json / translation.json / timings.json / sentences.json / source.info.json (all written
-by earlier stages) and rolls them up. The ONE external call it may make is a best-effort
-`ffprobe` on the source media to recover a video duration when yt-dlp left none — guarded, and
-purely a fallback for the RTF denominator.
+by earlier stages) and rolls them up. The ONE external tool it may reach is a best-effort
+`ffprobe` on the source media, guarded, and only as a fallback for what yt-dlp's sidecar did
+not settle: the video duration (the RTF denominator) here, and the video stream's size through
+`WorkDir.source_size`.
 
 SCOPE, since 2026-07-22: one workdir, during a run. The QUEUE layer — resolving a queue file
 into ordered entries, the batch-table cells, the digest text — moved to `overdub/queueview.py`,
@@ -56,6 +57,7 @@ _VERIFY_FLAGS = ("empty_ref", "missing_wav", "unreadable_wav", "empty_hyp", "low
                  "unknown")
 _BROKEN = 1.8   # combined compression factor at/above which a unit is "candidate broken"
                 # (mirrors assemble._BROKEN — the same triage bar, one number to keep in sync)
+_MIN_LONG_SIDE, _MIN_SHORT_SIDE = 1280, 720     # the 720p class a source.mkv is held to
 # Completeness flags that are informational only: they are counted and printed but never decide
 # needs_triage. See completeness.py — length_short is the deliberately coarse weak signal.
 # dup_adjacent and rate_implausible joined 2026-07-25: both read the EN SOURCE, so they
@@ -174,6 +176,18 @@ def _ffprobe_duration(work):
         except Exception:
             continue
     return None
+
+
+def _below_720p(width, height) -> bool:
+    """Below the 720p CLASS, not merely under 720 lines: a 720p rendition of a picture wider
+    than 16:9 keeps its 1280 columns and loses rows (1280x694), so the class is "long side at
+    least 1280 or short side at least 720". An unknown width leaves the height to decide; an
+    unknown height decides nothing."""
+    if height is None:
+        return False
+    if width is None:
+        return height < _MIN_SHORT_SIDE
+    return max(width, height) < _MIN_LONG_SIDE and min(width, height) < _MIN_SHORT_SIDE
 
 
 # --- public API ---------------------------------------------------------------
@@ -497,14 +511,24 @@ def _build_run_report(work, cfg):
     n_failed_actionable = n_failed - sum(tr_by_type[k] for k in _ADVISORY_TRANSLATE)
     flags_actionable = (max(n_failed_actionable, 0) + v_n_flagged + n_comp_actionable
                         + n_assemble_flagged)
-    # A degraded tail is NOT a flag count — it is a property of the finished container, and it
+    # A degraded container is NOT a flag count — it is a property of the finished file, and it
     # has to reach a human some other way than the export name, which is deliberately unchanged
-    # (the MKV lands in out/ looking exactly like a real dub). `degraded` is true when assemble
-    # stamped a reason OR mux shipped without one of its three optional tracks. Absent stamps
-    # (a legacy report, a stage that never ran) read as False, never as a measured degradation.
+    # (the MKV lands in out/ looking exactly like a real dub). `degraded` LISTS the reasons, and
+    # an empty list is "not degraded": assemble's own reason when it built no dub, one entry per
+    # optional track mux shipped without, and a video stream below the 720p class — the download
+    # that exits 0 on a 360p progressive format because the client was offered nothing better.
+    # Absent stamps (a legacy report, a stage that never ran, an unknown size) add nothing,
+    # never a measured degradation. A run.json written before the list existed carries a bool
+    # here, so a reader tests truthiness, not `is True`.
     mux_tracks = mr.get("tracks") if isinstance(mr.get("tracks"), dict) else None
-    degraded = bool(ar.get("degraded")) or (mux_tracks is not None
-                                            and not all(mux_tracks.values()))
+    width, height, height_source = work.source_size()
+    degraded = []
+    if ar.get("degraded"):
+        degraded.append(str(ar["degraded"]))
+    if mux_tracks is not None:
+        degraded += [f"no_{name}" for name, present in mux_tracks.items() if not present]
+    if _below_720p(width, height):
+        degraded.append(f"low_resolution_{height}p")
     # Unrecovered speech is ACTIONABLE and joins needs_triage directly, unlike every advisory flag
     # above. The distinction those make is "can a human do anything about it" — here they can and
     # must: the VAD heard speech, two independent decodes produced no words for it, so that
@@ -512,7 +536,7 @@ def _build_run_report(work, cfg):
     # so. It is also RARE by construction (every hole measured 2026-08-06 was recovered on the
     # second read), so it cannot flood the flag the way entity_loss did at 11 of 12.
     n_unrecovered = int(asr_block.get("holes_unrecovered") or 0)
-    needs_triage = flags_actionable > 0 or n_over > 0 or degraded or n_unrecovered > 0
+    needs_triage = flags_actionable > 0 or n_over > 0 or bool(degraded) or n_unrecovered > 0
 
     # None = not diarized (switch off, or a workdir from before the stage), never "one speaker".
     # merges are the cross-window identity links: [label, label it joined, centroid cosine].
@@ -520,6 +544,8 @@ def _build_run_report(work, cfg):
     diar_block = ({"speakers": diar.get("speakers"),
                    "merges": (diar.get("meta") or {}).get("merges") or []}
                   if isinstance(diar, dict) else None)
+    ddetail = detail.get("download")
+    ddetail = ddetail if isinstance(ddetail, dict) else {}
 
     run = {
         "video_id": work.root.name,
@@ -546,6 +572,15 @@ def _build_run_report(work, cfg):
             # When each stage ran, not how long: the batch totals need it to count stages that
             # overlap across videos (concurrent mux) as clock time instead of summing them.
             "spans": spans,
+        },
+        # What was fetched. `client` is the player client that delivered the file, None for a
+        # workdir fetched before the stage stamped it. The size is None for an audio-only workdir
+        # and whenever neither the sidecar nor ffprobe could say — unknown, never "fine".
+        "download": {
+            "client": ddetail.get("client"),
+            "width": width,
+            "height": height,
+            "height_source": height_source,
         },
         "asr": asr_block,
         "diarize": diar_block,

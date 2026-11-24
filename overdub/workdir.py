@@ -149,6 +149,29 @@ def ensure_thumb_local(work: "WorkDir") -> bool:
 _YT_ID = re.compile(r"(?:v=|/shorts/|youtu\.be/|/embed/)([A-Za-z0-9_-]{11})")
 
 
+def probe_video_size(path: Path) -> tuple[int, int] | None:
+    """Best-effort (width, height) of the first video stream via ffprobe; None, never a raise,
+    when ffprobe is missing or the media is unreadable.
+
+    ffprobe is resolved as the download stage resolves its tools — beside the running python
+    first, then PATH. A PATH-only lookup returns None on a host whose ffmpeg build sits beside
+    the venv python, and None here reads as "size unknown": the 360p file this probe exists to
+    catch would go unreported."""
+    from .stages.download import _tool_exe      # local: a module-level import would be a cycle
+
+    try:
+        r = subprocess.run(
+            [_tool_exe("ffprobe"), "-v", "error", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height",
+             "-of", "default=noprint_wrappers=1", str(path)],
+            capture_output=True, text=True, timeout=30)
+        kv = dict(line.split("=", 1) for line in r.stdout.split() if "=" in line)
+        size = int(kv["width"]), int(kv["height"])      # read by key: the print order is ffprobe's
+        return size if min(size) > 0 else None
+    except Exception:                                   # noqa: BLE001 — best-effort by contract
+        return None
+
+
 def video_id(url: str) -> str:
     """Stable per-video id: the YouTube 11-char id if present, else a url hash."""
     m = _YT_ID.search(url)
@@ -200,7 +223,7 @@ class WorkDir:
         on the single-format '/b' fallback. Every reader comes through here, so none of them can
         know only one of the names. source.info.json is tried first; a torn or non-object file
         falls through to the other name instead of hiding it."""
-        for path in (self.info_json, self.root / "source.mkv.info.json"):
+        for path in self.info_paths:
             try:
                 doc = json.loads(path.read_text(encoding="utf-8"))
             except (OSError, ValueError):                  # missing, torn, or not UTF-8
@@ -208,6 +231,36 @@ class WorkDir:
             if isinstance(doc, dict):
                 return doc
         return None
+
+    @property
+    def info_paths(self) -> tuple[Path, Path]:
+        """Both names a sidecar can have, in the order info() tries them."""
+        return self.info_json, self.root / "source.mkv.info.json"
+
+    def info_is_ambiguous(self) -> bool:
+        """Both sidecar names are on disk, so two fetches each left one and info() cannot say
+        which of them describes the source.mkv that is here now. Title and duration are the same
+        video either way; anything about the FORMAT that was fetched (its resolution) is not."""
+        return all(p.exists() for p in self.info_paths)
+
+    def source_size(self) -> tuple[int | None, int | None, str]:
+        """(width, height, source) of source.mkv's video stream; (None, None, "none") when unknown.
+
+        No source.mkv — an audio-only workdir — means no answer and no probe: a size in its
+        sidecar describes a container that is not here. The sidecar is believed only when it is
+        the ONE sidecar on disk (info_is_ambiguous): the name read first could be a failed
+        attempt's, reporting a resolution that was never downloaded. Then, and when the sidecar
+        names no height, the file itself is probed."""
+        def dim(v):
+            return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
+
+        if not self.source_video.exists():
+            return None, None, "none"
+        side = {} if self.info_is_ambiguous() else (self.info() or {})
+        if dim(side.get("height")):
+            return dim(side.get("width")), side["height"], "info_json"
+        probed = probe_video_size(self.source_video)
+        return (*probed, "ffprobe") if probed else (None, None, "none")
 
     def source_duration(self) -> float:
         """The video's duration in seconds per yt-dlp's metadata; 0.0 when unknown."""

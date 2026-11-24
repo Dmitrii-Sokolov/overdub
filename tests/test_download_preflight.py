@@ -9,18 +9,25 @@ shadow PATH, because two yt-dlp binaries were installed and a bare argv[0] picke
 older PATH one (running .venv-asr\\Scripts\\python.exe does not activate the venv) — and
 the failure mode: a RuntimeError that NAMES the tool, instead of subprocess's raw
 WinError 2 with no hint of which binary was missing.
+
+The video-size probe is held to the same order (last section): it answers None when it finds
+no ffprobe, and None there reads as "size unknown" — a PATH-only lookup on a host whose
+ffprobe sits beside the venv python would hide a 360p source. Its subprocess.run is recorded,
+never executed.
 """
 
 from __future__ import annotations
 
 import contextlib
 import os
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from overdub import workdir  # noqa: E402
 from overdub.stages.download import _tool_exe  # noqa: E402
 
 
@@ -82,6 +89,64 @@ def test_missing_everywhere_raises_naming_the_tool() -> None:
                 assert "yt-dlp" in str(e)
             else:
                 raise AssertionError("_tool_exe found a yt-dlp in two empty dirs")
+
+
+# --- the video-size probe follows the same order --------------------------------------
+
+def _probe_size(venv_dir: Path, path_dir: Path):
+    """workdir.probe_video_size on this fake host → (its answer, the argv lists it ran).
+
+    The canned output names height BEFORE width: the probe must read the two by key, because
+    the order ffprobe prints them in is its own and not the order they were asked for."""
+    calls: list = []
+
+    def run(argv, **kw):
+        calls.append(list(argv))
+        return subprocess.CompletedProcess(argv, 0, stdout="height=360\nwidth=640\n", stderr="")
+
+    real_run = workdir.subprocess.run
+    workdir.subprocess.run = run
+    try:
+        with _resolver_env(venv_dir, path_dir):
+            return workdir.probe_video_size(venv_dir / "source.mkv"), calls
+    finally:
+        workdir.subprocess.run = real_run
+
+
+def test_size_probe_finds_ffprobe_next_to_python_when_path_has_none() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        venv_dir, path_dir = _dirs(d)
+        (venv_dir / "ffprobe.exe").write_bytes(b"")
+        size, calls = _probe_size(venv_dir, path_dir)
+        assert size == (640, 360)
+        assert len(calls) == 1
+        assert Path(calls[0][0]) == venv_dir / "ffprobe.exe"     # run by the resolved path
+
+
+def test_size_probe_prefers_the_venv_ffprobe_over_path() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        venv_dir, path_dir = _dirs(d)
+        (venv_dir / "ffprobe.exe").write_bytes(b"")
+        (path_dir / "ffprobe.exe").write_bytes(b"")
+        _size, calls = _probe_size(venv_dir, path_dir)
+        assert Path(calls[0][0]) == venv_dir / "ffprobe.exe"
+
+
+def test_size_probe_falls_back_to_path() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        venv_dir, path_dir = _dirs(d)
+        (path_dir / "ffprobe.exe").write_bytes(b"")
+        size, calls = _probe_size(venv_dir, path_dir)
+        assert size == (640, 360)
+        assert Path(calls[0][0]) == path_dir / "ffprobe.exe"
+
+
+def test_size_probe_is_none_without_ffprobe_and_runs_nothing() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        venv_dir, path_dir = _dirs(d)                    # both exist, both empty
+        size, calls = _probe_size(venv_dir, path_dir)
+        assert size is None
+        assert calls == []
 
 
 if __name__ == "__main__":

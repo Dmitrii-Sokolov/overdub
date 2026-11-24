@@ -7,6 +7,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .. import timings
 from ..pipeline import Context
 from ..workdir import ensure_thumb_local, replace_retry
 
@@ -71,11 +72,13 @@ _RETRY_ARGV = [
 # the combined form fails BOTH of those videos. Multiple clients make yt-dlp pool their formats
 # and rank them together — it does not retry a second client after a download 403 — so the pool
 # just reintroduces the poisoned URL as the best-ranked pick. One client, chosen, is the fix.
+# The fallback that does work is sequential — a second process, _run_ytdlp below.
 #
 # The other thing this is NOT: DRM. The `tv` client reports "this video is drm protected" for the
 # control video too, i.e. for a video that downloads — it is YouTube's session-wide tv-client
 # experiment (yt-dlp issue #12563) and says nothing about the video in front of you.
-_CLIENT_ARGV = ["--extractor-args", "youtube:player_client=web_embedded"]
+_PINNED_CLIENT = "web_embedded"
+_CLIENT_ARGV = ["--extractor-args", f"youtube:player_client={_PINNED_CLIENT}"]
 
 # ONE video per workdir, whatever the URL says. A `watch?v=X&list=PL…` URL is a playlist to
 # yt-dlp by default, and with the fixed `source.*` output path every entry lands over the one
@@ -83,6 +86,50 @@ _CLIENT_ARGV = ["--extractor-args", "youtube:player_client=web_embedded"]
 # the queue line was written (the CLI dedupes by id but passes the line on unchanged), so this is
 # the one place that covers every route and every hand-made queue.
 _SINGLE_VIDEO_ARGV = ["--no-playlist"]
+
+
+def _run_ytdlp(ctx: Context, args: list[str], *, before_fallback=None) -> None:
+    """One fetch with the pinned client; if yt-dlp exits non-zero, ONE more on its default chain.
+
+    The second attempt is a separate process with no client argument at all — the sequential
+    form of a fallback, which the pooled `default,web_embedded` form is not (see _CLIENT_ARGV).
+    It exists because the pin fails in ways yt-dlp's own retries do not cover: under YouTube's
+    SABR experiment the pinned client is handed no usable formats, or a URL that answers 403,
+    and a video with two audio tracks failed that way twice in a row while the default chain
+    fetched it on the first try (yt-dlp 2026.08.19, 2026-11-06…11-23).
+
+    Only yt-dlp's own exit code asks for it. A missing binary or an OSError is not a client
+    problem, and a second failure propagates: this is one more attempt, not a loop.
+
+    `before_fallback` clears whatever the failed attempt left that the second would misread.
+
+    The client that delivered the file goes to detail.download.client, written after success
+    only — a workdir with no fetch must not name one."""
+    exe = _tool_exe("yt-dlp")
+    client = _PINNED_CLIENT
+    try:
+        subprocess.run([exe, *_RETRY_ARGV, *_CLIENT_ARGV, *args], check=True)
+    except subprocess.CalledProcessError as e:
+        print(f"[warn] download: yt-dlp exited {e.returncode} with the {_PINNED_CLIENT} client "
+              f"— one more attempt with its default client chain")
+        if before_fallback is not None:
+            before_fallback()
+        subprocess.run([exe, *_RETRY_ARGV, *args], check=True)
+        client = "default"
+    timings.record_stage_detail(ctx.work, "download", client=client)
+
+
+def _source_stamps(root: Path) -> dict:
+    """{path: (mtime_ns, size)} of every `source.*` file in a workdir — the names a video fetch
+    writes under. Two snapshots tell what one yt-dlp process created or rewrote."""
+    stamps = {}
+    for path in root.glob("source.*"):
+        try:
+            st = path.stat()
+        except OSError:                                # gone between the glob and the stat
+            continue
+        stamps[path] = (st.st_mtime_ns, st.st_size)
+    return stamps
 
 
 class DownloadStage:
@@ -119,12 +166,35 @@ class DownloadStage:
 
     def _fetch_video(self, ctx: Context) -> None:
         w = ctx.work
+        before = _source_stamps(w.root)
+        sidecars = {p: p.read_bytes() for p in w.info_paths if p.exists()}
+
+        def clear_failed_attempt() -> None:
+            # Everything the failed attempt wrote or rewrote goes before the second one starts.
+            # Its per-format files and partials are orphans for good once the default chain
+            # picks other formats. Its sidecar is named after the container it expected, so
+            # under the other name it would sit beside the delivering fetch's own, with nothing
+            # to say which of the two describes source.mkv. A finished source.mkv goes too: the
+            # next process would call it already downloaded and describe, in a fresh sidecar,
+            # formats it never fetched.
+            # What was here BEFORE the fetch stays as it was. source.wav is never touched. A
+            # sidecar is: on a video promoted from an audio-only pass yt-dlp rewrites that
+            # pass's source.info.json before it fetches anything, and removing the rewritten
+            # file as the attempt's own would leave the workdir with no title and no duration
+            # once the second attempt fails too. So a sidecar that existed before the fetch is
+            # put back byte for byte, and only one the attempt created is removed.
+            for path, stamp in _source_stamps(w.root).items():
+                if before.get(path) == stamp:
+                    continue
+                if path in sidecars:
+                    path.write_bytes(sidecars[path])
+                else:
+                    path.unlink(missing_ok=True)
+
         # video kept intact (stream-copied at mux time — never re-encoded)
-        subprocess.run(
+        _run_ytdlp(
+            ctx,
             [
-                _tool_exe("yt-dlp"),
-                *_RETRY_ARGV,
-                *_CLIENT_ARGV,
                 *_SINGLE_VIDEO_ARGV,
                 "-f", "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b",
                 "--merge-output-format", "mkv",
@@ -140,7 +210,7 @@ class DownloadStage:
                 "-o", str(w.source_video),
                 ctx.url,
             ],
-            check=True,
+            before_fallback=clear_failed_attempt,
         )
         ensure_thumb_local(w)                          # cosmetic, never fatal, never networked
         _extract_wav(w.source_video, w.source_audio)
@@ -167,13 +237,18 @@ class DownloadStage:
         a stale artifact served as current.
         """
         w = ctx.work
-        for stale in w.root.glob("source.audio.*"):    # orphan from a crashed or --force'd fetch:
-            stale.unlink(missing_ok=True)              # would break the one-file invariant below
-        subprocess.run(
+
+        def clear_scraps() -> None:
+            # An orphan from a crashed or --force'd fetch, or from the attempt that just failed:
+            # a partial file breaks the one-file invariant below, and a leftover sidecar would
+            # be renamed into source.info.json in place of the fresh one.
+            for stale in w.root.glob("source.audio.*"):
+                stale.unlink(missing_ok=True)
+
+        clear_scraps()
+        _run_ytdlp(
+            ctx,
             [
-                _tool_exe("yt-dlp"),
-                *_RETRY_ARGV,
-                *_CLIENT_ARGV,
                 *_SINGLE_VIDEO_ARGV,
                 "-f", "bestaudio",
                 "--write-info-json",
@@ -185,7 +260,7 @@ class DownloadStage:
                 "-o", str(w.root / "source.audio.%(ext)s"),
                 ctx.url,
             ],
-            check=True,
+            before_fallback=clear_scraps,
         )
         self._normalize_info_json(w)
         media = [p for p in sorted(w.root.glob("source.audio.*"))

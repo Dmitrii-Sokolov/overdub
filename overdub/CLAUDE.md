@@ -68,10 +68,29 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   (yt-dlp 2026.08.19, 7 videos 2026-11-06…11-23): `HTTP Error 403: Forbidden` on format 251;
   "Some web_embedded client https formats have been skipped ... SABR-only streaming experiment" →
   "Requested format is not available"; and a SILENT downgrade — `vx4PATD81cQ` printed the same
-  warning and shipped format 18 (640x360), exit 0, no `degraded`, nothing in `run.json` naming the
-  resolution. A plain re-run recovered 4 of the 5 videos that were re-run; `c_IN9KUWpWY` (two
-  audio tracks) failed twice and the default client chain fetched it on the first try. The failed
-  log of `8YeTA1Ua_Ys` shows no second attempt despite `--retries 10`.
+  warning and shipped format 18 (640x360), exit 0. A plain re-run recovered 4 of the 5 videos
+  that were re-run; `c_IN9KUWpWY` (two audio tracks) failed twice and the default client chain
+  fetched it on the first try. The failed log of `8YeTA1Ua_Ys` shows no second attempt despite
+  `--retries 10`.
+- **What the download stage does about them** (`stages/download.py`, `_run_ytdlp`): a non-zero
+  yt-dlp exit gets ONE more yt-dlp process on the default client chain, in both modes, and
+  `detail.download.client` in `timings.json` names the client that delivered the file
+  (`web_embedded` or `default`). The second process starts clean: every `source.*` file the failed
+  attempt wrote or rewrote is removed first (per-format files, partials, its sidecar, a finished
+  `source.mkv`; in audio mode `source.audio.*`), and what was in the workdir before the fetch
+  stays as it was — a sidecar that existed before the fetch and was rewritten by the failed
+  attempt (a video promoted from an audio-only pass) is put back byte for byte, so two failed
+  attempts leave the title and the duration on disk. The silent shape exits 0, so it is NOT
+  retried — it is reported: `run.json.download` carries the `width` and `height` of
+  `source.mkv`'s video stream (`WorkDir.source_size`: the sidecar; ffprobe when the sidecar names
+  no height or both sidecar names are on disk), and a stream below the 720p CLASS adds
+  `low_resolution_<h>p` to `run.json.degraded` and sets `needs_triage`. The class is "long side
+  at least 1280 or short side at least 720" (`runreport._below_720p`), not 720 lines: a 720p
+  rendition of a picture wider than 16:9 (1280x694) is not low resolution, 640x360 and 854x480
+  are. An audio-only workdir has no `source.mkv` and gets no size.
+- **`run.json.degraded` is a LIST of reasons** (`runreport._build_run_report`): assemble's own
+  reason, `no_<track>` per track mux shipped without, `low_resolution_<h>p`. Empty means not
+  degraded. A `run.json` written before 2026-11-24 carries a bool there — read it by truthiness.
 - **The ASR text carries phantom speaker names at speaker changes:** the literals "Aaron Powell" /
   "Aaron Ross Powell" / "Trevor Burrus, Jr." — hosts of a Cato Institute podcast, and no such
   person appears in any of the six videos read — sit in 33 of 956 `work/*/sentences.json` ("Aaron Powell", 2026-10-31) and in

@@ -838,6 +838,42 @@ speech unrecovered after the hole re-read, against 0-7 s on the other 18 videos 
 and 18.1 min of it plays the original. A non-English stretch and a recovery failure on English
 look the same in the artifacts; the cause is not established.
 
+### Low-resolution sources — `download-client-sabr` (OVD-2)
+
+**Measured 2026-11-24**, heights read from the yt-dlp sidecars in `work/` — not from rebuilt
+`run.json` files. Two bases, because the workdirs that still hold a `source.mkv` are whatever a
+disk cleanup left:
+
+- **All sidecars that name a height: 39 of 934 (4.2%) are below 720.** All 25
+  `source.mkv.info.json` sidecars are format 18 (20 at 360, 5 at 320); the 14 on the merge path
+  are 480 ×11, and 558, 694 and 700 once each. The last two are 1280x694 and 1280x700, formats
+  298 and 136 — 720p-class renditions of a video wider than 16:9; the 558 is 480x558, format 135,
+  a 480p-class one. That pair is why the reason is decided by CLASS (long side at least 1280 or
+  short side at least 720) and not by 720 lines: **37 of 934 (4.0%) are below the 720p class.**
+  No sidecar is the reverse case, 720 lines or more and still below the class.
+- **The 138 workdirs that hold a `source.mkv`: 16 (11.6%) are below 720**, by either rule — all
+  640x360 or 644x480. Only these can carry `low_resolution_<h>p`: the reason is not computed for
+  a workdir without the container, so the other 23 sub-720 sidecars report no size.
+
+The 16:
+
+- **11 at 360p, format 18** — the single progressive format, sidecar `source.mkv.info.json`:
+  `21EYKqUsPfg`, `48pxVdmkMIE`, `_zgnSbu5GqE`, `Bkwa6d1YzVw`, `cdiD-9MMpb0`, `ERpNuLzKmJY`,
+  `Jj-kBHzUohs`, `n1E9IZfvGMA`, `u15N3l4RT80`, `vx4PATD81cQ`, `yu-N6LMybmA`. By `source.mkv`
+  mtime ten of them were fetched 2026-10-11…10-25, i.e. BEFORE the 2026-11-06…11-23 window in
+  which the SABR warning was first read off a log; only `vx4PATD81cQ` (2026-11-20) falls inside
+  it. The exit-0 downgrade is older than its first sighting.
+- **5 at 480p on the merge path** (format `397+140`): `0pe4xJbouhE`, `19An-DP-bHM`,
+  `1E_aUPivw1c`, `AxMzEQwPP5M`, `sZ2jZAMMGk0`. 480 is also the tallest entry in each sidecar's
+  own `formats` list — the client was offered nothing better.
+
+Not measured: precision. Whether any of the 16 has a 720p+ rendition that another client would
+have fetched was not checked, so the split between "downgraded" and "the video is that small"
+is unknown — the same question `holes_unrecovered` leaves open above.
+
+The sidecar and ffprobe agree on the two files probed (`vx4PATD81cQ` 360, `0pe4xJbouhE` 480).
+None of the 984 workdirs with a sidecar has both sidecar names on disk.
+
 ## Route E
 
 ### Diagnostics — `route-e-diagnostics` (OVD-24)
