@@ -8,8 +8,8 @@ run that reaches it without one stops loudly instead of dubbing nothing.
 What still lives here is the CONTRACT: `SYSTEM` (the translation rules) and `_is_bad` (the
 per-line gate). `scripts/build_translation.py` imports `_is_bad`, so that half is enforced by the
 code. `SYSTEM` is imported by nothing — route B's prompt is a static copy in
-`.claude/workflows/translate-batch.js` — so it is the source of truth by convention only, and the
-inventory of its hand-synced copies is in tasks/slot-fit.md, obstacle (iii).
+`.claude/workflows/translate-batch.js` — so it is the source of truth by convention only: the rule also
+lives, hand-synced, in that workflow prompt and in the route-B translate contract.
 """
 
 from __future__ import annotations

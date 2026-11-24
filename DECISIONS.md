@@ -4,7 +4,7 @@ One line per decision; the dated entries live in `docs/decisions-log.md` — cit
 "DECISIONS YYYY-MM-DD" and resolve the date there. Written at triage only: an appended decision
 is two edits, the line here and the entry in the log, and `tests/test_decisions_index.py` keeps
 the two files in sync. A line ENDING in a `→ <path>` link is one whose detail lives in a module
-doc or task file instead of the log (a bare `→` inside a label is not a link). Deliberate deviation from the flat `DATE | decision | reason`
+doc or `docs/measurements.md` instead of the log (a bare `→` inside a label is not a link). Deliberate deviation from the flat `DATE | decision | reason`
 shape: grouped by topic, newest first inside a group — at 100+ entries the thematic grouping is
 what makes the index scannable, and the labels carry the reasons (rationale: DECISIONS
 2026-08-24, the split entry).
@@ -18,7 +18,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-19` 4-way bake-off † · `07-15` translate stage BUILD †
 
 **TTS / synthesize**
-- `10-27` per-gender voice palette, timbre-matched; aidar back as 2nd male, xenia primary female → tasks/multi-speaker-dubbing.md
+- `10-27` per-gender voice palette, timbre-matched; aidar back as 2nd male, xenia primary female
 - `07-25` **Silero v5_5_ru is the ONLY engine** — user call on speed and hardware, ear-confirmed on finished videos
 - `07-19` v5 audition: v4 was tested by mistake; the voice ear-ranking (eugene/kseniya, avoid aidar/baya)
 - `07-16` the F5/ESpeech era † — cloning worked and was dropped by GOAL; fd-dup capture, single-writer manifest and `synth_key` outlive it
@@ -56,8 +56,8 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `11-07` `AGENTS.md` is a POINTER to `CLAUDE.md`, never a copy — the copy drifted in three places at birth
 - `11-05` everything gitignored is DISPOSABLE; what must survive is tracked (`fixtures/`) or kept outside
 - `10-31` `--transcribe-only` is a READ: a finished dub is never re-cut (`keep_dub`, a transcript view instead) → overdub/CLAUDE.md
-- `10-30` mux: fast AAC coder (94% of mux was the encode; ear: negligible), P-core pin, 4 at once under a RAM gate → tasks/pipeline-batch-latency.md
-- `10-27` a silent dub RAISES at the mux gate instead of degrading — a degrade would re-mux over the good export → tasks/silent-dub-guard.md
+- `10-30` mux: fast AAC coder (94% of mux was the encode; ear: negligible), P-core pin, 4 at once under a RAM gate → docs/measurements.md
+- `10-27` a silent dub RAISES at the mux gate instead of degrading — a degrade would re-mux over the good export
 - `08-24` routes C and D LEAVE the project; the audio-only fetch (`--transcribe-only`) and the queue page survive them
 - `08-24` the log is PRUNED: dead-engine and dead-route entries deleted or trimmed
 - `08-24` DECISIONS splits: the index stays at the root, the entries move to docs/decisions-log.md
@@ -92,7 +92,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-19` measurement gotchas that will recur · `07-19` `no_repeat_ngram_size` REJECTED
 
 **Scope & founding constraints**
-- `10-28` single-speaker constraint LIFTED: diarization on by default, a dub voice per speaker → tasks/multi-speaker-dubbing.md
+- `10-28` single-speaker constraint LIFTED: diarization on by default, a dub voice per speaker
 - `07-15` founding decisions · `07-15` PoC reframe
 - `07-17` proper nouns: pronunciation chain
 - `07-16` local-only constraint amended †

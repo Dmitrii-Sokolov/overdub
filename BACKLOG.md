@@ -1,7 +1,8 @@
 # Backlog
 
-One line per task, phrased as an outcome. Detail lives in `tasks/`, created when the task is
-picked up. Written by `/triage`; an executor may only tick its own line on completion.
+One line per task, phrased as an outcome. A task file in `tasks/` is created when the task is
+picked up and deleted when it closes; the evidence behind a line lives in `docs/measurements.md`
+under the task's slug. Written by `/triage`; an executor may only tick its own line on completion.
 Tasks are NAMED by slug, never numbered — the numbering was re-cut with every roadmap while code
 references stayed put, so "item 1" meant four different things by 2026-07-22 (DECISIONS 07-22).
 Line order inside a section is the priority order; the next measurement is allowed to overturn it.
@@ -15,7 +16,7 @@ Admission rule: an item must change the TOOL (CLAUDE.md) — repairing one video
 - [ ] A diarized interview does not change voice mid-sentence and has no sub-second one-word units (22.6% of 7906 turns follow an unterminated sentence, 19 videos, 2026-10-30; A-B-A slivers ≤0.32 s); interruptions told from mislabels by ear first; the rebuild's own cuts on unpunctuated speech (166 of 388 `truncated`, whisper era) re-measured on Parakeet in the same pass → tasks/diarize-turn-cuts.md
 - [ ] `needs_triage` means "open this video" again: `num_loss` advisory (0/25 measured), no-speech out, holes sited by ear → tasks/needs-triage-recalibration.md
 - [ ] `drain.py` leaves nothing ready behind, its timeout bounds what it says, and its exit is announced → tasks/drain-deadline.md
-- [ ] The first video reaches its post-translate tail while the next still translates: mux profiled and taken, a clean end-to-end figure, acceptance re-phrased → tasks/pipeline-batch-latency.md
+- [ ] The first video reaches its post-translate tail while the next still translates: a clean end-to-end batch figure (gated on the transcribe wall variance), then the acceptance run re-phrased (bit-stability per artifact first) → tasks/pipeline-batch-latency.md
 - [ ] Proper nouns survive ASR into all three surfaces (dub, EN subs, RU subs) via a name list at the source pass → tasks/asr-name-list.md
 - [ ] Promotion into route B confirmed once on real media: 2 videos transcribed audio-only, then dubbed, and their `run.json` read transcribe ≈ 0, download > 0 → tasks/promotion-to-dub.md
 - [ ] The dub stops reading flat: translator punctuation quality + `<p>`/`<s>` SSML → tasks/input-prosody.md

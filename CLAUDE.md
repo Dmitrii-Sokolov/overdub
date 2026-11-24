@@ -98,7 +98,7 @@ declined and shipped defaults are tuned for Silero. Two things Silero forces on 
 the same sentence without the word), which is why `text_tts` is Cyrillic-by-contract via the
 `pronounce` chain; and **it has no `supports_target`**, so slot fitting is the pipeline's job now.
 That job is half done (2026-07-25): `atempo_floor` stretches under-filled units and closed 70% of
-the measured silence, while sizing the TRANSLATION to the slot is still open (`tasks/slot-fit.md`). The
+the measured silence, while sizing the TRANSLATION to the slot is still open (BACKLOG `slot-fit`; evidence in `docs/measurements.md`). The
 duration model those two share is `overdub.tts.voice_rate` / `target_chars` (both in
 `overdub/tts/__init__.py`) and is keyed on `tts_voice` —
 speaking rate is a VOICE fact (eugene 19.85 ru ch/s vs baya 14.41, measured 2026-07-25 over every
@@ -243,11 +243,22 @@ law"). Two traps it carries: it praises `aidar`, which our own ear ranking rejec
 so inline, ours wins; and `<break>` is NOT an unpulled lever, it was built and REJECTED by ear
 (DECISIONS 2026-07-25) and ships off at `silero_ssml_breaks = False`.
 
+`docs/measurements.md` — dated evidence by subsystem: what was measured, on which videos, and
+what each measurement ruled out (ASR, diarization, the translate seam, pronunciation, slot fit,
+mux and batch latency, triage, route E). Read the section for the subsystem you are about to
+touch, and grep it for a number or a video id before quoting either. It is where a finding is
+APPENDED when it belongs to a known subsystem — see "Artifacts" for what that leaves in `tasks/`.
+
 ## Artifacts — agent-docs format (since 2026-08-24)
 
 Tasks live in `BACKLOG.md` (one line per task → `tasks/<slug>.md`, created lazily), rationale in
 `DECISIONS.md`, raw capture in `INBOX.md` (append-only, `- [tag] DATE text`, emptied only by
-`/triage`), module-local facts in `overdub/CLAUDE.md`. Shipped work is recoverable from git
+`/triage`), module-local facts in `overdub/CLAUDE.md`, measured evidence in
+`docs/measurements.md`. **A task file holds only Goal, Plan and State, and only while the task is
+in flight** (deliberate deviation from the format, 2026-11-24): what the task measures is
+appended to `docs/measurements.md` under its subsystem, and the file is deleted when the task
+closes — so `/triage` routes a finding there too, never into a task file created to hold it.
+Shipped work is recoverable from git
 history — there is no CHANGELOG file, and there is no PLAN.md any more (dissolved 2026-08-24,
 DECISIONS). Two rules bind every session: findings and ideas are APPENDED to `INBOX.md` and
 nothing there is reordered or rewritten; an executor never writes `BACKLOG.md` or `DECISIONS.md`
@@ -258,7 +269,7 @@ deliberate deviation from the format's flat rows — and the dated entries live 
 `docs/decisions-log.md`; `tests/test_decisions_index.py` keeps the two in sync. "DECISIONS
 YYYY-MM-DD" citations across code and docs resolve by grepping the LOG for the full date; keep
 citing that way. An index line ending in a `→ <path>` link keeps its detail in a module doc or
-task file instead of the log.
+`docs/measurements.md` instead of the log.
 
 **A measured number in prose carries its date, or it is not written.** Figures
 rot silently while still reading as current: the ~72 s/video model-loading

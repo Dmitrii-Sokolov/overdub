@@ -195,9 +195,8 @@ class Config:
                                      # that, i.e. 8%, while ADDING pauses where the speaker had
                                      # none. The real lever is translation length + atempo<1.
                                      # Kept, not deleted: correct mechanism, wrong problem. This
-                                     # is the ONLY copy of these forensics — tasks/input-prosody.md
-                                     # and docs/russian-tts-guide.md both point here instead of
-                                     # restating them, so do not trim it away.
+                                     # is the ONLY copy of these forensics, so do not trim it
+                                     # away.
                                      # Audio-affecting → part of synth_key.
     tts_seed: int = 42               # base seed (seed-capable engines); retries use seed+attempt
     tts_max_retries: int = 3         # reseed attempts after the first try (seed-capable engines)

@@ -42,6 +42,148 @@ What has to survive is tracked or kept outside the ignored paths. Since 2026-11-
 labels and `calibration.tsv` in `fixtures/diar-probe/`. Audio stays untracked and is re-fetched.
 
 
+## 2026-10-28 — the single-speaker constraint is LIFTED: diarization on by default, a dub voice per speaker
+
+The founding "single-speaker, no diarization" constraint is lifted. A video with several
+speakers is dubbed with a distinct Russian voice per speaker, and turns of different speakers
+are never read as one sentence. A single-speaker video is voiced by its pool's first palette
+voice: a male narrator comes out exactly as before, a female one in a female voice.
+
+Why: there was no `speaker` field anywhere in the pipeline. Sentence and unit merges ignored
+who was talking, so on the panel `GDN3mPqJdvo` turns of different speakers were glued into one
+thought, one voice voiced everyone, and the translator guessed the grammatical gender of every
+first-person past verb.
+
+Closed on the ear and on the identity run: route B on the five test videos passed the ear
+(user, 2026-10-28), and 9 of 9 male single-speaker videos came out byte-identical with
+diarization on and off. Every number behind it: `docs/measurements.md`, "Diarization and
+multi-speaker".
+
+**Acceptance criteria as frozen**
+
+- **Single-speaker identity (male pool):** on the golden fixture videos plus 5 corpus videos
+  with a male-pool narrator, `sentences.json`, `translation.json` and the dub are byte-identical
+  with diarization on and off. The diarization wall on those runs is reported (expected
+  negligible, user 2026-10-27).
+- **Single female narrator:** a single-speaker video whose speaker lands in the female pool is
+  voiced by the first female palette voice; with diarization off (or no `speakers_info`) every
+  video keeps `tts_voice`.
+- **False-split rate measured:** over the single-speaker corpus (filtered at selection, so it is a
+  pure negative set), the share of videos where diarization finds >1 speaker before and after the
+  Q8 merge rule. Budget: ≤ 1 h of GPU, `host_guard` first.
+- **No cross-speaker unit:** on the five test videos (Plan) no sentence and no synthesis unit spans
+  a speaker change; boundary accuracy against the corrected labels of the fixture video is a number.
+- **Per-unit speaker everywhere:** `sentences.json`, `translation.json`, manifest
+  units and `run.json` flagged-unit rows carry `speaker`; manifest units carry `voice` (the palette
+  variant); `run.json` carries `speakers: N` and every Q8 merge.
+- **Translator sees the speaker:** route-B input carries `speaker` and `gender`
+  (`feminine|masculine|unknown`); the contract no longer says "single-narrator".
+- **Subtitles mark turns:** a speaker change opens the cue with "— " in `ru.srt` and "- " in `en.srt`.
+- **Nothing drops the field:** `--repair-asr`, `tools/renorm_workdir.py` and the degraded assemble
+  path preserve `speaker`.
+- **Resume is honest:** a workdir without `diar.json` is diarized on the next run without
+  re-decoding; a re-cut retires everything downstream of `sentences.json`; changing a unit's voice
+  variant invalidates only that unit's wav. `words.json` is never written by diarization (it is the
+  raw ASR record, DECISIONS 2026-07-19) — a word's speaker is derived from it and `diar.json`.
+
+**Constraints the build held to**
+
+- Diarization runs in the Parakeet worker (`.venv-parakeet`, NeMo already installed — Sortformer
+  first, MSDD if quality falls short; other engines only after both). No new dependency without
+  asking.
+- Always on (`diarize = true`); 1 speaker found → today's pipeline unchanged.
+- Engine specifics stay in the TTS adapter; voice post-processing does not change duration, so the
+  `voice_rate` / slot model stays valid.
+- Every accepted palette voice has a measured `voice_rate` — an unmeasured one silently disables
+  `target_chars`.
+
+**Non-goals**
+
+- Voice cloning or matching the source speaker's timbre beyond gender.
+- Overlapped speech rendered as overlap — the dub stays sequential.
+- More than 4 distinct voices (Sortformer v1 cap); speakers 5+ share their gender's last voice.
+- Repairing any individual video.
+
+
+## 2026-10-27 — voice palette, timbre-matched assignment and gender pools (user, at drafting)
+
+- No corpus measurement of the multi-speaker share: the corpus was filtered single-speaker at
+  selection, so any share off it is a selection artifact; the feature is justified as is.
+- How many videos have >2 speakers is unanswerable off this corpus — answered by design instead
+  (4-voice palette, Non-Goals).
+- ~~Voice assignment: dominant speaker gets the best voice of their gender~~ — superseded the
+  same day by the timbre-matching rule below.
+- **Palette (user ear, 2026-10-27), ordered per gender:**
+  male — `eugene`, `aidar`, `eugene+formant=1.12`, `aidar+formant=1.12`, `eugene+formant=0.88`,
+  `aidar+formant=0.88`; female — `xenia`, `kseniya`, then the same four formant variants of
+  `xenia`/`kseniya`. Rejected: prosody pitch x-low/x-high (worse voice, small difference),
+  the stacked bigger/smaller combos, `baya`. This reverses the 2026-07-25 ear ranking on two
+  points: `aidar` comes back as the second male voice, and `xenia` becomes the primary female.
+- **Voice assignment = timbre matching (user, 2026-10-27).** Split speakers by gender; for k
+  speakers of a gender take the first k voices of that gender's palette; assign them one-to-one
+  so that the sum of squared timbre differences speaker ↔ dub voice is minimal (an assignment
+  problem). Same for the female pool. The dominant speaker is no longer guaranteed the primary
+  voice.
+- **Timbre = (log median F0, log formant spacing ΔF)**, both standardized, equal weights; the
+  same feature function runs on a speaker's spans of `source.wav` and on each palette voice
+  (the palette side is a constant of the adapter). TitaNet is not used for matching (Findings).
+  If assignments disagree with the ear on the test videos, re-weight first, keep the metric.
+- **Plain sum of squares, NO speech-time weighting** (user): the assignment then depends only on
+  the speaker's voice, so the same person recurring across videos of a series gets the same dub
+  voice.
+- ~~Gender for the voice pool: hard threshold at 165 Hz median F0~~ — superseded the same day
+  (user, after a man measured 176 Hz): **outside 150-200 Hz F0 decides; inside it ΔF does**
+  (pool split at 1075 Hz, never `unknown`; the translator's gender is `unknown` between 1040 and
+  1110 Hz). Voice pool and grammatical gender stay two decisions over the same measurement.
+- **`diarize` stays on by default** (user, 2026-10-27), with the false-split finding known: a
+  re-run of an old workdir re-cuts its transcript when speakers are found.
+- **Short inserts get a voice too** (user, 2026-10-27): a speaker under 3% of the words is not a
+  participant but is another person — it takes a palette voice after the main participants, and
+  when its gender's palette is exhausted it speaks in the voice of the main participant closest
+  in timbre.
+- **A single speaker goes through the same assignment** (user, 2026-10-27, Q23): a female-pool
+  narrator gets the first female palette voice; the old "single-speaker byte-identical" AC holds
+  for the male pool only, whose first voice is `tts_voice`. `tts_voice` stays the voice of a
+  workdir with no `speakers_info` and of a unit whose sentence has no `speaker`.
+- **Timbre standardization** (user, Q24): each feature divided by its spread over that pool's
+  palette voices — a constant, so a speaker's voice depends on their own timbre only.
+- **Unmeasurable speaker** (user, Q25; no voiced frames, `pool: None`): male pool, takes the next
+  free voice after the measured speakers, no timbre cost.
+- **Where synthesize reads the speaker** (user, Q26): `translation.json`, into which
+  `build_translation.py` copies it from `sentences.json` by id; the translator never writes it.
+- **Q8 replaced:** no word-share merge threshold; speakers are linked by identity (TitaNet
+  embeddings) across fixed windows, which also bounds VRAM on long audio (user agreed).
+- False split: a "speaker" under X% of speech time or N turns merges into the nearest by
+  embedding; X and N come from the false-split run, every merge is reported.
+- Palette lives in config as an ordered list of named variants (base voice + pitch + formant +
+  EQ); the adapter applies them.
+- Short backchannels stay their own unit in their own voice; overlap goes to the dominant word
+  owner.
+
+
+## 2026-10-27 — a silent dub RAISES at its gates instead of degrading
+
+**Why both gates RAISE instead of degrading** (2026-10-27). Degrading at mux would re-mux a
+dub-less container over an `output.mkv` that may carry the good dub, i.e. it would destroy the
+very export the check exists to protect; and `mux.done()` would then see the silent dub as a
+track present but unstamped and re-mux on every resume. A silent dub, and a manifest naming wavs
+that are not there, are artifacts that DISAGREE — the case the 2026-07-28 rule already sends to
+a raise. Both raise before writing anything, so the previous `dub_ru.wav` and `output.mkv`
+survive and the batch reports the video as failed with the cause in the message.
+
+**Why the wav check sits in `assemble`, not in `SynthesizeStage.done()`.** In `done()` it would
+re-synthesize every finished workdir whose segment wavs were cleaned off disk, on every resume,
+even when nothing downstream needs them (assemble's own gate skips a dub whose keys match) —
+pure Silero time, and the planned post-mux cleanup (BACKLOG) would
+make it the common case. In `assemble` it fires only when a dub is actually about to be built
+from the missing wavs. The cost: the fix is an operator act (`--force --only synthesize`, named
+in the message) rather than a self-heal.
+
+Built as `mux.dub_peak_dbfs` + `_SILENT_PEAK_DBFS` in `MuxStage.run` and a missing voiced-wav
+gate in `AssembleStage.run`, both pinned by `tests/test_silent_dub.py`. The measurements behind
+the bar: `docs/measurements.md`, "Silent dub".
+
+
 ## 2026-10-27 — `num_loss` is demoted to advisory; no completeness flag decides triage any more
 
 The user's verdict, by ear over hundreds of hours of route-B output: the translations are correct

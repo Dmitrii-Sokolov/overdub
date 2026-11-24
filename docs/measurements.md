@@ -1,0 +1,877 @@
+# Measurements — dated evidence by subsystem
+
+What was MEASURED and what a measurement ruled out: the evidence behind the lines of `BACKLOG.md`
+and the entries of `DECISIONS.md`. Not always loaded — read the section for the subsystem you are
+about to touch, or grep a video id or a number here before quoting it anywhere.
+
+- **Every block carries its measurement date and its video ids.** A number without a date is not
+  written (CLAUDE.md, "Artifacts").
+- **New evidence is appended under the subsystem it is about.** A task file (`tasks/<slug>.md`)
+  holds only Goal, Plan and State while the task is in flight; what it measures is appended HERE
+  as it is found, so the file is deleted when the task closes and nothing is lost with it.
+- **A retracted or superseded figure stays, marked as such.** The marker is what stops it being
+  quoted again.
+- **Three homes, three questions.** Why something was chosen: `docs/decisions-log.md`. What is
+  true of the shipped pipeline: `overdub/CLAUDE.md`. What was measured on the way: this file.
+- A heading names the `BACKLOG.md` line a block belongs to by its slug. "Approach notes" are the
+  constraints a plan carried, kept so that picking the task up does not re-derive them.
+
+## ASR and transcribe
+
+### Proper nouns at the source pass — `asr-name-list`
+
+**Approach notes.**
+
+- Decide where the names come from (video title + channel are free and on disk; a per-queue
+  list is an operator step) — open sub-question before any code.
+- Look at NeMo's own context biasing first (a `biasing_cfg` rides on every `Hypothesis`) —
+  unmeasured on this corpus; `initial_prompt` / `hotwords` are faster-whisper arguments and do
+  not exist on Parakeet.
+- Adopt only off a measurement on the six fixture videos (`docs/repair-fixture.md`), never
+  because it reads well — biasing an ASR toward a word list also changes decoding elsewhere in
+  the transcript, which is what `scripts/asr_probe.py` measures (whisper side).
+
+The SOURCE pass is `stages/transcribe.transcribe_words`; `asr.py` calls the same API for the
+verify round-trip, and a name list must NOT reach that one — a judge handed the answer stops
+being one, and the similarity score would rise on exactly the words it is there to check. The
+verify round-trip still runs on whisper after the engine switch, so this warning holds unchanged.
+
+Measured 2026-07-26: `vLIDHi-1PVU` ("Designing Claude Code") came back with **16 × "Cloud" and
+0 × "Claude"** at large-v3/fp16/beam 5 — so DECISIONS 2026-07-20's proper-noun class is not a
+beam-1-only artifact. Fixing it at the translate seam is possible but partial and expensive: it
+needs a `src` flag on every normalised record, it makes 27 of 28 `entity_loss` offenders false,
+and it cannot reach `en.srt` at all (not re-timed by design — the rule and its reason are in
+`assemble._ru_cue_rows`'s docstring, beside the RU path that IS re-timed — one MKV shipped with
+15 × "Cloud" in EN subs against 35 × "Claude" in RU). A name list closes all three surfaces at
+once.
+
+**Conditions, non-negotiable:** it changes source text, so it goes into `asr_key`; adoption is
+by fixture measurement only. Rationale: DECISIONS 2026-07-26.
+
+**Parakeet (2026-08-06):** produced 6 × `Cloud` against 30 × `Claude` in `2YCaBqP8muw`, where
+whisper had 0 — but in `RyvXxApfHkk` it was the only source of the three (whisper, the human
+transcript, itself) to write `Claude` correctly all four times. Neither engine owns this class.
+
+### Transcribe wall variance and repeat decodes — `transcribe-wall-variance`
+
+The variance is explained (or bounded) so transcribe figures become quotable again. Until then
+**no transcribe wall figure is quotable, and the closed 2026-07-24 transcribe-speed axis must
+not be re-measured against** — that closure assumed a stable wall. This also gates the clean
+end-to-end batch figure of `pipeline-batch-latency`.
+
+Transcribe is 5-6% of machine time,
+so the variance changes no decision — but it makes any transcribe figure unquotable until understood, and
+it is why the 2026-08-07 end-to-end comparison was scoped to the wave and the tail.
+
+**Approach notes.** Start a clean series from a fresh workdir — the spans for the diagnostic
+videos are contaminated by the two `--force` re-runs.
+
+Measured 2026-08-07: `IOMCDpzpNaQ` (617 s of audio) recorded `work_sec` of **6.8 s** (as the
+10th video of a warm 10-video sweep), then **238.2 s**, **32.7 s** and **22.4 s** on three later
+decodes of the same file. At batch level the same day: transcribe summed 151.2 s on the baseline
+and 539.3 s on a re-run of the same ten videos.
+
+Ruled OUT: a busy card (clocks and power measured healthy under load, DECISIONS 2026-08-07) and
+a changed input (`vad_speech_sec` identical to 0.1 s on all ten, so the VAD saw the same audio).
+Partial candidate: first-use CUDA kernel compilation, which a warm sweep amortises and an
+isolated run pays in full — but it does not explain the FIRST video of the re-run being slow
+too.
+
+**Parakeet repeat-decodes are not bit-identical — measure it with the same harness** (routed from
+INBOX 2026-10-27). 2026-08-07: two `--force` decodes of the same `source.wav` (`IOMCDpzpNaQ`)
+gave 1531 and 1530 words, 94 sentences both times; `uFYLIdYXntk` the day before reproduced
+exactly (2055 words / 150 sentences) — one confirmation was luck, not proof. 2026-08-11: one
+byte-identical wav (SHA256 compared) decoded three times gave 915, 910 and 918 words, differing
+in words, not timestamps (one reading lost «модифицирующие путь» mid-sentence); batch mode and
+`--serve` both, same model, `--attn local` and VAD gate, so the entry point is not the variable.
+The GPU was busy (49%, 87 °C) during two of the three — a hypothesis, not a measurement. What
+rests on the claim: the `--repair-asr` refusal on Parakeet (DECISIONS 2026-08-06, "two readings
+agree" vacuously true), every before/after keyed on `asr_key`, and the scheduler's "same queue →
+same artifacts" acceptance. Next step is one measurement, not a code change: `host_guard.py`,
+then N decodes of one wav on an idle host, then under load — word counts and word-stream diffs.
+A repeat-decode harness answers the wall variance and the determinism rate for one price.
+
+**A slow video mid-sweep, 2026-11-09** (routed from INBOX 2026-11-24): `XAREKtxKFW4` (195 s of
+audio, 340 words, 0 holes) logged `88.7s excl. model load`, while `kEJYLAhejfs`, the next video
+in the same sweep (546 s, 1528 words), took 11.8 s. Not a first-in-sweep warm-up: the first
+video of earlier sweeps runs at the usual rate (`4pG3SJQPAwk` 13.8 s for 717 s on 2026-10-31).
+Where the 88 s went inside the worker (VAD, decode, something else) is unmeasured.
+
+## Diarization and multi-speaker
+
+### Multi-speaker dubbing — closed 2026-10-28 (DECISIONS 2026-10-27, 2026-10-28)
+
+Test videos (user, 2026-10-27): 2 speakers — `i-o5YbNfmh0`, `N6FkmdL0Lg0`, `9GtcbnmldcY`;
+3 speakers — `z7cNbsr3b5s`; 4 speakers — `hm8NzEd5io0`.
+
+**Source-anomaly rate on a multi-speaker panel, 2026-09-19** (moved here from the retired
+detector task): `GDN3mPqJdvo` ("joining an AI doom panel discussion oh boy"), 392 of 3171
+sentences (12.4%), all 3171 scanned. By kind: garbled 211, truncated 121, dup_neighbour 53,
+context_contradiction 7. The missing diarization shows in the last kind: id 136 "No" against the
+same speaker's "Now, yes" in id 134, id 239 "300 feet" against "300 miles" in id 210 — turns of
+different speakers read as one. No corpus baseline was computed, so 12.4% is not comparable to a
+single-voice video.
+
+**Voice-palette spike, 2026-10-27** (30 `text_tts` sentences of `aVwxzDHniEw`, Silero v5_5_ru,
+TitaNet-large cosine; every figure compares DIFFERENT-text pairs — same-text pairing inflates the
+cross cosine and was discarded):
+
+- **Silero levers.** `<prosody pitch>` works and keeps the duration sample-exact (eugene F0
+  97 Hz → 76/79/115/128 Hz at x-low/low/high/x-high; kseniya 245 → 183/207/279/300 Hz).
+  `intensity` 1/5 renders byte-identical to the default — no lever. `speaker="random"` is
+  rejected by v5_5_ru. rubberband formant shift keeps F0 and duration. Consequence: every variant
+  of a base voice inherits its `_VOICE_RATE` entry — no new rate measurement per variant.
+- **Distance to the model.** Same-variant baseline 0.82-0.89. Two different stock voices:
+  0.18-0.28 — strangers. Variants of one base, distance from the base: prosody pitch alone
+  0.76-0.83, formant ±12% alone 0.67-0.72, pitch + formant stacked ("bigger"/"smaller")
+  0.60-0.66. Post-processing makes a RELATIVE of the base voice, never a stranger: the strongest
+  combo covers about a third of the gap to a different stock voice.
+- **Palette consequence.** Two female speakers are covered by stock voices already (`kseniya` +
+  `xenia`, both inside the ear ranking's acceptable set). Two male speakers is the real choice:
+  `aidar` (a stranger, ear-rejected for accent) vs a eugene variant (a relative). kseniya's
+  formant-shifted variants drift toward `baya` (0.37-0.40 vs 0.28 unshifted).
+- **TitaNet is not a perceptual distance.** The user hears `baya` and `kseniya` as one voice;
+  TitaNet puts them at 0.28, as far apart as eugene and aidar. It separates IDENTITIES, it does
+  not rank how alike two voices sound — so it must not be the timbre metric of the assignment.
+
+**Diarization probe, 2026-10-27** (`nvidia/diar_streaming_sortformer_4spk-v2.1`, the model card's
+highest-latency streaming setting, the 5 test videos at 16 kHz mono, idle GPU; scripts and
+outputs in `work-exp/diar-probe/`):
+
+- **Speaker counts match the user's on all five** (2/2/2/3/4) once one artifact is merged:
+  `N6FkmdL0Lg0` grows a third "speaker" of 0 s / 1 turn — the false-split case the merge rule
+  exists for, met on the first multi-speaker video. `i-o5YbNfmh0`'s second speaker holds 7 s over
+  6 turns: a real short-line speaker or a split, unresolved until the ear pass.
+- **Cost:** 3.9-17.7 s wall per video (3.6-34.7 min of audio, model already loaded), peak
+  allocated VRAM 0.90-2.07 GiB, growing with length. The 2 GiB matters: `transcribe` and
+  `separate` already co-reside at 9930 of 12282 MiB (DECISIONS 2026-08-06), so diarization in the
+  Parakeet worker must be measured in that co-residence, not alone.
+- Audacity label tracks (`fixtures/diar-probe/<id>/labels.txt`) are the fixture's starting point; the densest
+  5-minute window of `z7cNbsr3b5s` (20 speaker changes) starts at 2:18.
+
+**Pipeline run on the five test videos, 2026-10-27** (`--transcribe-only`, then `--only diarize
+--force` after the island rule):
+
+- **A re-download changes what the diarizer sees.** The pipeline's `source.wav` of `z7cNbsr3b5s` is
+  not byte-identical to the probe's, and on it Sortformer grew a 4th label: 0 s, one segment, one
+  word ("minis."). Same wav twice through the bridge reproduced the probe exactly (2 videos), so
+  this is input drift, not nondeterminism.
+- **Raw word assignment fragments sentences at overlaps.** Before the island rule: ≤2-word
+  sentences 16 (`z7cNbsr3b5s`) and 57 (`hm8NzEd5io0`), most of them the speaker's own word handed
+  to the listener whose "right" overlapped it ("correct all the | time.", "Mac | minis.",
+  "does not look | like the"). Every false island started inside an UNFINISHED sentence; every
+  real backchannel followed a finished one — the asymmetry `smooth_islands` keys on.
+- **After the rule:** speaker counts 2/2/2/3/4 — all five match the user's; ≤2-word sentences
+  0/0/2/6/11, and the 11 of `hm8NzEd5io0` read as real reactions ("Nice.", "Yeah.", "I see.",
+  "Likewise.", "Thank you."). Diarize stage wall 2.4-10.4 s per video, worker load included on the
+  first.
+
+**Timbre measurement, 2026-10-27** (`overdub/timbre.py`; scripts `work-exp/voice-palette/
+timbre_*.py`, `work-exp/diar-probe/timbre_videos.py`):
+
+- **Validated on an exact scaling** (the same audio read at ×0.88 / ×1.12 its sample rate): F0
+  within 1%; ΔF within 1-5% male, 2-3% female once the LPC ceiling follows the pool (5000 / 5500
+  Hz). A single 5000 Hz ceiling read kseniya's ×1.12 as ×1.027. The first F0 version read
+  eugene at x-low pitch (76 Hz) as 156 Hz — an octave error fixed by the window-autocorrelation
+  correction and a 3-period frame.
+- **rubberband's formant shift is about half its name** on this scale: eugene ×0.990 / ×1.059,
+  kseniya ×0.968 / ×1.052, and for aidar / xenia the ×0.88 variant even measures ABOVE its base
+  (×1.033 / ×1.032). Within one voice family ΔF differences sit inside the estimator's error, so
+  matching among a base and its formant variants is effectively arbitrary (deterministic). Across
+  bases ΔF carries signal: xenia 1085 vs kseniya 1252 Hz.
+- **Palette** (F0 / ΔF Hz): eugene 95 / 953, aidar 129 / 943, xenia 203 / 1085, kseniya 254 / 1252.
+- **Test videos:** every speaker lands in a pool; `9GtcbnmldcY` speaker 0 reads 176 Hz — female
+  pool, `unknown` grammatical gender (inside the 155-185 band). `hm8NzEd5io0` is four male
+  speakers (110-142 Hz), i.e. it needs four voices of the male palette.
+- **F0 alone misplaces a high male voice.** User, 2026-10-27: `9GtcbnmldcY` speaker 0 is a man;
+  he measures 176 Hz (autocorrelation) and 172 Hz (cepstrum, independent) — real, not an octave
+  error — while his ΔF, 922 Hz, is the most male of all. Male ΔF over the test videos 922-1037,
+  the one real female 1169, palette female 1085-1312: ΔF separates where F0 overlaps.
+
+**False-split run over the corpus, 2026-10-27** (122 videos with words, 163.9 h, read-only;
+`work-exp/diar-probe/false-split-2026-10-27.jsonl` + raw segments beside it):
+
+- **91 of 122 "single-speaker" videos come out multi-speaker after smoothing**, 72 of them with a
+  minority of ≥10% of the words. By length: 0-15 min 26/45 (17 ≥10%), 15-60 min 10/14 (2),
+  60-120 min 24/30 (23), 120-240 min 24/26 (23), >240 min 7/7 (7). A word-share threshold cannot
+  be the merge rule: false and real minorities both reach 25-45%.
+- **The corpus is NOT single-speaker — it holds two interview channels.** Lex Fridman 27 of 27
+  multi-speaker, Dwarkesh Patel 36 of 39: 63 of the 91. The single-voice channels are the real
+  negative set and stay low: GOG Classics Vault 0/6, Claude 1/8, Steve (Builder.io) 3/12.
+- **Similar timbre does not mean one person** (retracted the same day). Near-identical F0/ΔF
+  across a split was read as "one voice split after an intro"; the user's ear put a real second
+  speaker at every one of the four places checked — `9TU0XjJqpOg` @1:27, `1fmcdz2EO_c` @0:44 (a
+  short line over the first speaker's monologue), `NNr6gPelJ3E` @0:54, `frYSOKvNiiE` @0:06 (an
+  inserted news clip). Two men at 108 and 110 Hz are two men.
+- **The real false split is over-counting in long interviews.** A two-person interview comes out
+  with 3-4 speakers — 4 on 14 of the 27 Lex Fridman videos — i.e. streaming Sortformer loses a
+  voice's identity over hours and opens a new label for it. Identity linking (TitaNet across
+  windows) is the fix, not a size threshold.
+- **Calibration set** (`fixtures/diar-probe/calibration.tsv`, built by `calibration_template.py`):
+  the interview and single-voice channels with an expected count — host + guests named in the
+  title, solo essays 1 — every prefilled value confirmed by the user, the unreadable ones settled
+  by ear; 3 videos have no single right count (a crowd, distorted voices, inserted clips) and are
+  not scored. **Raw diarization on the 85 first scored: exact 40, over 45, under 0** — the error
+  runs one way, so an identity merge, which can only lower a count, aims straight at it.
+- **Identity merge, whole-file segments, 2026-10-27** (`identity_embed.py` on CPU → 
+  `identity_sweep.py`; per smoothed speaker up to 12 × 3 s TitaNet chunks spread over the whole
+  video, agglomerative merge on centroid cosine): of 89 scored videos, **exact 41 → 73**. Plateau
+  at 0.45-0.55 (73 exact, 13-14 over, 2-3 under); recall drops on both sides (0.30: 64 exact, 16
+  under; 0.85: 62 exact, 26 over). **0.45 chosen**: same score as 0.50, and the costs are not
+  symmetric — an over-split changes one person's voice mid-video, an under-merge gives two people
+  one voice, which is what the pipeline did before.
+- **Counting only main voices (user: inserts are short) moves it to 85 of 89.** The table counts
+  participants; a news clip or a quoted guest is a real voice but not one. Counting a merged
+  group only at ≥3% of the video's words: thr 0.55-0.70 → **85 exact, 2 over, 2 under** — a wider
+  plateau than without the share, so **0.60 / 3% supersedes 0.45**.
+- **Two of those four misses were the table's** (user, by ear: `8-boBsWcr5A` 3, `ctsHqR2vtWQ`
+  2). Rescored: **87 of 89 exact, 0 over, 2 under** at 0.55-0.70 / 3%; the setting does not move.
+  The over-split class — the costly one — is gone on this set. What is left is under-merging in
+  the two longest panels (~5 h, the user's counts are lower bounds): `_1f-o0nqpEI` 83/17%
+  (≥3 expected), `ugvHCXCOmm4` 52/24/24% (≥4). No threshold buys them back for free — 0.80
+  recovers one and reopens two over-splits.
+- **Cost: 12.4 s of diarizer per audio hour** (33.8 min over 163.9 h) — negligible beside
+  transcribe, which answers the Q3 cost question.
+- **VRAM grows ~5 GB per audio hour and has no ceiling**: peak 1.2 GB (<15 min), 6.2 GB (<2 h),
+  10.8 GB (<4 h), **20.2 GB on a >4 h video — past the 12 GB card**, i.e. the WDDM spill-to-RAM
+  regime the Parakeet worker documents (no OOM, a twentieth of the throughput). Long audio needs
+  chunking before this stage can run unattended on the corpus.
+
+**Windowed diarization + identity linking in the worker, 2026-10-27** (`scripts/parakeet_worker.py`:
+equal windows of ≤1200 s, labels `w<k>:<spk>`, TitaNet linking at 0.60; then the stage's own
+assign → smooth → renumber and `MAIN_SHARE` 3%; `work-exp/diar-probe/calibrate_windowed.py`, output
+`calibrate-windowed-2026-10-27.jsonl`, idle GPU):
+
+- **88 of 89 exact, 0 over, 1 under** (with the table fix below) — the whole-file + merge baseline
+  was 87 / 0 / 2. Both
+  long-panel under-merges (`_1f-o0nqpEI`, `ugvHCXCOmm4`) now come out right at the same 0.60 / 3%;
+  why was not isolated.
+- **The one miss was the table's, and turned into an under-count.** `9V6tWC4CdFQ` (table 2) gets a
+  third main voice at 7.7% of the words, 12 runs between 1:52:01 and 2:09:04, the first opening
+  "Hey Lex, my name is Andrew. I lead the Google Beam team". User, by ear: 4 or more participants,
+  a 4th from 2:02 — table corrected to 4. The 2:02-2:09 runs sit in the same group as Andrew's, so
+  rescored the set is **88 exact, 0 over, 1 under**: two guests sharing one voice, the cheap error
+  direction.
+- **Re-run on the five test videos** (`--only diarize --force`): speaker counts still 2/2/2/3/4;
+  `z7cNbsr3b5s` and `hm8NzEd5io0` were re-cut (untranslated, nothing lost).
+- **VRAM is bounded: peak 1.6 GB** over the set (whole-file: 20.2 GB). **Cost 14.1 s per audio
+  hour** (whole-file 12.4 s; the difference is the TitaNet pass and per-window model state).
+
+**Per-unit voice, 2026-10-27:**
+
+- **A real Silero render keeps duration sample-exact through the formant shift** (one sentence,
+  v5_5_ru, 48 kHz): eugene and eugene+formant=1.12 both 250200 samples, F0 95.6 / 95.9 Hz, ΔF
+  931 → 995 Hz; xenia and xenia+formant=0.88 both 291600 samples, ΔF 1055 → 1175 Hz — the 0.88
+  variant reads ABOVE its base again, as in the spike.
+- **Assignment on the five test videos** (F0/ΔF Hz, word share → voice):
+  `i-o5YbNfmh0` 108/951 97% → eugene, 130/979 insert → aidar;
+  `N6FkmdL0Lg0` 103/989 84% → eugene, 120/1000 16% → aidar;
+  `9GtcbnmldcY` 176/923 81% → aidar (the high male voice), 108/1037 19% → eugene;
+  `z7cNbsr3b5s` 191/1170 16% → xenia, 105/943 57% → aidar, 101/944 27% → eugene — the two men
+  are 4 Hz apart, so which of them gets eugene is decided by noise;
+  `hm8NzEd5io0` 110/967 → eugene, 136/936 → aidar, 142/1043 → eugene+formant=1.12,
+  124/944 → aidar+formant=1.12.
+
+**Boundary accuracy, 2026-10-28** (pipeline `sentences.json` speakers vs the ear-approved
+`fixtures/diar-probe/<id>/labels.txt`, a sentence scored by the reference speaker covering most
+of it, labels mapped one-to-one; the two wavs differ by 0.04 s in length):
+
+- `z7cNbsr3b5s` (394 sentences, 3 speakers): **98.5% of words** (384 sentences) carry the right
+  speaker; 1 sentence holds a second reference speaker for ≥ 1 s; of 56 reference turns
+  (segments ≥ 1 s) 50 have a pipeline speaker change within 0.5 s. `i-o5YbNfmh0`: 100%, 2 of 2
+  turns.
+- **The miss is the windowed diarizer, not the cut:** 6 of the 10 wrong sentences are one
+  stretch, 386-408 s, where window 0 labels the second man as the first (`w0:speaker_1`) and
+  switches to him only at 408 s; the whole-file probe has him from 386.6 s. The two men are 4 Hz
+  apart (Findings above).
+
+**Route B on the five test videos, 2026-10-28** (translate-batch workflow + drain; 5 of 5 muxed,
+markers 4.5 s apart):
+
+- **Every speaker got its assigned voice** in the manifests, as in the assignment table above.
+- **Rule 9 holds on a crude check** (regex over «я + past tense» and short adjectives): the woman
+  in `z7cNbsr3b5s` speaks feminine in all 7 hits («Очень рада», «я уже говорила», «я работала»),
+  no male speaker of the four translated videos has a feminine form.
+- **The translator now reports diarization errors as source anomalies**: trailing words handed
+  to the previous speaker (`hm8NzEd5io0` 196 "How", 317 "You", 119/148 dangling turns "by the
+  other speaker") and two lines attributed to the wrong speaker (241-242,
+  `context_contradiction`).
+- **Short turns are the new speed offenders**: units ≥ 1.8× — 0 / 2 / 0 / 5 / 7 in the test-video order —
+  are mostly one- or two-word backchannels in their own unit ("Right." 4.38×, "But" 4.69×,
+  "Got it." 2.30×): a turn is a hard boundary, so a reply no longer borrows its neighbour's slot.
+
+**Turn dashes, 2026-10-28:** on `z7cNbsr3b5s` (394 sentences) the English degraded track gets
+65 dashes for 65 speaker changes.
+
+**Single-speaker identity run, 2026-10-28** (`work-exp/identity-2026-10-28/`: two arms over
+copies of one decode — same `source.wav`, `words.json`, `sentences.json`, `translation.json` —
+`--only diarize synthesize assemble`, `dub_mix = "replace"` since the fixture has no bed; 6
+fixture + 5 GOG Classics Vault videos, 85 min of audio):
+
+- **Male pool: 9 of 9 byte-identical** in `sentences.json`, `translation.json`, `dub_ru.wav`, both
+  srt, the manifest and every unit wav (4 fixture + 5 GOG, F0 125-155 Hz). One pair first
+  differed in every unit wav at ≤ 5.5e-4: Silero run-to-run rounding, not diarization — a fresh
+  render of each arm matched the other byte for byte (INBOX 2026-10-28).
+- **The fixture is not a male single-speaker set.** `2YCaBqP8muw` is one woman (F0 208-225 Hz
+  in every minute, ΔF ~1140) and got the first female voice with transcript and translation
+  unchanged — the single-female-narrator AC on real media. `ytEN_iAk09c` came out as 2 male
+  speakers (F0 128 / 136 Hz, ΔF equal, TitaNet did not merge them), one clean handover at 219.9 s
+  on a paragraph break and no return — a real second presenter (ear, user 2026-10-28), so the
+  diarizer was right and the fixture was wrong to call the video single-speaker. Accordingly the cut and translation were retired, as designed.
+- **Diarize cost:** 2.4-4.7 s per video (the stage's own work, worker loaded), plus ~60 s once per
+  sweep for the worker's start (the first video's stage read 63.8 s; the models themselves load in
+  4.3 s, so the rest is the NeMo import). GPU peak 896 MB on `ytEN_iAk09c`.
+
+**Speaker count moved on a byte-identical wav, 2026-10-31** (routed from INBOX 2026-11-24):
+`EwJFSZE2kws` read 3 speakers as the third video of an 11-video pass and 2 as the first of a
+2-video pass, same day. Queue position, state carried across videos in one worker and GPU
+nondeterminism are not separated.
+
+## Translate seam
+
+### Chunked-translate threshold — `chunk-threshold-on-chars`
+
+The route-B "send straight to the chunked translator" threshold is keyed on what actually binds
+the per-video agent — OUTPUT VOLUME in characters — instead of sentence count. **The current
+threshold is measured on the WRONG GRAIN (2026-08-05):** ~2000 SENTENCES, off a count over 227
+drafts. A transcript of long sentences hits the wall sooner than one of clipped speech at the
+same count, and the threshold as written cannot see the difference. It is also stale against
+the dual-form markup (DECISIONS 2026-08-11): the rule grows output volume, so the threshold
+moved with it.
+
+**Approach notes.**
+
+- Sum `len(text)` over `sentences.json` per video across the draft corpus, split by the same
+  outcome, and quote whichever grain separates the two classes better.
+- Decide what to do about the unmeasurable failure rate (see Findings) — either accept the
+  floor and say so, or persist the `INCOMPLETE` fraction somewhere first.
+
+The evidence behind the current ~2000: one partial in the corpus (`477qF6QNSvc`, 1550/2514),
+zero partial at or below 2004, two failures among the four videos above it. What must NOT be
+carried over is the 2-in-4 rate — it is a FLOOR, because a video that failed once and passed on
+a retry leaves a complete draft behind and reads as a clean success; recovering the real rate
+needs a record the pipeline does not keep today (the draft is overwritten).
+
+**And 2000 is not a failure threshold** — the outcomes interleave (2259 failed, 2379 passed,
+2514 failed, 2829 passed) and the largest transcript in the corpus is a single-agent success. It
+is a "stop paying for the attempt" line resting on the clean lower half. Anything quoting it as
+"videos over 2000 sentences fail" is wrong.
+
+**The stall signature, 2026-08-04** (5-video WL batch): `7xTGNNLPyMI` (2258 sentences) stopped at
+1200 records and `477qF6QNSvc` (2514) at 1550 in BOTH waves; in wave 2 each wrote its
+`translate.started` marker and produced zero new records — the drafts were byte-for-byte the
+wave-1 partials. Both stalls near a round number, second attempt did no work: reads as a
+turn/tool-use budget rather than a context overflow, unconfirmed. Same run: `kfM-yu0iQBk`
+returned `OK` with a draft one id short (2828 of 2829) — an agent's status line is uncorrelated
+with completeness; `build_translation.py`'s hard exit is the guardrail and must not be relaxed.
+
+**A second failure signature, far below any threshold, 2026-09-14:** 4 of 38 videos failed with
+`API Error: Claude's response exceeded the 64000 output token maximum` and wrote NO draft —
+`Fp-4GmRpnDI` (375 sentences), `WFzoiq84AdY` (299), `lMjnjDiN3vE` (298), `ERg0j1fSyJE` (212). All
+under `DEFAULT_CHUNK` (400, `build_translation.py`), so `--plan` with no `--chunk` gives one chunk
+covering the whole video and fixes nothing. Not monotonic: `vcgr6oXBihs` (322) passed as a single
+agent. Likely carriers: verbose `src` anomaly notes on garbled ASR — output volume, not sentence
+count. Fixed ad hoc with `--chunk 100` on those four (12 chunks, all succeeded). The open choice:
+drop the `--plan` default well below 400, or make the chunked path the RETRY of a hard-errored
+single-agent attempt instead of a size guess made in advance.
+
+### Translation-layer audit, 2026-07-28 — `translation-audit-remainders`
+
+Shared context for three BACKLOG lines born from the 2026-07-28 translation-layer audit
+(9 `translation.json`, ~2090 segments). Semantic translation quality and ASR-repair metadata
+came back clean; every finding is in the TTS normalization layer or cross-segment consistency.
+
+**Provenance caveat: the audit read files named `translation__N_.json` and no video ids, so not
+one of its counts is traceable to a workdir — get the id mapping before quoting any number from
+it.** A `translation.json` is engine-neutral EXCEPT where a figure is measured against the slot
+(there the F5-era corpus boundary applies — `overdub/CLAUDE.md`).
+
+**Approach notes.**
+
+- **URL / domain branch in the normalizer.** `claude.ai` → "клод.ей": the dot SURVIVES, so
+  Silero reads it as a sentence end (spurious pause + falling contour mid-phrase), and `.ai`
+  voices as "ей" instead of "эй-ай"; want "клод точка эй-ай". Also `anthropic.com` →
+  "антропик.ком", `importai.substack.com`. `pronounce.py` carries `URL`/`HTTP`/`HTTPS` as
+  acronyms and no domain rule at all, so nothing owns this shape today. Cheap and
+  self-contained; the ear-audible half is the dot, not the TLD.
+- **Terminology drifts INSIDE one file, not only across a series.** One file renders
+  "alignment" three ways — 93× left in Latin, 23× "согласова-", 9× "выравнива-", sometimes in
+  adjacent segments — and produced "фейковать выравнивание". Different grain from the per-SERIES
+  glossary (BACKLOG): the fix is a file-scoped glossary carried across segments instead of
+  re-derived per sentence, i.e. a route-B prompt/`build_translation` change, not a `terms.tsv`.
+- **`english_echo` marks deliberately preserved terms as `failed`** — 7 segments, all on
+  "alignment faking", translations correct. Not a new class: the comment above
+  `translate._latin_prose_chars` records that 13 of 28 fires on the 2026-07-25 batch were the
+  technical-token shape and the remaining 15 were set phrases the translator kept on purpose
+  (`runreport`'s `_ADVISORY_TRANSLATE` comment scores all 28 as correct Sonnet behaviour). But
+  the STATUS written into `translation.json` is still `failed`, which is what the audit read —
+  decide whether the term-preservation exemption belongs in `_is_bad` beside the three that are
+  there, or whether the status is simply the wrong field for an advisory.
+
+The audit's four
+OTHER findings were routed into existing items at the time and are deliberately not duplicated
+here: anglicisms → `cmudict-transliteration`; ch/s over the slot → `slot-fit`;
+the inert `src` detector → a task cut on 2026-11-24 (its seeds fed `--repair-asr`, which
+refuses on Parakeet); numeral case → the accepted PoC loss in
+`normalize.py`'s module docstring, whose proposed LLM fix is rejected by DECISIONS 2026-07-17
+F1/F2 (an LLM-spelled `text_tts` diverges from the Python normalizer verify applies and silently
+depresses similarity on correct numeric dubs — case-aware numerals are a `num2words` +
+syntactic-context pass inside `normalize.py`, never an LLM field).
+
+**`english_echo` on the 2026-10-30 queue** (routed from INBOX 2026-11-24): 22 lines, and 6 of 6
+sampled were correctly marked Latin (`hello world`, `Homo sapiens`, `git clone`, `y = x²`, a
+Dante quote), with 9797 `[[written|spoken]]` spans and 0 records of Latin outside a span across
+all 19 drafts. All 22 are voiced from a Cyrillic `text_tts`, yet ship as `status:"failed"` and
+count in `translate.n_failed` — not in `flags_actionable`, `runreport._ADVISORY_TRANSLATE`
+subtracts them. The 12 `runaway` flags of the same queue are voiced too; 3 sampled were one-word
+"So" units at ×4.2-4.3.
+
+## Pronunciation and TTS input
+
+### Phoneme transliteration from CMUdict — `cmudict-transliteration`
+
+**Approach notes.**
+
+- ARPAbet→Cyrillic table: ~39 phonemes against ~55 letter rules — smaller AND more accurate.
+- Keep the letter rules as the out-of-dictionary fallback (brands and neologisms: `mcp`,
+  `anthropic`, `vercel`, `shadcn`, `tmux` are absent from CMUdict).
+- Ear check on the measured offender classes below.
+
+Partly DEFUSED
+2026-08-11 by the dual-form markup (DECISIONS 08-11): the translator now supplies the reading,
+so the fallback saw 2 tokens on `L0nBN6ME7VQ` instead of 90 — the task is no longer about the
+DUB being wrong, it is about how much the translator has to mark, i.e. the seam's cost. Fixing
+it makes the markup optional for ordinary words.
+
+The letter rules guess from spelling what the dictionary knows phonetically: `buy → буи` vs
+`B AY1`, `fields → фиелдс` vs `F IY1 L D Z`, `update → упдейт` vs `AH0 P D EY1 T`, `execute →
+эксекют` vs `EH1 K S AH0 K Y UW2 T`. Coverage over the corpus's invented tokens: 79% of types,
+77% of occurrences; the absent tail is brands and neologisms, so the letter rules STAY as the
+fallback.
+
+**The 2026-07-28 translation-layer audit measured the same class from the other end and named
+its frequency peak: `alignment → алигнмент`, 91 occurrences.** `data/cmudict.dict` has it
+(`AH0 L AY1 N M AH0 N T`) and 6 of the audit's other 7 examples — `deceptive`, `language`,
+`research`, `reduce`, `hero`, `models` — each giving roughly the pronunciation the audit asked
+for; only `OpenAI` sits in the brand tail. So the dictionary route already reaches the top
+offender, and the audit's own proposal (a hand-built 50-100 entry transliteration list) is the
+same fix at more maintenance for less coverage. This also closes the open-class residue the
+~55-rule ceiling made awkward: `execute → эксекют` (18 hits), `adventures → адвентурс`,
+`fields → фиелдс`, `open → опен`, `waters → вейтерс`, `buy → буи`. A rule on `ex-`/`ie`/`-ute`
+is ambiguous in English ("exit" wants экс, "execute" wants эгз) — hence the dictionary, not
+another rule.
+
+**Confirmed from a third angle 2026-08-11.** Four more spelling failures off `L0nBN6ME7VQ`:
+`button → буттон`, `changes → чанджс`, `breaking → брикинг`, and `alchemy → алчеми` where the
+`ch` is /k/ — the last being the clean argument that no rule over letters can reach this class.
+Compounds are the sharper case: `AlchemySerializeField` came out as one glued
+«алчемисериалайзфиелд».
+
+**Do not reach for espeak-ng for this** (proposed 2026-08-11, the worse option):
+`data/cmudict.dict` is already in-repo and covers the measured class, while espeak would be a
+third external binary against the two the stack rule allows, and it answers only the
+brand/neologism tail the letter rules already own.
+
+**Shader lectures, 2026-08-09** (routed from INBOX 2026-10-27): 236 (`E4PHFnvMzFc`) and 193
+(`mL8U8tIiRRg`) distinct Latin tokens through the fallback, 1266 and 693 invented readings. The
+`fallback` bucket letter-maps (`albedo → албедо`, `alpha → алфа`, `analysis → аналисис`,
+`aliasing → алиейсинг`, `angle → англ`); the `letters` bucket spells whole WORDS
+(`coords → си-оу-оу-ар-ди-эс`). Both buckets also hold correct output (`ambient → амбиент`,
+`brdf → би-ар-ди-эф`). The examples are the first dozen per bucket alphabetically — **not an
+error rate**. No detector sees the class: `english_echo` proxies "Latin survived", not "the
+reading is wrong", and verify is off. The corpus for a real rate is the per-video
+`pronounce_audit.json` (`via` and `count` per token — weight by occurrences, not types).
+
+### Input prosody — `input-prosody`
+
+**Approach notes.**
+
+- Punctuation quality first — `docs/russian-tts-guide.md` attributes ~70% of prosody quality
+  to the INPUT and names flat ASR+MT punctuation as the main cause of monotony, exactly our input
+  shape. This is not a markup question at all — it is what the translator writes.
+- `<p>`/`<s>` (and possibly `<prosody>`): Silero accepts SSML
+  (`<speak> <p> <s> <prosody> <break>`) while the adapter sends plain `text=`; `<p>`/`<s>` alone
+  give pauses and a contour reset.
+- Prove markup does not trip the Latin-deletion contract: `text_tts` is Cyrillic-by-contract
+  because Silero DELETES Latin script.
+- Strip tags on the verify comparison side exactly as stress marks already are (verify
+  compares against `text_tts`).
+
+**`<break>` is NOT part of this task — it was built, measured and REJECTED by ear (DECISIONS
+2026-07-25), and it stays in the code at `silero_ssml_breaks = False`.** Recorded here because
+the mechanism is still wired and reads as available: it was the right mechanism on the wrong
+problem, the holes being made by ASSEMBLY rather than by swallowed pauses. The forensics that
+killed it are the comment at that config key (`overdub/config.py`, the ONLY copy); do not
+re-derive them here. It comes back onto the list only if units with genuinely long INTERNAL
+pauses start appearing — the condition it was the right mechanism for and never met.
+
+## Slot fit and compression
+
+### Slot fit — `slot-fit`
+
+The translation is sized to its slot (target chars = slot ÷ the voice's rate, `tts.target_chars`)
+so the residual slot silence and the audible floor-pinned stretches go away. **The fit is
+TWO-SIDED** (re-framed 2026-07-25, user call) — see Findings for why the original "Silero
+under-fills, translate longer" framing did not survive the corpus.
+
+**Approach notes.**
+
+- Compute the per-sentence target in a shared helper that `translate.py` and
+  `scripts/build_translation.py` both call; enforce/report it in the latter, or route-B
+  compliance is unverifiable. (Route B's prompt is a STATIC template in
+  `.claude/workflows/translate-batch.js` — it can carry a rule change without a model in the
+  loop, but the per-sentence target has to travel with the data.)
+- Re-anchor the `runaway` gate: `_is_bad` caps `text_ru` at
+  `translate_max_len_ratio=3.0 × len(src_en)`, so for any source slower than ~6.3 en ch/s the
+  CORRECT length is flagged, costing up to 4 reseeds and in the limit shipping `src_en`, i.e.
+  English into the dub. Anchor on the target, not on the source length.
+- Re-derive the inventory of the length rule's hand-synced copies before touching any of
+  them (see Findings — the list was wrong in both directions until 2026-08-03).
+
+Two thirds already shipped 2026-07-25 (ru.srt follows the dub; `atempo_floor` = 0.75 cut slot
+silence 283 → 84 s on `8zJlKmgMT44` in assembly alone). Ranked below the top three because the
+ear passed the shipped config twice (2026-07-26/27) without it. What is left is the polish that
+removes the 84 s residue and the audible stretch on the 42-of-69 units pinned at the floor.
+
+**Two-sided fit.** On 3 of the 5 videos in `work-silero-v5` Silero **over**-runs its slots
+(raw/slot medians 1.023, 1.145, 1.017; 16/30, 19/31, 21/37 units under atempo), on 2 it
+under-fills (0.791, 0.816), and 0.73 was one video's SOURCE pace, not an engine property. What is
+missing is a duration model in either direction. The engine side is a usable constant because
+Silero's rate is stable (CV 5.5%), but it is **per VOICE, not per engine**: eugene runs ~1.4×
+baya; the shipped per-voice rates live in `overdub/tts/__init__.py` `_VOICE_RATE` (with their
+provenance) — the knob keys on `tts_voice`.
+
+**Sized from the TEXT side 2026-07-28** (translation-layer audit, 9 files): median 18-22 ch/s
+against the slot, p90 25-31, 631 of 988 segments over 20 ch/s in the worst file — and ru/en
+length ratio **0.97**, so the pressure is the SOURCE speaker's pace, not RU expansion (same
+conclusion the 0.73 reached from the audio side). Two cautions: the audit's "comfortable Russian
+TTS is 14-16 ch/s" is not our number and sits against a measured eugene rate of 19.85 ru ch/s;
+and at that rate a 22 ch/s slot needs cf ≈ 1.11, inside the 1.22 the shipped-config batches
+already reached and the ear already passed twice. The figures SIZE this task; they do not reopen
+it as a defect.
+
+**Obstacles, status as of 2026-08-24:** (i) ~~`atempo` <1 does not exist~~ BUILT
+(`assemble._tempo_for`); (ii) the `runaway` gate fights the target (see Plan); (iii) the length
+rule lives in FOUR hand-synced copies — the inventory is worth re-deriving before touching any
+of them; it was wrong in both directions until 2026-08-03:
+
+| where | what it is |
+|---|---|
+| `translate.py` `SYSTEM` | the stated source of truth — and NOT imported by anything: `build_translation.py` imports `_is_bad` from this module, never `SYSTEM`, so nothing enforces the other three against it |
+| `skills/overdub-sonnet-batch/references/translate-contract.md` rule 2 | what the route-B sub-agent reads off disk |
+| **`.claude/workflows/translate-batch.js`** | the route-B prompt itself — **the copy that decides the output**, and the one the old inventory missed |
+| `CLAUDE.md` (Design rules) | prose — states WHY the prompt must carry the rule, not the rule's text |
+
+~~`README.md`~~ — removed 2026-08-21: it had drifted to the pre-08-11 wording (the inverse of the
+shipped dual-form rule) while the old inventory listed it as a synced copy. README now points at
+`translate-contract.md` instead of restating anything. Do not re-add a fifth copy by summarising
+the rules there again.
+
+(iv) ~~the resume key ignores timings, so after `--repair-asr` a translation sized for a slot
+that no longer exists is silently kept~~ GONE with route A: the resume key is now
+`translation.json` existing (`stages/translate.py` `done()`), and `invalidate_downstream` deletes
+that file plus `translation.jsonl` and `translation.draft.json` on every repair.
+
+**"Keep length" is being replaced, not tuned** (was PLAN "Open questions"). The SYSTEM prompt
+asks the LLM to keep RU close in length to the EN; this task replaces that with an explicit
+target character count, and the engine-side slot-fill stretch — the other half of the old
+trade — no longer exists. The measured translator-tightness comparison from that era (508 segs)
+is evidence about a knob that is going away. Do not tune the old prompt; land this task.
+
+**Current valid reading of `8zJlKmgMT44`** (shipped grouping 1.2/20/600, measured 2026-07-25 —
+was PLAN "Numbers to re-measure" (A)): fill median 0.7104, slot silence 283.1 s of a 1058.8 s dub
+(`in_span_silence` reads 241.8 s on the same run and understates by 41 s — it excludes the
+inter-unit gap). Quote these; every earlier pair on this video was measured at grouping
+0.4/12/300 and is history, not a comparison arm. **Retired, do not re-quote: "17 units at
+cf ≥ 1.8, up to ×12.5"** — recomputed over all of `work/` 2026-07-25: 7 units of 3575, worst
+2.63 (12 SENTENCE rows — the two counts were being mixed, and the ×12.5 was one sentence's
+pre-repair `speed_factor`).
+
+**`slot_silence_sec` and `fill_median` overstate the dub's hole — measured 2026-08-01** (19-video
+batch, routed from INBOX 2026-10-27). Both are measured against the SLOT (span plus the following
+inter-unit gap), so every pause the SOURCE speaker left counts as dub silence; `in_span_silence`
+does not fix it, because a unit groups several sentences. At the only grain that isolates the dub
+— sum of per-SENTENCE spans vs sum of per-UNIT `placed_sec`, deduped by `group_id` — source
+speech 1348.8 m, dub voiced 1397.1 m, real hole 7.5 m (0.6%); **15 of 19 videos voice more time
+than the source spoke.** `slot_silence` reported 87.8 m, 11.7× the real hole, and ranked wrong
+(`_xbGK_5wlfs` looked 3rd-worst at 9.1 m with no hole at all). The report should headline the
+sentence-grain figure and demote slot_silence to a source-pacing stat, or drop it. Re-derive from
+`report.json` (`segments[].placed_sec`, `group_id`) + `translation.json` spans.
+
+**The one real under-fill on that batch:** `s30pjYV8aBM` (Terra Nil), 44.5 m of source speech
+against 38.1 m voiced = 14.4% hole; next worst `9j3I3owY8a8` at 1.6%, nothing else above 0.2%.
+Diffuse, not a few broken units (worst half of 225 units hold 93% of it; typical offender a
+2-sentence unit, ~17 s span, ~10 s of speech). Worth one listen: if 14% is audible as dead air,
+it is the only evidence so far that this task has a real target. Do not generalise it to the
+batch.
+
+### Pre-synthesis bar on the compression factor, parked — `presynthesis-cf-bar`
+
+PARKED 2026-07-27: a gate that flags units whose compression factor will exceed the 1.8 bar
+BEFORE synthesis. **Trigger to reopen: a batch that actually produces units over the bar.**
+There is currently nothing to catch: the two shipped-config batches top out at cf 1.22 and
+`work-silero-v5` at 1.790 — ZERO units at or over 1.8. Do not build on those numbers without
+re-measuring — they are the reason the gate is parked, not a design input.
+
+Build constraints kept so a revival does not re-derive them:
+
+- Merging cannot fix an offender anyway — every candidate needed a merged span of 20.1-36.6 s
+  against `group_span_max` 20.0, so the lever is the CAP.
+- A constant-rate predictor is too coarse to gate on: worst-case predicted/actual 0.715 forces a
+  1.29 threshold → ~8.4 flags per 24-video batch against ~0.65 real ones — the bar mostly flags
+  its own error.
+- Dropping a unit is forbidden by four never-drop invariants; merging self-heals (units keyed by
+  id-tuple); and `done()` compares the manifest's own units rather than a fresh partition, so a
+  regroup returns True and never applies without a partition check.
+
+## Batch latency, mux and drain
+
+### Batch latency and mux — `pipeline-batch-latency`
+
+Shorten the time until the FIRST video reaches its post-translate tail, so that tail overlaps the
+translation of the next video. **The objective is a LATENCY, not a stage speed-up** (user,
+2026-08-06): no stage on this list is being optimized — translate is the longest and is
+deliberately out of scope, and the rest are near their practical ceilings.
+
+**Approach notes.**
+
+What is left, in order:
+
+- **A clean end-to-end batch figure.** Every phase has been measured on its own; the batch
+  total has not, because transcribe's wall varies 35× on identical work
+  (`transcribe-wall-variance`) and pollutes any total it appears in. That task gates this
+  step.
+- **Acceptance — the artifacts must not move.** Never run, and its original phrasing is now
+  broken: it assumed Parakeet was deterministic, and it is not (INBOX 2026-08-07). Re-phrase
+  before running it. Bit-stability has to be established per artifact first — `source_bed.wav`
+  has never been shown to be stable either — or the comparison reads noise as a regression.
+- **Per-video dispatch of the TRANSLATORS** — the trigger's other half, deliberately not
+  built. The wave ends on its slowest agent, which starts when ITS transcript exists either way,
+  so the win is bounded by the spread of the transcribe phase (151.4 s over 10 videos,
+  2026-08-07) and not by the wave. It also cannot use `Workflow` as it stands: the whole queue
+  goes in one call by contract (`docs/queue-contract.md` §6). Do the arithmetic on a real batch
+  before building it.
+- **A GPU mutex and LONGEST-first ordering — PARTS of a future scheduler, not steps toward
+  one.** No two GPU stages can meet inside one process today, so a mutex would guard nothing; the
+  live hazard is two PROCESSES, which an in-process lock cannot see. Ordering is inert for the
+  same structural reason: every sweep stage is a full barrier. When a scheduler does arrive, the
+  ordering argument is transcribe at RTF 0.0103 against a tail at 0.0777 (2026-08-07) — 7.5×
+  apart — so the long pole goes first. Check rather than assume that the tail scales with
+  duration per video, and that a long video's CHUNKED translation is not itself the slowest agent.
+
+**Standing constraints for any work here live in `overdub/CLAUDE.md`** (GPU co-residency,
+verify_roundtrip as a third consumer, the `timings.json` read-modify-write hazard, and the two
+rules about summing/attributing batch numbers). Read them before touching the sweep.
+
+**What shipped** (git history + DECISIONS 2026-08-06/07 carry the numbers): the instrument
+(`spans[<stage>]`, `work/runs.jsonl`), the baseline, the concurrent download pre-pass, `separate`
+moved into the translate wave, and `scripts/drain.py` — the per-video trigger, which needed no
+pipeline change at all. All confirmed on real media; the drain measured ×1.40 on the wave+tail
+phase (10 videos, 2026-08-07) with 10 drained, 0 failed, 0 pending. **The ~1.7× projection this
+item opened with is withdrawn** — it came off a batch where the tail fitted inside the wave, and
+on the 10-video baseline the inequality runs the other way.
+
+**Mux on one long video, 2026-09-19** (routed from INBOX 2026-10-27): `GDN3mPqJdvo` (5.02 h of
+audio, 3171 sentences, `dub_mix = "bed"`) spent 1312.4 s in mux = 12.8% of a 10253.6 s stage
+total — the order of synthesize (1289.3 s), 13.5× assemble (97.2 s), with the video stream never
+re-encoded. Inputs: a 3.19 GB uncompressed `source_bed.wav`, a 2.66 GB output. Where the time
+goes is unmeasured and it is one video, so no rate: split the stage per ffmpeg stream on two or
+three lengths before drawing anything.
+
+**Mux profiled and taken, 2026-10-29/30** (routed from INBOX 2026-11-24; DECISIONS 2026-10-30):
+
+- **The encode was the stage.** `xAfdSak2fs8` (2.66 h), 2026-10-29: the AAC encode was 575 of
+  621 s of mux (94%), everything else ~40 s, the video copy 1.9 s. On a 20-min mix twoloop took
+  72.4 s against 15.2 s for `-aac_coder fast` (×4.8). Ear verdict (user, 60 s A/B at 192k):
+  difference negligible. Shipped; old exports are not re-muxed for it.
+- **The core decided the speed.** The final ffmpeg is single-threaded: a 3-min twoloop encode ran
+  5.9 s pinned to a P-core against 11.4 s on an E-core (i9-13900HX, 2026-10-29) — the likely
+  cause of `xAfdSak2fs8` mux reading 348 s in the 2026-10-26 batch and 621 s re-profiled on an
+  idle host. The encode is now pinned to the P-cores (`overdub/host.py`, mask from
+  `GetSystemCpuSetInformation`, 0xffff on this host). Pinned-serial `yh1g7fARGjc` 30.6 s against
+  27.6 s unpinned the day before: the pin showed no gain on that run, it only removes the E-core
+  case.
+- **Concurrent mux.** The stage-major mux sweep runs up to `mux_concurrency` (4) videos at once
+  and `drain.py` splits mux off each video's serial tail into background children; both admit a
+  mux only while the running ones' RAM needs fit (`stages/mux.ram_need`: 3.01 GiB estimated
+  against a 2.92 GiB measured peak on `yh1g7fARGjc`). Measured 2026-10-30 on 3 videos
+  (2802 + 7383 + 5321 s), `--only mux --force`, same queue both ways: serial 169.5 s elapsed
+  (mux 30.6 / 81.2 / 56.8 s) against parallel 102.1 s (49.1 / 101.1 / 79.0 s) = ×1.66; a mux runs
+  ~1.4× slower beside two others. drain also counts the NEXT video's `separate` before starting
+  its tail beside the muxes (`stages/separate.ram_need`, 18.2 GiB per chunk-hour: 17.32 GiB peak
+  on a 3600 s chunk, 13.74 GiB on a 46.6-min video).
+- **The admission gate counts RAM only.** Each concurrent mux holds `_mix_ru.wav` and a growing
+  `output.mkv.tmp` on disk until it ends (the three extraction wavs are deleted right after their
+  read since 2026-11-07). The disk peak at `mux_concurrency` 4 on long videos is unmeasured.
+
+**Multi-speaker synthesize, 2026-10-30:** `yh1g7fARGjc` (46.6 min, 6 speakers) spent 189.6 s in
+synthesize for 170 units / 1705 s of audio; 158 units use a `+formant` voice, i.e. an extra
+ffmpeg rubberband pass each, which ran at ×27.8 realtime on 10 units (~60 s of the 190 by
+extrapolation). Candidate lever: run the rubberband passes concurrently — they are independent
+single-threaded ffmpeg children.
+
+**Two processes on one GPU, first sighting 2026-11-06** (the hazard the mutex step names): three
+sessions each started their own Parakeet worker within ~2 min (`--transcribe-only` on
+`kUKrL4-0Ucg`, `GHEBkhT1K7A`, `gyorKJJsatg`), alongside four Unity Editors and the Oculus
+runtime. `kUKrL4-0Ucg` died in the worker with `AcceleratorError: CUDA error: unspecified launch
+failure` (host_guard right after: 100% util, 9087/12282 MiB, 87 C); the same command on an idle
+GPU later finished in 48 s. The pipeline starts transcribe on a busy card without refusing or
+waiting — `host_guard` gates only `asr_probe.py`. One crash, so neither cause nor rate.
+
+### `drain.py` — `drain-deadline`
+
+**Measured on the 25-video queue of 2026-10-25** (20 translated, 5 already built): started
+21:38 with `--timeout 3600`, last log write 01:04 — 3.4 h. It exited `18 drained, 0 failed,
+7 pending` although all 7 were ready well before it quit: 3 per-video drafts complete at
+21:52-21:54 (full id coverage, `build_translation.py` exits 0 on them), 4 chunked videos joined
+22:03-22:19.
+
+Mechanism: the loop is sweeps over the queue, `drain_one` blocks for a video's whole tail, and
+the deadline is checked only BETWEEN sweeps. Each of the 7 was unready when the final sweep
+reached it (early in queue order), became ready while the sweep was inside later tails, and the
+deadline ended the loop before another sweep.
+
+Cost: the pipeline sat idle 01:04 -> 06:40 until the step-3 resume was started by hand. The
+process was a `Start-Process` child with no completion notification, so nothing told the
+orchestrator it was over.
+
+**The default timeout is shorter than a chunked wave, 2026-10-31** (routed from INBOX
+2026-11-24): the route-B runbook's drain line carries no `--timeout`, and the default 3600 s
+loses to a chunked wave — the 38-chunk chains ran 7296 s and the last join landed 2 h 03 min
+after the start, so a default drain would have stopped watching with those videos pending. Run
+that day with `--timeout 28800`.
+
+**No single-video form, 2026-11-13:** `drain.py` takes only `--queue`, so a single-URL route-B
+run cannot drain — the skill's "start the drain" step would watch whatever a previous run left
+in `queue.txt`. Single-video runs fall back to the older `--only separate` path (`AxMzEQwPP5M`:
+separate 22 s under a 117 s wave).
+
+### Silent dub — closed 2026-10-27 (DECISIONS 2026-10-27)
+
+**The bar has 60 dB of margin on both sides:** the 2026-08-04 silence peaked at -91.0 dBFS; the
+six most recent real dubs in `work/` peak at -0.0 dBFS (measured 2026-10-27).
+
+**Measured 2026-08-04** on `54BdUqMQUMI` / `dcmPV-Fa3GA` / `16zrEPOsIcI`: per-segment wavs gone
+(manifest the only survivor), `synthesize` fast-skipped, `assemble` hit `FileNotFoundError` per
+unit and set `assemble_error` + `placed_sec: 0.0` on 100% of 472 units, then wrote a full-length
+`dub_ru.wav` of digital silence (`max_volume: -91.0 dB`, ffmpeg `volumedetect`). `MuxStage.done()`
+is make-style freshness on `dub_audio` mtime, so the fresh silence (01:24) was NEWER than
+`output.mkv` (2026-07-25) and the next plain `--batch` would have re-muxed silence over three good
+exports. Caught only because the run was halted before step 3. 2 of the 3 videos still read
+`[clean]` in the report.
+
+The level check is the only one of the three that is a detector rather than a patch: it fires
+for every silent-dub cause (all-empty `text_tts`, a broken mix, a wrong-path regression), and it
+settled both the breakage and the repair in one second each (`-91.0 dB` broken; mean -21.9 /
+-22.7 / -22.0 dB on the re-synthesized batch).
+
+Fixture: the three `report.json` + `segments/manifest.json` pairs were copied to
+`work/_silent-dub-2026-08-04/` before the re-synthesis — that state is not reproducible
+afterwards, and those six files are the whole evidence base.
+
+## Triage and reporting
+
+### `needs_triage` — `needs-triage-recalibration`
+
+**Approach notes.**
+
+- A `no_transcript` degraded run leaves the triage flag and gets its own row in the digest
+  and the queue page — "no speech" is not "listen to this".
+- Site `holes_unrecovered` by ear: listen to ~10 unrecovered spans across videos, decide
+  whether it needs a minimum span length or stays as is.
+- Re-score the corpus after each step and record the before/after rate in DECISIONS.
+
+**Measured 2026-10-27** over the 198 `run.json` in `work/` with mtime on or after 2026-09-01
+(mtime is a proxy for "written by the current pipeline", 189.3 h of video): `needs_triage` true
+on **106 (54%)**. The driver is `num_loss`, the only completeness flag still actionable: 382
+units out of 124840 segments, on 79 videos.
+
+`num_loss` sample, 25 random flagged units: **0 real losses.** Every one is the translator doing
+the right thing — a number rendered as a Russian word (`1,000 → тысячу`, `10,000 year →
+десятитысячелетнюю`, `3D → трёхмерный` ×10), an ASR garble corrected (`04 Mini → o4-mini`,
+`Claude 35 Sonic → Claude 3.5 Sonnet`, `18, 24, flop → 10^24 флопс`, `Opus 30 → Opus 3`) or an
+idiom (`AI 101 → азы ИИ`). One arguable case: `Hamachi 4 Quattro → Omarchy Quattro`. The same
+shape as `entity_loss` at 11 of 12 (DECISIONS 2026-08-01).
+
+Re-scored with `num_loss` advisory: **48 of 198 (24%)** — `holes_unrecovered` 32, degraded 9
+(all nine `no_transcript`), other actionable flags 7. Dropping `no_transcript` too leaves ~39
+(~20%), dominated by holes.
+
+**`holes_unrecovered` is not rare.** The comment at its use in `runreport.py` calls it "RARE by
+construction" off the 2026-08-06 measurement; on this corpus it fires on 32 of 198 videos
+(median 1 span per video, max 108). Its precision has never been measured — music or singing
+the VAD hears as speech would land here too. Do not demote it blind: it is the one flag that
+names a stretch of the MKV with no dub under it.
+
+The INBOX entry of 2026-08-04 (@9fingergames batch: 18 of 26 flagged, 16 of them empty
+transcripts, 2 of 10 among videos with speech) is the first sighting of the `no_transcript`
+half.
+
+**Interview queues, 2026-10-30 and 2026-10-31** (routed from INBOX 2026-11-24): `needs_triage`
+true on 18 of 19 videos of the first queue and 10 of 10 of the second, all by
+`speed_factor > 1.8` — 212 and 190 units. On the second queue 97 of the 190 are 1-2 English
+words (worst "I" and "It" at ×5.94), against 5 actionable flags and 2 unrecovered-speech videos;
+on the first the worst rows were "I mean" ×8.12, "The" ×6.72, "It" ×5.62, "So" ×4.30. The units
+are one-word turns that diarization cut into sub-second slots (BACKLOG, the diarized-interview
+line), so on an interview queue the marker carries no information.
+
+**`holes_unrecovered` outlier, 2026-10-31:** `FGCP2F_7rQk` kept 108 spans / 1201.2 s of VAD
+speech unrecovered after the hole re-read, against 0-7 s on the other 18 videos of the queue,
+and 18.1 min of it plays the original. A non-English stretch and a recovery failure on English
+look the same in the artifacts; the cause is not established.
+
+## Route E
+
+### Diagnostics — `route-e-diagnostics`
+
+**Approach notes.**
+
+- Entity detector (`_missing_tokens` over `_ENTITY_RE`): suppress a reported term when a
+  SIMILAR token appears in the same id's cleaned text (difflib ratio over the pair). Site the
+  threshold on the five pairs in Findings before picking a number.
+- `--stats`: min/p10/median/max of the chunk ratio plus the lowest few chunks — the join
+  already computes every number, `report()` discards them.
+- Re-site `_RATIO_WARN_CHUNK` / `_RATIO_WARN_DOC` after 3-4 videos of different genres.
+- Hand each cleaner agent its own range file (`clean/<from>-<to>.src.json`, range plus a few
+  context lines) from `--plan`, instead of the complete `sentences.json`.
+
+**Entity detector, first real run** (`nVA0ASqbBhY`, 2690 sentences): 5 fires, **all 5 spelling
+CORRECTIONS**, 0/5 precision — Chroniker→Kronecker, Kotan→cotan, Jacoby→Jacobi,
+Lazenby→Lasenby, "Keane and Crane"→"Keenan Crane" (ASR had split one name into two people).
+
+**Ratio floors are inert** against the only measurement: `nVA0ASqbBhY` came out at min 0.83 /
+p10 0.86 / median 0.91 / max 0.97 over 34 chunks; the chunk floor (0.60) sits 0.23 below the
+observed minimum. Candidate 0.70 — but do NOT move it on this sample: ratio tracks the FILLER
+SHARE of the source, i.e. the genre (this video is a technical conversation, 165 lines emptied).
+On the same run 43% of sentences came back byte-identical, 74% at similarity >= 0.90, and every
+one of the 6 most-changed lines was pure filler — no paraphrasing observed. On a 20-char line,
+dropping two words scores 0.4 mechanically.
+
+**Range file.** `cleanerPrompt` points every agent at the COMPLETE `sentences.json` (16142 lines
+on `nVA0ASqbBhY`; Read defaults to 2000 lines), so all 34 agents locate their range by offset.
+
+### Triggered routing — `route-e-triggered-routing`
+
+**Approach notes.** A/B one video: route only triggered sentences (stoplist hit, adjacent dup,
+Latin on ru) to agents plus a per-video glossary agent, against the shipped full fan-out.
+
+**Measured 2026-09-04** over every `clean.json` on disk (13 videos, 10078 sentences, `src` vs
+`text`): 54.5% byte-identical, 4.5% punctuation/case only, 30.7% pure deletion, 2.1% emptied,
+8.1% substitution. "Precision" below means "agrees with Sonnet" — there is no human reference
+for route E.
+
+Stoplist precision is BIMODAL: um/uh 100%, ну 99%, короче 99%, собственно 100%, i mean 98%,
+как бы 93%, в общем 93%, типа 92%, you know 92% — together 2505 of 4300 stoplist deletions
+(58%); вот 59%, like 60%, right 41%, понимаете 41%, okay 39%, kind of 36%, да 35% are context
+reads; so 8%, just 5%, actually 0%, то есть 0%, просто 2%, значит 1%, там 12% are correctly
+KEPT. Adjacent-dup stutters are only 7% of non-filler deletions — false starts are not
+regex-shaped. 41% of substituted tokens are a mapping repeated ≥2× inside one video
+(fermulab→fermilab ×4, динамик→dynamic ×10, бачинг→batching ×9, все→всё ×21) — glossary-shaped.
+
+42% of sentences carry NO trigger, and the agent still changed 15.2% of those (649), mostly
+commas and name spellings — the miss rate of any "skip untriggered sentences" routing.
+
+Consequences: a deterministic pre-pass on the ≥92% words cuts ZERO spawns (every id must come
+back, chunks are cut by count). The spawn-cutting lever is triggered-only routing (~40% fewer
+chunks) plus a glossary agent, at the price of the 649. The measurement scripts were
+scratchpad-only; re-derive from `clean.json` `src`/`text`.

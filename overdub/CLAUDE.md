@@ -37,7 +37,7 @@ Measured facts and standing constraints local to the pipeline package. Tasks liv
   (scratch copy, 2026-10-31). And the mux interval union above removes mux-over-mux overlap only:
   drain's background mux runs beside the next video's tail stages and is still counted in both.
 - Transcribe's wall varies 35× on identical work and no transcribe figure is quotable until
-  `../tasks/transcribe-wall-variance.md` resolves.
+  the variance is explained (`../docs/measurements.md`, "Transcribe wall variance").
 - Retired figures (F5-era stage shares, pre-2026-07-22 wall-clock derivatives): DECISIONS
   2026-08-24 lists them; do not re-quote.
 

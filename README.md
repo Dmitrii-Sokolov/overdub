@@ -388,5 +388,5 @@ this pipeline is already building toward.
 ## Status
 
 Polishing — the pipeline runs on real videos, batch mode included, with translation supplied at the
-seam. Current roadmap: `BACKLOG.md` (details in `tasks/`); rationale history: `DECISIONS.md` → `docs/decisions-log.md`; raw capture:
+seam. Current roadmap: `BACKLOG.md` (evidence in `docs/measurements.md`); rationale history: `DECISIONS.md` → `docs/decisions-log.md`; raw capture:
 `INBOX.md`. Setup: `SETUP.md`; verified host facts: `STACK.md`.

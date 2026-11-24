@@ -126,7 +126,7 @@ sweep is worth running even though it usually does nothing.
 *(The counts once quoted here — "17 units at ×1.8..×12.5, 10 of them seeded" — were recomputed
 2026-07-25 and were wrong: 17 mixed a SENTENCE-row count with units, and ×12.5 was one sentence's
 pre-repair figure, since repaired to 2.04. Over all of `work/` the real population is 7 units of
-3575, worst 2.63 — and all of it measured at the old grouping. `tasks/slot-fit.md` carries the
+3575, worst 2.63 — and all of it measured at the old grouping. `docs/measurements.md` ("Slot fit") carries the
 correction; do not restate a population number here until a Silero batch exists.)*
 
 Skip it only for a queue you have already repaired (`sentences.json` newer than the repair stamp).
@@ -357,8 +357,8 @@ That is the guardrail earning its keep, and the argument against ever relaxing i
 Two things make the rate above 2004 a FLOOR, both worth knowing before the number is trusted
 further: a video that failed once and passed on a retry is indistinguishable from a clean success
 afterwards (the draft is overwritten), and **sentence count is a proxy for what actually binds,
-which is output VOLUME in characters** — `tasks/chunk-threshold-on-chars.md` carries the
-re-measurement.
+which is output VOLUME in characters** — `docs/measurements.md` ("Chunked-translate threshold")
+carries the evidence.
 
 Switch that video to one agent per CHUNK. The seam does not move: each agent writes the ordinary
 draft record shape into `work/<id>/translate/<from>-<to>.json`, and `--join` concatenates them into
