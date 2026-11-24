@@ -10,11 +10,15 @@ it is a different machine, and no amount of counterbalancing detects it.
 So this is deliberately a PRE-flight check, not a post-hoc correction: the cheapest moment to
 learn the host is busy is before spending an hour measuring it.
 
-Two signals, sampled a few times because the desktop compositor spikes utilisation on its own:
-  - memory in use: the reliable one. A quiet host sat at 1.3 GB, the busy one at 8.6 GB
-  - utilisation: median, not a single reading (the quiet host still showed 27% in one sample)
-Clock throttling is REPORTED but never blocks — a laptop under a power cap is normal here and
-would make this refuse to run on the very hardware the project targets.
+Two signals decide, each on its own, sampled a few times:
+  - memory in use, the max over the samples: a loaded model shows here even while the card
+    is not computing
+  - the SM clock, the low median over the samples, so always a clock that was read: a card
+    that does no work sits at its idle clock and a loaded one runs an order of magnitude
+    above it
+Utilisation is PRINTED and never decides. nvidia-smi's figure is the share of sample windows
+in which at least one kernel ran, not a share of the machine: one-shot kernels from the desktop
+compositor keep it in the tens of percent on a card that never leaves its idle clock.
 
 CLI: `python scripts/host_guard.py` prints the state and exits 1 when busy, so a shell can use
 it as a gate: `python scripts/host_guard.py && python scripts/asr_probe.py --variant beam1`
@@ -29,11 +33,13 @@ import subprocess
 import sys
 import time
 
-# A quiet host measured 1347 MiB / 27% util; the busy one 8634 MiB / 98%. The memory bar sits
-# well above idle desktop use and well below any real model load; the util bar is high enough
-# that compositor spikes do not trip it.
+# Measured 2026-07-25: a quiet host held 1347 MiB, the same host with a game on the card 8634.
+# The bar sits well above idle desktop use and well below any real model load.
 BUSY_MEM_MIB = 2500
-BUSY_UTIL_PCT = 40
+# Measured 2026-08-07: 210 MHz / 13.5 W at rest against 2445 MHz / 45 W under a real
+# transcribe, while utilisation read 35% on the card at rest. The 2026-07-25 pair agrees:
+# 390 MHz quiet, 1740 MHz under the game.
+BUSY_SM_MHZ = 1000
 
 _QUERY = "utilization.gpu,memory.used,memory.total,temperature.gpu,clocks.sm"
 
@@ -78,16 +84,19 @@ def verdict(rows: list[dict]) -> dict:
     cannot inspect must not block work, only forfeit the guarantee."""
     if not rows:
         return {"busy": False, "known": False, "reason": "nvidia-smi unavailable"}
-    util = int(statistics.median(r["util"] for r in rows))       # median: kills desktop spikes
+    util = int(statistics.median(r["util"] for r in rows))       # for the printed line only
     mem = max(r["mem_used"] for r in rows)                        # max: catches a fluctuating load
+    # The LOW median: with an even count the plain one averages the middle pair, which calls
+    # one boosted sample out of two a load and reports a clock the card never ran at.
+    sm = statistics.median_low(r["sm_clock"] for r in rows)
     reasons = []
     if mem >= BUSY_MEM_MIB:
         reasons.append(f"{mem} MiB in use (bar {BUSY_MEM_MIB})")
-    if util >= BUSY_UTIL_PCT:
-        reasons.append(f"{util}% utilisation (bar {BUSY_UTIL_PCT})")
+    if sm >= BUSY_SM_MHZ:
+        reasons.append(f"SM clock {sm} MHz (bar {BUSY_SM_MHZ})")
     return {"busy": bool(reasons), "known": True, "reason": "; ".join(reasons),
             "util": util, "mem_used": mem, "mem_total": rows[-1]["mem_total"],
-            "temp": max(r["temp"] for r in rows), "sm_clock": rows[-1]["sm_clock"]}
+            "temp": max(r["temp"] for r in rows), "sm_clock": sm}
 
 
 def describe(v: dict) -> str:
