@@ -146,7 +146,19 @@ def ensure_thumb_local(work: "WorkDir") -> bool:
     return ok
 
 
-_YT_ID = re.compile(r"(?:v=|/shorts/|youtu\.be/|/embed/)([A-Za-z0-9_-]{11})")
+# /live/ and /v/ are path segments any site uses, so they count only where the URL's own HOST is
+# youtube.com, youtube-nocookie.com or a subdomain of one — the host opens the string, after an
+# optional http(s) scheme, and is read in any letter case — and only when the segment is exactly
+# 11 id characters long. Read looser, `notyoutube.com/live/<id>` would get an id, and
+# `/live/conference-2026` and `/live/conference-2027` would get the same one and share a workdir.
+# The four older alternatives carry neither bound: adding one would move videos already in work/.
+# Everything the pattern does is in the string, with no compile flags and nothing Python-only:
+# the route skills run the same string under PowerShell to list a queue's ids.
+_YT_ID = re.compile(
+    r"(?:v=|/shorts/|youtu\.be/|/embed/"
+    r"|^(?i:(?:https?:)?//)?(?:[A-Za-z0-9-]+\.)*(?i:youtube(?:-nocookie)?\.com)/(?:live|v)/"
+    r"(?=[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])))"
+    r"([A-Za-z0-9_-]{11})")
 
 
 def probe_video_size(path: Path) -> tuple[int, int] | None:

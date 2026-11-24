@@ -59,13 +59,24 @@ Only the first such line is read; the pipeline skips it as a comment (`queueview
 The reports name it at the top and link the title.
 
 **The id list comes from the QUEUE, never from a `work/` listing.** `<id>` is the 11-char YouTube
-id inside each URL:
+id inside each URL. `$ytId` is the pattern of `overdub.workdir._YT_ID`, character for character —
+the one `video_id()` names the workdir by and `queueview.queue_ids` reads the queue with — and
+`tests/test_video_id.py` fails when the two strings differ. It is matched with `-cmatch` because
+the Python side compiles it with no flags: `-match` would ignore case everywhere and read an id
+out of a line `video_id()` hashes (`youtu.BE/…`, `?V=…`). The one part that ignores case says so
+inside the string — the scheme and the host of the two forms below.
+It knows `watch?v=` (the `v=` anywhere in the query), `youtu.be/`, `/shorts/`, `/embed/` and
+`/live/` and `/v/`. The last two count only when the line's own host — at its start, after an
+optional `http(s)://` — is `youtube.com`, `youtube-nocookie.com` or a subdomain of one, in any
+letter case, and the path segment is exactly 11 id characters: `notyoutube.com/live/<id>`,
+`example.com/go?to=youtube.com/v/<id>` and `youtube.com/live/streamname2026` match nothing.
+The four older forms have neither bound:
 
 ```powershell
 $lines = @([IO.File]::ReadAllLines((Join-Path $PWD 'queue.txt')) | ForEach-Object { $_.Trim() } |
   Where-Object { $_ -and -not $_.StartsWith('#') })
-$ids = @($lines | ForEach-Object {
-  if ($_ -match '(?:v=|youtu\.be/|/shorts/|/embed/)([A-Za-z0-9_-]{11})') { $Matches[1] } })
+$ytId = '(?:v=|/shorts/|youtu\.be/|/embed/|^(?i:(?:https?:)?//)?(?:[A-Za-z0-9-]+\.)*(?i:youtube(?:-nocookie)?\.com)/(?:live|v)/(?=[A-Za-z0-9_-]{11}(?![A-Za-z0-9_-])))([A-Za-z0-9_-]{11})'
+$ids = @($lines | ForEach-Object { if ($_ -cmatch $ytId) { $Matches[1] } })
 if ($ids.Count -ne $lines.Count) {
   throw "queue: $($lines.Count) URLs, $($ids.Count) matched ids - unmatched line(s), see below" }
 $lines | Where-Object { $_ -match '[?&]list=' }    # must print nothing — see below
@@ -74,7 +85,8 @@ $ids = @($ids | Select-Object -Unique)
 
 All three guards are load-bearing:
 
-- **A URL the regex misses** (e.g. a `/live/` link) is still PROCESSED by the pipeline —
+- **A URL the regex misses** (e.g. a channel's `/@name/live` link, or another site's URL) is
+  still PROCESSED by the pipeline —
   `video_id()` hash-fallbacks it into a `work/<sha1>` dir — but is invisible to every gate the
   route runs, so it silently never gets its sub-agent, its translation or its summary.
 - **A line carrying `&list=` is the worse case, because the regex gate WAVES IT THROUGH** — the

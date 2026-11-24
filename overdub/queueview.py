@@ -35,10 +35,7 @@ from .runreport import (
     flagged_units,
     summarize_offenders,
 )
-from .workdir import WorkDir
-
-# Same 11-char YouTube-id shape workdir.video_id and the other reporters use.
-_YT_ID = re.compile(r"(?:v=|/shorts/|youtu\.be/|/embed/)([A-Za-z0-9_-]{11})")
+from .workdir import _YT_ID, WorkDir
 
 _PLAYLIST_RE = re.compile(r"^#\s*playlist:\s*(?P<rest>.+)$", re.IGNORECASE)
 
