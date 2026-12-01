@@ -1,6 +1,6 @@
 ---
 name: audio-digest
-description: "A digest → a spoken Russian mp3 in the pipeline's main TTS voice: takes a digest from digests/ (or runs digest first for a URL or media file), turns Parts 1-3 and the closing summary into connected prose a voice can read, and synthesizes it with scripts/narrate.py. Saves digests/<name>.narration.txt and digests/<name>.mp3. Trigger on '/audio-digest <digest file, URL or media file>', 'озвучь выжимку', 'выжимка голосом', 'аудио-выжимка', 'сделай выжимку и озвучь', 'read the digest aloud'. For the written digest alone use digest; for a dub of the video itself use overdub-sonnet-batch."
+description: "A digest → a spoken Russian mp3 in the pipeline's main TTS voice: takes a digest from digests/ (or runs digest first for a URL or media file), retells the whole of it as connected prose a voice can read, and synthesizes it with scripts/narrate.py. Saves digests/<name>.narration.txt and digests/<name>.mp3. Trigger on '/audio-digest <digest file, URL or media file>', 'озвучь выжимку', 'выжимка голосом', 'аудио-выжимка', 'сделай выжимку и озвучь', 'read the digest aloud'. For the written digest alone use digest; for a dub of the video itself use overdub-sonnet-batch."
 ---
 
 # audio-digest — a digest → an mp3
@@ -13,14 +13,22 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
    `digest` skill first, in full, its printed digest and footer included, and continue with the
    file it saved.
 2. **Write the narration** with Write to `digests/<digest name>.narration.txt`. It is the digest
-   said aloud, lightly reworked, not a new text:
-   - Source: Parts 1-3 and the closing summary, in the digest's order. Nothing the digest does not
-     say. Part 4 and the links are left out: an outline with time ranges is for the eye.
-   - Open with what the talk is, its publication date and today's date. Bullets become sentences,
-     groups become paragraphs separated by a blank line.
-   - Every «(устарело)», «(не сбылось)» and «(по памяти)» mark is spoken as a caveat beside its
-     claim. A Part 3 item goes next to the topic it corrects. A narration without them voices a
-     stale claim as a fact.
+   retold for the ear, not a new text:
+   - Source: the whole digest, in its own order, whatever headings it has. Nothing the digest
+     does not say, and no idea of its list dropped. What is for the eye is left out: timecodes,
+     links, source numbers, the «Опущено» line and a chronological outline with time ranges where
+     an older digest has one.
+   - Open with what the talk is, its publication date and today's date. The digest's opening
+     points are told once, as the introduction; the list then develops them without saying them
+     again word for word. Bullets become sentences, a group becomes a paragraph that names its
+     theme in its first sentence, paragraphs are separated by a blank line.
+   - What an idea rests on, the words in parentheses at the end of an item, is spoken only where
+     it changes how far the listener should trust the claim: an opinion, a forecast, weak data,
+     «общее место», or hard evidence worth naming («по его собственным данным за год»). «Опыт
+     автора» after every sentence is noise; say once whose experience the talk is.
+   - Every check line, and every «(устарело)», «(не сбылось)» and «(по памяти)» mark of an older
+     digest, is spoken as a caveat beside the claim it concerns. A narration without them voices
+     a stale claim as a fact.
    - The text is what the voice says, letter for letter. Cyrillic only: no Latin, no digits, no
      markdown, no URLs. Numbers, years and dates in words, in the case the sentence needs. Names
      transliterated (Лекун, Мета), an abbreviation replaced by its Russian term or spelled as it
