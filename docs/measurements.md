@@ -414,7 +414,7 @@ it.** A `translation.json` is engine-neutral EXCEPT where a figure is measured a
 - **Terminology drifts INSIDE one file, not only across a series.** One file renders
   "alignment" three ways — 93× left in Latin, 23× "согласова-", 9× "выравнива-", sometimes in
   adjacent segments — and produced "фейковать выравнивание". Different grain from the per-SERIES
-  glossary (OVD-30): the fix is a file-scoped glossary carried across segments instead of
+  glossary (OVD-32): the fix is a file-scoped glossary carried across segments instead of
   re-derived per sentence, i.e. a route-B prompt/`build_translation` change, not a `terms.tsv`.
 - **`english_echo` marks deliberately preserved terms as `failed`** — 7 segments, all on
   "alignment faking", translations correct. Not a new class: the comment above
