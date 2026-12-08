@@ -975,6 +975,24 @@ re-synthesis and are tracked in `fixtures/silent-dub/<id>/` (moved there from th
 `work/` on 2026-11-24) — that state is not reproducible afterwards, and those six files are the
 whole evidence base.
 
+### Track lengths inside `output.mkv` — rebuild through download (OVD-63)
+
+**Measured 2026-12-08** with ffprobe over the 143 `work/*/output.mkv` that carry two audio
+tracks: `format=duration` equals the DUB track's length in 143 of 143 (to 1 ms), and the dub is
+longer than the original track in all 143. The gap is 0.02 s at the minimum and 0.021 s at the
+median, over 0.1 s in 18 files, over 1 s in 10, over 5 s in 1 (`rM_rDBWQTBk`, 5.802 s).
+
+What it ruled out:
+
+- **`format=duration` of `output.mkv` as the video's length.** It is the dub's. A bed whose
+  chunk plan and stitched length are cut to it carries that much silence past the end of the
+  original, and a duration read from it into `run.json` is long by the same amount.
+- **A stream-scoped probe as the replacement.** `stream=duration` is `N/A` for the video and
+  both audio streams in every one of the 143 files; Matroska keeps a per-stream length only in
+  the `DURATION` tag, as `HH:MM:SS.nnnnnnnnn` text. So `runreport._ffprobe_duration` does not
+  read `output.mkv` at all, and a cleaned workdir whose sidecar names no duration reports the
+  last sentence's end with `video_sec_source: "sentences"`.
+
 ## Triage and reporting
 
 ### `needs_triage` — `needs-triage-recalibration` (OVD-6)
