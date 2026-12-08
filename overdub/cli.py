@@ -215,7 +215,7 @@ def _run_one(url: str, cfg: Config, *, force: bool, only: set[str] | None,
     print(f"work dir: {work.root}")
     refusal = _forced_transcript_refusal(work) if transcribe_only and force else None
     if refusal:
-        raise RuntimeError(refusal)
+        raise ForcedTranscriptRefused(refusal)
     run_pipeline(ctx, transcribe_only_stages(cfg) if transcribe_only else all_stages(cfg),
                  force=force, only=only)
     _rollup_and_print(work, cfg)
@@ -517,6 +517,11 @@ def _transcript_duration(sents: list, info) -> float | None:
     return dur
 
 
+class ForcedTranscriptRefused(RuntimeError):
+    """`--transcribe-only --force` was refused for one video. Unlike a stage failure, running the
+    same command again is refused the same way."""
+
+
 def _forced_transcript_refusal(work: WorkDir) -> str | None:
     """Why `--transcribe-only --force` must not run on this video; None when it may.
 
@@ -570,6 +575,7 @@ def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
     results: list[tuple[str, str, str]] = []        # (vid, status, detail)
     halted: str | None = None
     not_run: list[str] = []
+    refused: set[str] = set()
     for i, url in enumerate(urls, 1):
         vid = video_id(url)
         # no pre-video checkpoint: run_pipeline's "before stage 'download'" check fires
@@ -587,10 +593,14 @@ def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
         except RetranslatePending as e:             # held, not failed; the batch goes on
             print(f"[hold] {vid}  {e}")
             results.append((vid, "hold", str(e)))
+        except ForcedTranscriptRefused as e:        # a decision, not a crash: no traceback
+            print(f"[FAIL] {e}", file=sys.stderr)
+            results.append((vid, "FAIL", str(e)))
+            refused.add(vid)
         except Exception as e:                      # KeyboardInterrupt passes through
             traceback.print_exc()
             results.append((vid, "FAIL", f"{type(e).__name__}: {e}"))
-    return _summarize(results, not_run, halted, cfg, order="video-major")
+    return _summarize(results, not_run, halted, cfg, order="video-major", refused=refused)
 
 
 def _prefetch_downloads(jobs, stage, cfg, *, force: bool, only: set[str] | None) -> None:
@@ -774,6 +784,7 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
                  ctx=Context(url=u, cfg=cfg, work=WorkDir.for_url(u, cfg.work_root),
                              session=session))
             for u in urls]
+    refused: set[str] = set()
     for j in jobs:
         print(f"overdub: {j.url}")
         print(f"work dir: {j.ctx.work.root}")
@@ -781,6 +792,7 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
         if refusal:                                  # leaves the batch before its first stage
             print(f"[FAIL] {refusal}", file=sys.stderr)
             j.status, j.detail = "FAIL", refusal
+            refused.add(j.vid)
     halted: str | None = None
 
     # Concurrent fetch BEFORE the sweep, so the sweep's own download pass finds the artifacts and
@@ -873,12 +885,17 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
             j.status, j.detail = "FAIL", f"export: {type(e).__name__}: {e}"
 
     return _summarize([(j.vid, j.status, j.detail) for j in jobs], [], halted, cfg,
-                      order="stage-major")
+                      order="stage-major", refused=refused)
 
 
 def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: str | None,
-               cfg: Config, *, order: str) -> int:
-    """Batch summary + run.json sweep + exit code. Shared by both orders."""
+               cfg: Config, *, order: str,
+               refused: frozenset[str] | set[str] = frozenset()) -> int:
+    """Batch summary + run.json sweep + exit code. Shared by both orders.
+
+    `refused` names the videos whose FAIL is a refused forced transcript pass. They count as
+    failed and keep the exit code at 1, but the retry advice is printed only when some other
+    video failed: the same command would refuse them again."""
     print("\n── batch summary " + "─" * 30)
     for vid, status, detail in results:
         print(f"[{status}] {vid}  {detail}")
@@ -893,7 +910,7 @@ def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: 
     print(f"{oks} ok, {fails} failed, {len(results) - oks - fails + len(not_run)} unfinished")
     if halted:
         print(f"[stop] STOP file honored — halted {halted}; re-run the same command to resume")
-    if fails:
+    if any(s == "FAIL" and vid not in refused for vid, s, _ in results):
         print("re-run the same command to retry failed videos (completed stages fast-skip)")
     if held:
         print(f"{held} held by translate.pending: {_HOLD_HINT}")

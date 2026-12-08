@@ -771,6 +771,37 @@ def test_forced_transcript_pass_refuses_a_translated_video_and_runs_the_rest() -
         assert {v for _s, v in _runs(trace)} == {VIDS[0], VIDS[2]}, (order, trace)
 
 
+def test_retry_hint_is_printed_only_when_a_rerun_can_change_a_failure() -> None:
+    """A refused forced pass fails the same way on every re-run, so a batch whose only failures
+    are refusals must not advise one; a batch with a stage failure beside the refusal must."""
+    hint = "re-run the same command to retry failed videos"
+
+    class Failing(FakeStage):
+        def run(self, ctx):
+            super().run(ctx)
+            if ctx.work.root.name == VIDS[2]:
+                raise RuntimeError("boom")
+
+    for order in ([], ["--video-major"]):
+        trace: list = []
+        short = [FakeStage(n, trace) for n in ("download", "transcribe")]
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _translated(tmp, VIDS[1])
+            code, out = _drive_main(tmp, ["--force"] + order, short, short)
+        assert code == 1 and "2 ok, 1 failed" in out, (order, out)
+        assert hint not in out, (order, out)
+
+        trace = []
+        short = [FakeStage("download", trace), Failing("transcribe", trace)]
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            _translated(tmp, VIDS[1])
+            code, out = _drive_main(tmp, ["--force"] + order, short, short)
+        assert code == 1 and "1 ok, 2 failed" in out, (order, out)
+        assert hint in out, (order, out)
+
+
 def test_unforced_transcript_pass_still_reads_a_translated_video() -> None:
     # The refusal is about --force alone: a plain pass over a dubbed video only re-renders.
     trace: list = []
