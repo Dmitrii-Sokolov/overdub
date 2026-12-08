@@ -40,9 +40,9 @@ from overdub.stages.download import _tool_exe          # noqa: E402
 from overdub.tts import build_engine, voice_rate       # noqa: E402
 
 MAX_CHARS = 450                  # inside the unit lengths the voice's duration model was fit on
-# The engine raises on a call whose audio would pass about 62 s, whatever the voice and the text
-# (measured 2026-12-08). The slowest pace measured is 15 characters a second, in a sentence full
-# of dashes and colons and in the voice baya, and 600 characters at that pace are 40 s.
+# The engine raises on a call whose audio would pass about 62 s, in both voices and on every
+# text measured (2026-12-08). The slowest pace measured is 15 characters a second, in a sentence
+# full of dashes and colons and in the voice baya, and 600 characters at that pace are 40 s.
 MAX_SENTENCE_CHARS = 600
 GAP_CHUNK, GAP_PARA = 0.30, 0.80     # seconds of silence after a chunk / after a paragraph
 SHORT_RATIO = 0.75               # far below the unit-to-unit spread of the duration model

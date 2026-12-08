@@ -563,7 +563,7 @@ Seconds of audio, or "raised" for `Model couldn't generate your text, probably i
   62.6 s or more at its own pace (A at 1260, P at 1000, `baya` at 1000), and 1500 letters with no space
   render because they take 61.15 s. Forty-character sentences packed into one call hit the same
   ceiling: 1039 characters render in 58.70 s, 1119 raise.
-- Nothing is lost below the ceiling: text A keeps 20.0-20.1 characters a second from 600 to
+- Nothing is lost below the ceiling: text A keeps 20.0-20.2 characters a second from 600 to
   1250. Past 1000 characters the model warns `Text string is longer than 1000 symbols` and
   renders all the same.
 - The slowest pace measured is 15 characters a second: 15.04-15.12 for P in `eugene`, 14.69-14.82

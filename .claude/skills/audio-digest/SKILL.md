@@ -34,11 +34,11 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
      transliterated (Лекун, Мета), an abbreviation replaced by its Russian term or spelled as it
      is said.
    - Punctuation is the only pause control. The engine voices `. , ! ? : ; …` and a dash, and a
-     dash pauses longer than a comma. Anything else that is not a Russian letter it deletes
-     without a trace: quotes, parentheses, `%`, `№`, `§`, `/` (measured 2026-11-24 and
-     2026-12-08: the audio is byte-identical with and without them). The script refuses a text
-     that has one, so an aside goes between commas or into its own sentence, and a symbol is
-     written as the word it stands for («сорок процентов»).
+     dash pauses longer than a comma. A hyphen inside a word stays (кто-то). Anything else that
+     is not a Russian letter it deletes without a trace: quotes, parentheses, `%`, `№`, `§`, `/`
+     (measured 2026-11-24 and 2026-12-08: the audio is byte-identical with and without them).
+     The script refuses a text that has one, so an aside goes between commas or into its own
+     sentence, and a symbol is written as the word it stands for («сорок процентов»).
    - No sentence over 600 characters (`MAX_SENTENCE_CHARS` of `scripts/narrate.py`): the script
      refuses it, because the engine raises on a call whose audio would run past about a minute
      (measured 2026-12-08).
