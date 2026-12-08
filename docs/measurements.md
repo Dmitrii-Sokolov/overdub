@@ -143,9 +143,9 @@ hold words and 67 are empty.
   files: median 0.36 s per word; 1.0% of the pairs are under 0.15 s, 6.0% under 0.20 s, 16.0%
   under 0.25 s.
 - **Forms among the 508**, punctuation aside: "Aaron Powell" 343, "Aaron Ross Powell" 86,
-  "Trevor Burrus, Jr." 47, "Trevor Burrus" 18, "Aaron Ross Powell, Jr." 13, "Aaron Powell, Jr."
-  1. The name's last word carries a comma in 19 and a period in 2 ("Trevor Burrus."); "Jr." is
-  followed by a colon in 13.
+  "Trevor Burrus, Jr." 47, "Trevor Burrus" 18, "Aaron Ross Powell, Jr." 13, and "Aaron Powell,
+  Jr." once. The name's last word carries a comma in 19 and a period in 2 ("Trevor Burrus.");
+  "Jr." is followed by a colon in 13.
 - **Nothing else has this shape.** No other literal made of capitalised words, each no longer
   than 80 ms, occurs in two or more videos.
 

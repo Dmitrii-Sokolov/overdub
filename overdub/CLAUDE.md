@@ -105,7 +105,7 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   `detail.transcribe.phantom_names_removed` in `timings.json` (0 is written too), and the stage's
   line prints it when it is above zero. The same name at a spoken pace stays, and there is no
   general detector of zero-length words: the list is all it knows. It is done at the source
-  because the translator does not drop the names: of the 458 translated sentences that carried
+  because the translator rarely drops the names: of the 458 translated sentences that carried
   one, at least 437 had it in `text_tts`, i.e. voiced (2026-12-08). A transcript decoded before
   the filter existed keeps its names until it is decoded again (35 of 1000 `sentences.json`,
   2026-12-08). A Russian relative on `--transcribe-file` is a different mechanism and is not
