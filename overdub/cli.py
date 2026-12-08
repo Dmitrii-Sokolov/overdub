@@ -16,7 +16,8 @@ from pathlib import Path
 
 from . import queueview, repair, runreport, timings
 from .config import Config
-from .pipeline import Context, STOP_NAME, Session, StopRequested, check_stop, run_pipeline
+from .pipeline import (Context, RetranslatePending, STOP_NAME, Session, StopRequested, check_stop,
+                       run_pipeline)
 from .stages import all_stages, transcribe_only_stages
 from .stages.download import _SINGLE_VIDEO_ARGV, _tool_exe
 from .transcript_md import write_transcript
@@ -148,6 +149,15 @@ def main(argv: list[str] | None = None) -> None:
         except StopRequested as e:
             print(f"[stop] STOP file honored — halted {e}; re-run the same command to resume")
             sys.exit(3)
+        except RetranslatePending as e:
+            print(f"[hold] {video_id(args.url)}  {e}")
+            print(_HOLD_HINT)
+            sys.exit(1)                             # never 3: that code means a STOP was honored
+
+
+_HOLD_HINT = ("the mark goes when scripts/build_translation.py builds the new translation.json "
+              "for that video; a re-translate that was called off ends when the operator deletes "
+              "the mark. Then re-run the same command.")
 
 
 def _config_key(cfg) -> str:
@@ -573,6 +583,9 @@ def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
             halted = f"{e}, video {i}/{len(urls)} ({vid})"
             not_run = urls[i:]
             break
+        except RetranslatePending as e:             # held, not failed; the batch goes on
+            print(f"[hold] {vid}  {e}")
+            results.append((vid, "hold", str(e)))
         except Exception as e:                      # KeyboardInterrupt passes through
             traceback.print_exc()
             results.append((vid, "FAIL", f"{type(e).__name__}: {e}"))
@@ -645,7 +658,7 @@ class _Job:
     url: str
     vid: str
     ctx: Context
-    status: str = "run"          # run | ok   | FAIL | stop  (4-char tags: summary alignment)
+    status: str = "run"          # run | ok   | FAIL | stop | hold  (4-char tags: summary alignment)
     detail: str = ""
     n_done: int = 0              # (stage, video) pairs of THIS run that returned cleanly. Only
                                  # used to tell "already through every stage" from "genuinely
@@ -653,25 +666,31 @@ class _Job:
                                  # un-finish a video that is already done.
 
 
-def _run_stage(j: _Job, st, *, force: bool, only: set[str] | None) -> tuple[str | None, str | None]:
-    """Run ONE (stage, video) pair; returns (failed, stopped), at most one of them set.
+def _run_stage(j: _Job, st, *, force: bool, only: set[str] | None
+               ) -> tuple[str | None, str | None, str | None]:
+    """Run ONE (stage, video) pair; returns (failed, stopped, held), at most one of them set.
 
-    One stage at a time: check_stop, the only/done filters and record_stage_timing all stay inside
-    run_pipeline, so the per-(stage, video) checkpoint granularity and the STOP message text come
-    for free and cannot drift between the two orders."""
+    One stage at a time: check_stop, the only/done filters, the re-translate hold and
+    record_stage_timing all stay inside run_pipeline, so the per-(stage, video) checkpoint
+    granularity and the STOP and hold message texts come for free and cannot drift between the two
+    orders."""
     try:
         run_pipeline(j.ctx, [st], force=force, only=only, owns_session=False)
     except StopRequested as e:                       # MUST precede `except Exception`
-        return None, str(e)
+        return None, str(e), None
+    except RetranslatePending as e:                  # so must this: a hold is not a failure
+        print(f"[hold] {j.vid}  {e}")
+        return None, None, str(e)
     except Exception as e:                           # KeyboardInterrupt passes through
         traceback.print_exc()
-        return f"{st.name}: {type(e).__name__}: {e}", None
-    return None, None
+        return f"{st.name}: {type(e).__name__}: {e}", None, None
+    return None, None, None
 
 
-def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool,
-                      only: set[str] | None) -> list[tuple[_Job, str | None, str | None]]:
-    """Run one stage over the batch `width` videos at a time; (job, failed, stopped) per video run.
+def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool, only: set[str] | None
+                      ) -> list[tuple[_Job, str | None, str | None, str | None]]:
+    """Run one stage over the batch `width` videos at a time; (job, failed, stopped, held) per
+    video run.
 
     Only mux takes this path. It holds no model and no GPU, its time is one single-threaded encode
     per video, and each video writes only its own workdir, so videos do not contend for anything
@@ -693,17 +712,17 @@ def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool,
     pending = [(i, j) for i, j in enumerate(jobs, 1) if j.status == "run"]
     need = {j.vid: ram_need(j.ctx.work) for _i, j in pending}
     running: dict = {}
-    out: list[tuple[_Job, str | None, str | None]] = []
+    out: list[tuple[_Job, str | None, str | None, str | None]] = []
     # Set by whichever thread honors the STOP, the moment it does. Learning it from a collected
     # future instead let a sibling that completed first open a slot, and one more video started
     # after the stop.
     stop_seen = threading.Event()
 
-    def run(j: _Job) -> tuple[str | None, str | None]:
-        failed, stopped = _run_stage(j, st, force=force, only=only)
-        if stopped is not None:
+    def run(j: _Job) -> tuple[str | None, str | None, str | None]:
+        outcome = _run_stage(j, st, force=force, only=only)
+        if outcome[1] is not None:
             stop_seen.set()
-        return failed, stopped
+        return outcome
 
     print(f"\n--- {st.name}: {len(pending)} video(s), up to {width} at a time")
     with ThreadPoolExecutor(max_workers=width) as pool:
@@ -720,7 +739,7 @@ def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool,
                 try:
                     check_stop(j.ctx.cfg.work_root, f"before stage '{st.name}'")
                 except StopRequested as e:
-                    out.append((j, None, str(e)))
+                    out.append((j, None, str(e), None))
                     stop_seen.set()
                     break
                 running[pool.submit(run, j)] = j
@@ -729,8 +748,7 @@ def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool,
             finished, _ = wait(running, return_when=FIRST_COMPLETED)
             for fut in finished:
                 j = running.pop(fut)
-                failed, stopped = fut.result()
-                out.append((j, failed, stopped))
+                out.append((j, *fut.result()))
     return out
 
 
@@ -772,10 +790,15 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
     if dl is not None and len(jobs) > 1:
         _prefetch_downloads(jobs, dl, cfg, force=force, only=only)
 
-    def settle(j: _Job, st, failed: str | None, stopped: str | None) -> str | None:
+    def settle(j: _Job, st, failed: str | None, stopped: str | None,
+               held: str | None) -> str | None:
         """Apply one (stage, video) outcome to the status machine; the halt text on a stop."""
-        if failed is None and stopped is None:
+        if failed is None and stopped is None and held is None:
             j.n_done += 1
+        if held is not None:
+            # out of the batch like a failed video, and for the same later stages — but nothing
+            # raised and no engine is suspect, so the session stays
+            j.status, j.detail = "hold", held
         if failed is not None:
             j.status, j.detail = "FAIL", failed
             session.clear()                          # a stage that raised may have left a
@@ -810,8 +833,8 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
                 outcomes = _sweep_concurrent(st, jobs, width, force=force, only=only)
                 # the stop goes LAST: a video whose mux finished beside it is through every
                 # stage, and settling it first is what keeps the stop from un-finishing it
-                for j, failed, stopped in sorted(outcomes, key=lambda o: o[2] is not None):
-                    halted = settle(j, st, failed, stopped) or halted
+                for j, failed, stopped, held in sorted(outcomes, key=lambda o: o[2] is not None):
+                    halted = settle(j, st, failed, stopped, held) or halted
             else:
                 for i, j in enumerate(jobs, 1):
                     if j.status != "run":            # excluded by an earlier stage — a
@@ -822,11 +845,11 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
                     # headers with nothing under them
                     if only is None or st.name in only:
                         print(f"\n--- {st.name}  [{i}/{len(jobs)}] {j.vid}")
-                    failed, stopped = _run_stage(j, st, force=force, only=only)
+                    failed, stopped, held = _run_stage(j, st, force=force, only=only)
                     # settled OUTSIDE _run_stage's handlers: while one is active the traceback
                     # pins st.run's frame and every model local to it, so a session.clear() in
                     # there would free nothing
-                    halted = settle(j, st, failed, stopped)
+                    halted = settle(j, st, failed, stopped, held)
                     if halted:
                         break
         finally:
@@ -862,13 +885,17 @@ def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: 
         print(f"[    ] {video_id(url)}  not run")
     fails = sum(1 for _, s, _ in results if s == "FAIL")
     oks = sum(1 for _, s, _ in results if s == "ok  ")
+    held = sum(1 for _, s, _ in results if s == "hold")
     # "unfinished", not "not run": under stage-major a video that never finished was still
-    # partly processed — it is "stopped at stage N", not "untouched"
+    # partly processed — it is "stopped at stage N", not "untouched". A held video counts here
+    # too: nothing failed, and nothing was dubbed.
     print(f"{oks} ok, {fails} failed, {len(results) - oks - fails + len(not_run)} unfinished")
     if halted:
         print(f"[stop] STOP file honored — halted {halted}; re-run the same command to resume")
     if fails:
         print("re-run the same command to retry failed videos (completed stages fast-skip)")
+    if held:
+        print(f"{held} held by translate.pending: {_HOLD_HINT}")
 
     # batch sweep: roll up each video's run.json (the driver wrote it). A missing/None
     # run.json (a video that failed before the rollup, or an --only download batch) is
@@ -897,7 +924,9 @@ def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: 
             print("stages: " + " · ".join(
                 f"{name} {queueview.format_dur(sec)} {pct}%" for name, sec, pct in tot["stages"]))
         print(f"needs triage ({len(triage)}): {', '.join(triage) if triage else 'none'}")
-    return 1 if fails else (3 if halted else 0)
+    # A held video outranks a stop for the reason a FAIL does: 3 means "nothing needs eyes, resume
+    # later", and a re-run alone does not move a held video.
+    return 1 if fails or held else (3 if halted else 0)
 
 
 def _load_json(path: Path):

@@ -60,7 +60,7 @@ draft, work/<id>/translate/<from>-<to>.done per chunk -- and this script refuses
 when a marker is missing or older than the file it vouches for.
 
 A successful build also removes work/<id>/translate.pending, the orchestrator's "this video is
-being translated again" mark: the drain holds a video back while it is there.
+being translated again" mark: the drain and the pipeline hold a video back while it is there.
 
 The same script SETS that mark. Run it for every video about to be handed to a translator again,
 before the agents are spawned and before any drain is started:

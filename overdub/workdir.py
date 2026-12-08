@@ -338,10 +338,12 @@ class WorkDir:
     @property
     def translate_pending(self) -> Path:
         """Route B: "this video is being translated again". The ORCHESTRATOR creates it before it
-        spawns a translator over a workdir that already holds a translation, and the build removes
-        it once translation.json carries the new text. Until an agent's first write lands, a
-        finished video and one about to be re-translated are the same files on disk — this mark is
-        the only difference, so it has to exist before any agent runs."""
+        spawns a translator over a workdir that may already hold a translation, and the build
+        removes it once translation.json carries the new text. Until an agent's first write lands,
+        a finished video and one about to be re-translated are the same files on disk — this mark
+        is the only difference, so it has to exist before any agent runs. While it stands the
+        drain waits for the new draft instead of taking the old translation, and the pipeline runs
+        no stage that works from the translation."""
         return self.root / "translate.pending"
 
     @property

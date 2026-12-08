@@ -225,6 +225,13 @@ previous attempt's, or the draft was written again after it; either way it does 
   reading. The rebuild is skipped only where it would be refused — a draft joined from chunks or
   written before the markers existed, and the no-speech `[]` — and those videos keep the
   `text_tts` of their last build.
+- The pipeline reads the same mark (`pipeline.check_retranslate`): while it stands, `translate`,
+  `synthesize`, `verify`, `assemble` and `mux` do not run for that video in any mode — single
+  video, either batch order, `--only`, `--force` — and no `done()` is consulted, because a
+  finished dub of the old translation is exactly what must not be taken for the result. The
+  video gets a `[hold]` line, the batch counts it `unfinished` and exits 1 while the other videos
+  go on. `separate` is not held: it reads only the source video, and it is the stage that runs
+  beside the wave, when the mark stands on every video being translated.
 - A successful build, plain or `--join`, removes `translate.pending`; a refused one leaves it.
 - `invalidate_downstream` deletes the markers and the mark with the drafts.
 
@@ -358,17 +365,20 @@ means "this video is being translated again". Deleting
 markers cannot say that: a video with a current `translation.json` is, until the new agent's first
 write, file for file a finished one — a workdir from before the markers has none to delete, and a
 video once joined from chunks keeps its chunk markers when it goes back to the per-video
-translator. So the drain reads the positive signal instead: with the mark present it holds the
-video back, without it a current translation not older than its draft goes to the tail (§5). A
-re-translate spawned WITHOUT the mark is dubbed from the old translation.
+translator. So the drain and the pipeline read the positive signal instead: with the mark present
+both hold the video back, without it a current translation not older than its draft goes to the
+tail (§5). A re-translate spawned WITHOUT the mark is dubbed from the old translation.
 
 The mark's life ends in code: `build_translation.py` removes it when it writes the new
 `translation.json` (plain and `--join`), and `invalidate_downstream` removes it with the
 translation it describes. A mark still there after a wave means that video's build has not gone
 through — the agent died, returned `INCOMPLETE`, or its build was refused — and the video stays
-`pending` in every drain until one does. It holds work back and finishes nothing, so creating it
-is not the forged completion artifact §3 forbids; deleting it by hand to release a video is the
-operator's call for a re-translate that was called off, never the orchestrator's shortcut.
+`pending` in every drain and held in every resume until one does. That covers a video translated
+for the FIRST time as well: its mark stands over no `translation.json` at all, and the resume
+reports it held, not failed on the missing file. The mark holds work back and finishes nothing,
+so creating it is not the forged completion artifact §3 forbids; deleting it by hand to release a
+video is the operator's call for a re-translate that was called off, never the orchestrator's
+shortcut.
 
 This check exists because on 2026-07-20 an orchestrator's own account of a wave was wrong in both
 specifics it offered — it reported one call with six blocks, and a blocked `Write` the transcript

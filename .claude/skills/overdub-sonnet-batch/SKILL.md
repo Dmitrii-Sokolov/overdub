@@ -180,12 +180,13 @@ It creates `translate.pending` and deletes `translate.started` and `translate.do
 one `[ok]` line per video; a non-zero exit means that video was not announced — do not spawn it.
 
 `translate.pending` is YOURS, not the agent's: it says "this video is being translated again",
-and it is the only thing that holds the drain back from a video that already has a current
-`translation.json` — until the new agent's first write, that video is file for file a finished
-one. `build_translation.py` removes the mark when it writes the new `translation.json`; never
-remove it yourself to get a video through. The deletions do the other job: without them the
-fan-out check below pairs a fresh run with the previous attempt's timestamps, and a previous
-attempt's `translate.done` over its old draft reads as a finished pair the build would take.
+and it is the only thing that holds the drain and the step-3 resume back from a video that
+already has a current `translation.json` — until the new agent's first write, that video is file
+for file a finished one. `build_translation.py` removes the mark when it writes the new
+`translation.json`; never remove it yourself to get a video through. The deletions do the other
+job: without them the fan-out check below pairs a fresh run with the previous attempt's
+timestamps, and a previous attempt's `translate.done` over its old draft reads as a finished pair
+the build would take.
 
 `--respawn` does not touch the chunk markers (`translate\<from>-<to>.done`) of a video that
 went through the chunked path, and must not: a half-finished chain resumes on them. They are
@@ -441,10 +442,10 @@ an earlier per-video attempt may have left. A name that is not in the video's cu
 nothing written — pass the names `--plan` printed, and the same `--chunk N` if the plan was made
 with one. An empty list is a usage error, never a silent per-video `--respawn`.
 
-`translate.pending` is what holds the DRAIN back, exactly as on the per-video path: a video with a
-current `translation.json` and no mark goes to its tail, so a chunk re-run started
-without the mark is dubbed from the old translation while its agent is still working. `--join`
-removes the mark when it writes the new `translation.json`.
+`translate.pending` is what holds the DRAIN and the step-3 resume back, exactly as on the
+per-video path: a video with a current `translation.json` and no mark goes to its tail, so a chunk
+re-run started without the mark is dubbed from the old translation while its agent is still
+working. `--join` removes the mark when it writes the new `translation.json`.
 
 Chunks NOT in the list keep their markers. A chunk whose `.done` is not older than its file is
 finished, and leaving it out of the job list is how a half-done chain resumes — so never sweep
@@ -551,7 +552,8 @@ whose rate is well measured; aidar, baya, kseniya and xenia carry one-video figu
 
 Then the full pipeline command (no `--only`). `TranslateStage.done()` is
 `translation.json exists`, so download/transcribe/translate fast-skip; synthesize → verify →
-assemble → separate → mux run as usual:
+assemble → separate → mux run as usual — except for a video whose `translate.pending` still
+stands, which is held (see the `[hold]` bullet below):
 
 ```powershell
 $t0 = Get-Date
@@ -564,7 +566,14 @@ $t0 = Get-Date
   demucs progress bars flood the background-task stream, and two step-3 runs on 2026-08-01 were
   killed mid-`separate` that way while the identical command with a redirect exited 0.
 - Interrupt/resume: re-run the same command — completed stages fast-skip. Graceful stop:
-  create `work/STOP`. Exit codes: 0 ok / 1 any fail / 2 usage / 3 stop-halt.
+  create `work/STOP`. Exit codes: 0 ok / 1 any fail or any video held / 2 usage / 3 stop-halt.
+- **`[hold] <id>  translate.pending stands`** — that video's re-translate was announced and no
+  build has gone through since: its agent died, returned `INCOMPLETE`, or its build was refused.
+  From `translate` on nothing runs for it, whatever dub is already on disk (the one stage the mark
+  never stops is `separate` run by itself with `--only separate`, the sweep beside the wave); it
+  is counted `unfinished`, not `failed`, the other videos go on, and the command exits 1. Re-running the command does not move it. Finish step 2
+  for that video — the build removes the mark — then resume. Deleting the mark by hand is the
+  operator's call for a re-translate that was called off (contract §7), never yours.
 - A video whose dub already shipped is NOT a skip (`clean_after_mux`, default on): its mux deleted
   `source.mkv`, `source.wav`, the bed, `dub_ru.wav` and `segments/`, so step 1 fetches it again
   and this command — or the drain — synthesizes, separates and muxes it again from its

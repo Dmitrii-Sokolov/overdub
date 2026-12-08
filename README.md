@@ -90,7 +90,11 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
 - Final MKVs land in `out/` as `"<title> [<video id>].mkv"`; per-video artifacts in `work/<id>/`.
   Single video: same command with a URL instead of `--batch`.
 - **Interrupt/resume: re-run the same command** — completed stages fast-skip. Graceful stop:
-  create `work/STOP`. Exit codes: 0 ok / 1 any fail / 2 usage / 3 stop-halt.
+  create `work/STOP`. Exit codes: 0 ok / 1 any fail or any video held / 2 usage / 3 stop-halt.
+- **A video being translated again is held, not dubbed.** While `work/<id>/translate.pending`
+  stands, `translate`, `synthesize`, `verify`, `assemble` and `mux` do not run for that video,
+  whatever is already on disk: it gets a `[hold]` line, counts as `unfinished` and the run exits 1,
+  while the other videos go on. The build that writes the new `translation.json` removes the mark.
 - **A video whose dub shipped keeps its text and loses its binaries** (`clean_after_mux`, default
   on): the mux deletes `source.mkv`, `source.wav`, `source_bed.wav`, `dub_ru.wav` and `segments/`.
   For such a video the resume above is not a skip — `download` and `synthesize` have nothing on

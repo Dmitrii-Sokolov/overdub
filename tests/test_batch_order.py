@@ -607,6 +607,165 @@ def test_synthesize_calls_begin_video_on_the_engine_it_got() -> None:
     assert calls == ["begin_video"], f"synthesize did not call begin_video (got {calls})"
 
 
+# --- a re-translate in flight holds the video ---------------------------------------
+# translate.pending is set before a translator is spawned over a workdir that may already hold a
+# complete translation.json and a complete dub. Every artifact check passes on those, so the mark
+# is the only thing between a resume and a dub of the text that is being replaced.
+
+_STAGES = ("download", "transcribe", "diarize", "translate", "synthesize", "verify", "assemble",
+           "separate", "mux")
+_UP_TO_THE_SEAM = ["download", "transcribe", "diarize"]
+
+
+def _mark(tmp: Path, *vids: str) -> None:
+    from overdub.workdir import WorkDir
+    for vid in vids:
+        WorkDir.for_url(f"https://youtu.be/{vid}", tmp / "work").translate_pending.touch()
+
+
+def _stages_run_for(trace, vid: str) -> list[str]:
+    """The stages that ran for `vid`, in order, each once: a fake download is never done, so the
+    concurrent prefetch and the sweep both run it."""
+    return list(dict.fromkeys(s for s, v in _runs(trace) if v == vid))
+
+
+def _held_checks(trace, vid: str) -> list:
+    """done() probes of the held stages for `vid` — a held video is not even asked."""
+    from overdub.pipeline import HELD_BY_RETRANSLATE
+    return [t for t in trace if t[0] == "done?" and t[1] in HELD_BY_RETRANSLATE and t[2] == vid]
+
+
+def test_the_held_stages_are_the_seam_and_everything_after_it_but_separate() -> None:
+    # A stage added after translate has to be placed on one side or the other; left out of the
+    # set it would run on the old translation while its neighbours are held.
+    from overdub.pipeline import HELD_BY_RETRANSLATE
+    from overdub.stages import all_stages
+    names = [st.name for st in all_stages(Config())]
+    assert list(_STAGES) == names
+    assert HELD_BY_RETRANSLATE == set(names[names.index("translate"):]) - {"separate"}
+
+
+def test_a_resume_over_a_standing_retranslate_mark_holds_that_video_and_runs_the_rest() -> None:
+    trace: list = []
+    with tempfile.TemporaryDirectory() as d:
+        _mark(Path(d), VIDS[1])
+        code, out = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES])
+    # nothing from translate on, separate included: a held video is out of the batch
+    assert _stages_run_for(trace, VIDS[1]) == _UP_TO_THE_SEAM
+    assert _held_checks(trace, VIDS[1]) == []
+    for other in (VIDS[0], VIDS[2]):
+        assert _stages_run_for(trace, other) == list(_STAGES)
+    assert f"[hold] {VIDS[1]}  translate.pending stands" in out
+    assert "2 ok, 0 failed, 1 unfinished" in out
+    assert "1 held by translate.pending" in out
+    assert code == 1
+
+
+def test_a_finished_dub_under_the_mark_is_held_too_and_never_reported_ok() -> None:
+    # The case the mark exists for: every artifact of the previous translation is on disk, so each
+    # stage would fast-skip and the video would be exported and counted as done.
+    trace: list = []
+    exported: list[str] = []
+    with tempfile.TemporaryDirectory() as d:
+        _mark(Path(d), VIDS[0])
+        code, out = _drive(Path(d), [FakeStage(n, trace, done_on=VIDS) for n in _STAGES],
+                           finalize=lambda ctx: exported.append(ctx.work.root.name) or "out.mkv")
+    assert _runs(trace) == [] and exported == [VIDS[1], VIDS[2]]
+    assert f"[hold] {VIDS[0]}  translate.pending stands" in out
+    assert "2 ok, 0 failed, 1 unfinished" in out and code == 1
+
+
+def test_force_does_not_override_the_mark() -> None:
+    trace: list = []
+    with tempfile.TemporaryDirectory() as d:
+        _mark(Path(d), VIDS[0])
+        code, _ = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES], force=True)
+    assert _stages_run_for(trace, VIDS[0]) == _UP_TO_THE_SEAM and code == 1
+
+
+def test_the_mark_holds_no_stage_that_was_not_asked_for_and_never_separate() -> None:
+    # Both sweeps run while the mark stands on every video being translated: the transcript pass
+    # of a second batch, and the separate sweep that fills the GPU beside the translate wave.
+    for only in ({"download", "transcribe", "diarize"}, {"separate"}):
+        trace: list = []
+        with tempfile.TemporaryDirectory() as d:
+            _mark(Path(d), *VIDS)
+            code, out = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES], only=only)
+        assert code == 0 and "3 ok, 0 failed, 0 unfinished" in out, only
+        assert {s for s, _v in _runs(trace)} == only
+    trace = []
+    with tempfile.TemporaryDirectory() as d:                 # the cleaned-workdir rebuild
+        _mark(Path(d), VIDS[2])
+        code, out = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES],
+                           only={"synthesize", "verify", "assemble", "separate", "mux"})
+    assert _stages_run_for(trace, VIDS[2]) == [] and code == 1
+    assert "2 ok, 0 failed, 1 unfinished" in out
+
+
+def test_the_concurrent_mux_sweep_holds_a_marked_video() -> None:
+    trace: list = []
+    exported: list[str] = []
+    with tempfile.TemporaryDirectory() as d:
+        cfg = _cfg(Path(d))
+        cfg.mux_concurrency = 2
+        _mark(Path(d), VIDS[1])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            code = cli._run_batch_stage_major(
+                URLS, cfg, force=False, only={"mux"}, stages=[FakeStage("mux", trace)],
+                finalize=lambda ctx: exported.append(ctx.work.root.name) or "out.mkv")
+    assert sorted(_stages_run_for(trace, v) for v in VIDS) == [[], ["mux"], ["mux"]]
+    assert exported == [VIDS[0], VIDS[2]] and code == 1
+    assert f"[hold] {VIDS[1]}  translate.pending stands" in buf.getvalue()
+
+
+def test_a_held_video_outranks_a_stop_in_the_exit_code() -> None:
+    # 3 tells a supervising script "nothing needs eyes, re-run to resume". A held video does not
+    # move on a re-run, so a stop in the same batch must not hide it behind that code.
+    trace: list = []
+    stages = [FakeStage("translate", trace), FakeStage("synthesize", trace, stop_after={VIDS[1]}),
+              FakeStage("verify", trace)]
+    with tempfile.TemporaryDirectory() as d:
+        _mark(Path(d), VIDS[0])
+        code, out = _drive(Path(d), stages)
+    assert code == 1 and "STOP file honored" in out and "0 ok, 0 failed, 3 unfinished" in out
+
+
+def test_video_major_and_the_single_video_run_hold_a_marked_video_too() -> None:
+    trace: list = []
+    stages = [FakeStage(n, trace) for n in _STAGES]
+    real_all, real_export = cli.all_stages, cli._export_output
+    cli.all_stages = lambda cfg: stages
+    cli._export_output = lambda ctx: "out.mkv"
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _cfg(Path(d))
+            _mark(Path(d), VIDS[1])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                code = cli._run_batch_video_major(URLS, cfg, force=False, only=None)
+            out = buf.getvalue()
+            assert _stages_run_for(trace, VIDS[1]) == _UP_TO_THE_SEAM
+            assert _stages_run_for(trace, VIDS[2]) == list(_STAGES)      # the batch went on
+            assert f"[hold] {VIDS[1]}  translate.pending stands" in out
+            assert "2 ok, 0 failed, 1 unfinished" in out and code == 1
+
+            toml = Path(d) / "overdub.toml"
+            toml.write_text(f'work_root = "{cfg.work_root.as_posix()}"\n'
+                            f'output_dir = "{cfg.output_dir.as_posix()}"\n', encoding="utf-8")
+            buf = io.StringIO()
+            try:
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    cli.main([URLS[1], "--config", str(toml)])
+            except SystemExit as e:
+                assert e.code == 1                       # 3 would read as an honored STOP
+            else:
+                raise AssertionError("a held single-video run exited 0")
+            assert f"[hold] {VIDS[1]}  translate.pending stands" in buf.getvalue()
+    finally:
+        cli.all_stages, cli._export_output = real_all, real_export
+
+
 # --- summary ------------------------------------------------------------------------
 
 def test_summary_counts_and_exit_codes() -> None:

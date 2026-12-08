@@ -50,6 +50,33 @@ def check_stop(work_root: Path, where: str) -> None:
     raise StopRequested(where)
 
 
+HELD_BY_RETRANSLATE = frozenset({"translate", "synthesize", "verify", "assemble", "mux"})
+"""The stages that do not run while a video's translate.pending stands: the seam itself and every
+stage that works from translation.json or from what was synthesized off it.
+
+`separate` is left out on purpose. It reads the source video and nothing else, and it is the one
+stage that runs beside the translate wave, when the mark stands on every video being translated."""
+
+
+class RetranslatePending(Exception):
+    """A stage in HELD_BY_RETRANSLATE was asked to run while translate.pending stands; str(exc)
+    says so and names the stage. Not a failure: the video is held, and nothing ran."""
+
+
+def check_retranslate(work: WorkDir, stage: str) -> None:
+    """Raise if `stage` would run on a translation that is being replaced.
+
+    The mark is set before a translator is spawned over a workdir that may already hold a
+    translation, and from then until the build writes the new text the old translation.json is
+    still on disk, complete and consistent. Every artifact check passes on it, so a resume would
+    dub the text that is being replaced and report the video as done. The mark is the only thing
+    that says otherwise, hence a check of its own, ahead of any done()."""
+    if stage in HELD_BY_RETRANSLATE and work.translate_pending.exists():
+        raise RetranslatePending(
+            f"{work.translate_pending.name} stands — a re-translate is announced and no build "
+            f"has gone through since; '{stage}' not run")
+
+
 class Session:
     """Loaded models shared across the videos of ONE stage sweep.
 
@@ -188,6 +215,9 @@ def run_pipeline(
         check_stop(ctx.cfg.work_root, f"before stage '{st.name}'")
         if only is not None and st.name not in only:
             continue
+        # after the only filter: a stage nobody asked for holds nothing. Before done() and
+        # regardless of force: a finished-looking video is exactly the case the mark exists for.
+        check_retranslate(ctx.work, st.name)
         if not force and st.done(ctx):
             print(f"[skip] {st.name}  (artifact exists)")
             continue
