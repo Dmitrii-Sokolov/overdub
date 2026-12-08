@@ -34,9 +34,14 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
      transliterated (Лекун, Мета), an abbreviation replaced by its Russian term or spelled as it
      is said.
    - Punctuation is the only pause control. The engine voices `. , ! ? : ; …` and a dash, and a
-     dash pauses longer than a comma. Quotes and parentheses it deletes without a trace (measured
-     2026-11-24: the audio is byte-identical with and without them), and the script does not
-     check for them, so an aside goes between commas or into its own sentence.
+     dash pauses longer than a comma. Anything else that is not a Russian letter it deletes
+     without a trace: quotes, parentheses, `%`, `№`, `§`, `/` (measured 2026-11-24 and
+     2026-12-08: the audio is byte-identical with and without them). The script refuses a text
+     that has one, so an aside goes between commas or into its own sentence, and a symbol is
+     written as the word it stands for («сорок процентов»).
+   - No sentence over 600 characters (`MAX_SENTENCE_CHARS` of `scripts/narrate.py`): the script
+     refuses it, because the engine raises on a call whose audio would run past about a minute
+     (measured 2026-12-08).
    - A `+` before the stressed vowel for a name or a rare word the engine may misplace
      (`Лек+ун`, `М+ета`).
 3. **Synthesize**, from the repo root:
@@ -47,8 +52,12 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
 
    The mp3 lands beside the text. The voice is `tts_voice` of `overdub.toml`, the same one the
    dub uses.
-4. **Read the log.** `[refused]` names a chunk with a Latin letter, a digit or anything else the
-   normalizer would rewrite: fix the TEXT and run again, the script does not normalize on purpose.
+4. **Read the log.** `[refused]` names a chunk the script will not synthesize and says why. It
+   lists the characters the engine does not say: a Latin letter, a digit, a quote, a parenthesis,
+   a symbol such as `%`. It says that a sentence is over the length limit and has to be split. Or
+   it shows what the normalizer would rewrite the chunk to. Every refusal comes before the first
+   synthesis call, so there is no mp3 yet: fix the TEXT and run again, the script does not
+   normalize or split on purpose.
    `SHORT` beside a chunk means the audio is well under the voice's duration model, so the engine
    dropped part of it: find what it could not say in that chunk, rewrite, run again.
 5. **Hand over.** Send the mp3 with SendUserFile when the tool is there. Then report in the chat:

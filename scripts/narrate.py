@@ -7,13 +7,17 @@ Writes <name>.mp3 beside the text (a trailing ".narration" leaves the stem), or 
 The text is synthesized AS WRITTEN. It must already be what `normalize_for_tts` leaves alone
 (Cyrillic words, numbers spelled out), and the script refuses anything else instead of
 normalizing it: the normalizer reads an unmarked Latin token by guessing from its spelling, and
-the engine deletes whatever Latin still reaches it without an error. A `+` before a vowel sets
-the stress of a word the engine would misplace, the same mark the pronounce chain writes.
+the engine deletes without an error every character it has no sound for: Latin, digits, quotes,
+parentheses, `%`, `/`. A `+` before a vowel sets the stress of a word the engine would misplace,
+the same mark the pronounce chain writes.
 
 Paragraphs are separated by a blank line. Each is cut at sentence ends into chunks of at most
-MAX_CHARS, one synthesis call per chunk. Every chunk's duration is printed beside the voice's
-duration model; a chunk that comes out well short lost text inside the engine, so it is marked
-SHORT and the exit code is 1. The mp3 is written either way, so the gap can be heard.
+MAX_CHARS, one synthesis call per chunk. A sentence longer than MAX_SENTENCE_CHARS is refused
+too, before anything is synthesized: the engine raises on a call whose audio would run past
+about a minute, and where to cut a sentence is the author's choice. Every chunk's duration is
+printed beside the voice's duration model; a chunk that comes out well short lost text inside
+the engine, so it is marked SHORT and the exit code is 1. The mp3 is written either way, so the
+gap can be heard.
 """
 
 from __future__ import annotations
@@ -36,10 +40,16 @@ from overdub.stages.download import _tool_exe          # noqa: E402
 from overdub.tts import build_engine, voice_rate       # noqa: E402
 
 MAX_CHARS = 450                  # inside the unit lengths the voice's duration model was fit on
+# The engine raises on a call whose audio would pass about 62 s, whatever the voice and the text
+# (measured 2026-12-08). The slowest pace measured is 15 characters a second, in a sentence full
+# of dashes and colons and in the voice baya, and 600 characters at that pace are 40 s.
+MAX_SENTENCE_CHARS = 600
 GAP_CHUNK, GAP_PARA = 0.30, 0.80     # seconds of silence after a chunk / after a paragraph
 SHORT_RATIO = 0.75               # far below the unit-to-unit spread of the duration model
 _SENT_END = re.compile(r"(?<=[.!?…])\s+")
-_UNSPEAKABLE = re.compile(r"[A-Za-z0-9]")
+# The model strips every character outside its symbol table before synthesis, with no error: the
+# render is byte-identical to the text without it (measured 2026-12-08 on % № π ² § / and quotes).
+_NOT_SPOKEN = re.compile(r"[^А-Яа-яЁё .,!?:;…—–\-+]")
 
 
 def split_chunks(text: str, max_chars: int = MAX_CHARS) -> list[tuple[str, float]]:
@@ -63,11 +73,16 @@ def split_chunks(text: str, max_chars: int = MAX_CHARS) -> list[tuple[str, float
 
 def unspeakable(chunk: str) -> str | None:
     """Why the engine would not say this chunk as written, or None when it would."""
-    if _UNSPEAKABLE.search(chunk):
-        return "Latin letter or digit"
-    if normalize_for_tts(chunk) != chunk:
-        return f"the normalizer would rewrite it to: {normalize_for_tts(chunk)}"
-    return None
+    why = []
+    if len(chunk) > MAX_SENTENCE_CHARS:
+        why.append(f"a sentence of {len(chunk)} characters, the limit is {MAX_SENTENCE_CHARS}: "
+                   "split the sentence")
+    deleted = dict.fromkeys(_NOT_SPOKEN.findall(chunk))
+    if deleted:
+        why.append("characters the engine does not say: " + " ".join(deleted))
+    elif normalize_for_tts(chunk) != chunk:
+        why.append(f"the normalizer would rewrite it to: {normalize_for_tts(chunk)}")
+    return "; ".join(why) or None
 
 
 def main() -> int:
