@@ -388,11 +388,26 @@ def test_a_remux_with_no_dub_on_disk_refuses_to_replace_the_dubbed_export(monkey
         assert ctx.work.output.read_bytes() == b"muxed 1"
         assert _scratch(ctx.work) == []
 
-        ctx.work.report.unlink()                           # no stamp left to say it was cleaned:
-        with pytest.raises(RuntimeError, match="run download"):    # no source.mkv, so still no mux
+
+def test_an_export_whose_stamp_is_lost_is_not_replaced_by_a_dubless_one(monkeypatch) -> None:
+    # unknown is not "dub-less": with report.json gone or torn nothing says what output.mkv
+    # carries, and neither a fetched source.mkv nor a manifest synthesize rewrote makes it known
+    with tempfile.TemporaryDirectory() as td:
+        ctx, seen = _cleaned(td, monkeypatch)
+        ctx.work.report.unlink()
+        with pytest.raises(RuntimeError, match="dub-less container"):
+            MuxStage().run(ctx)
+        ctx.work.source_video.write_bytes(b"video")
+        with pytest.raises(RuntimeError, match="dub-less container"):
+            MuxStage().run(ctx)
+        _write_dub(ctx.work)
+        ctx.work.dub_audio.unlink()
+        ctx.work.report.write_text('{"mux": {"tracks"', encoding="utf-8")
+        with pytest.raises(RuntimeError, match="dub-less container"):
             MuxStage().run(ctx)
         assert len(seen.encodes) == 1
         assert ctx.work.output.read_bytes() == b"muxed 1"
+        assert _scratch(ctx.work) == []
 
 
 def test_the_refusal_on_a_cleaned_workdir_sends_the_rebuild_through_a_planned_run(
@@ -549,27 +564,52 @@ def test_run_json_recomputed_on_a_cleaned_workdir_keeps_duration_size_and_degrad
         assert _reported(runreport.build_run_report(ctx.work, ctx.cfg)) == before
 
 
-def test_the_duration_is_never_probed_from_output_mkv(monkeypatch) -> None:
-    # its format duration is that of its longest track, and the dub can outlast the original
-    asked: list[str] = []
+def _fake_ffprobe(monkeypatch, *, original: str) -> list[list[str]]:
+    """ffprobe over a video whose original audio runs 9.5 s under an 11 s dub. source.wav and
+    source.mkv answer 9.5; output.mkv answers 11.0 as a whole, and `original` for the DURATION
+    tag of one stream. Returns the argv list it fills."""
+    asked: list[list[str]] = []
 
     def ffprobe(argv, **kw):
-        asked.append(Path(argv[-1]).name)
-        return SimpleNamespace(stdout="9.5\n")
+        argv = [str(a) for a in argv]
+        asked.append(argv)
+        if Path(argv[-1]).name != "output.mkv":
+            return SimpleNamespace(stdout="9.5\n")
+        return SimpleNamespace(stdout=original if "-select_streams" in argv else "11.0\n")
 
+    monkeypatch.setattr(runreport.subprocess, "run", ffprobe)
+    return asked
+
+
+NO_DURATION = json.dumps({"title": "T", "width": 640, "height": 360})   # a sidecar without one
+
+
+def test_without_a_sidecar_duration_a_cleaned_workdir_keeps_the_length_of_the_original_track(
+        monkeypatch) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ctx, _seen = _cleaned(td, monkeypatch, _cfg(td, clean_after_mux=False))
+        ctx.work.info_json.write_text(NO_DURATION, encoding="utf-8")
+        asked = _fake_ffprobe(monkeypatch, original="00:00:09.500000000\n")
+        before = _reported(runreport.build_run_report(ctx.work, ctx.cfg))   # sources on disk
+        assert (before["video_sec"], before["video_sec_source"]) == (9.5, "ffprobe")
+        assert [Path(argv[-1]).name for argv in asked] == ["source.wav"]
+
+        ctx.work.clean_after_mux()
+        asked.clear()
+        assert _reported(runreport.build_run_report(ctx.work, ctx.cfg)) == before
+        (argv,) = asked                                    # one probe, of output.mkv
+        assert argv[argv.index("-select_streams") + 1] == "a:0"     # the original, not the dub
+        assert "format=duration" not in " ".join(argv)     # never the container's own length
+
+
+def test_an_output_mkv_that_names_no_track_length_leaves_the_sentence_bound(monkeypatch) -> None:
     with tempfile.TemporaryDirectory() as td:
         ctx, _seen = _cleaned(td, monkeypatch)
-        ctx.work.info_json.write_text(json.dumps({"title": "T", "width": 640, "height": 360}),
-                                      encoding="utf-8")     # a sidecar that names no duration
-        monkeypatch.setattr(runreport.subprocess, "run", ffprobe)
-        timings = runreport.build_run_report(ctx.work, ctx.cfg)["timings"]
-        assert asked == []
-        assert (timings["video_sec"], timings["video_sec_source"]) == (5.0, "sentences")
-
-        ctx.work.source_video.write_bytes(b"video")        # the source itself is still probed
-        timings = runreport.build_run_report(ctx.work, ctx.cfg)["timings"]
-        assert asked == ["source.mkv"]
-        assert (timings["video_sec"], timings["video_sec_source"]) == (9.5, "ffprobe")
+        ctx.work.info_json.write_text(NO_DURATION, encoding="utf-8")
+        for answer in ("\n", "N/A\n"):                     # no tag, or one with no time in it
+            _fake_ffprobe(monkeypatch, original=answer)
+            timings = runreport.build_run_report(ctx.work, ctx.cfg)["timings"]
+            assert (timings["video_sec"], timings["video_sec_source"]) == (5.0, "sentences")
 
 
 def test_the_size_probe_reads_output_mkv_once_source_mkv_is_gone(monkeypatch) -> None:

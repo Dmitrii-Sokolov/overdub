@@ -283,9 +283,9 @@ class WorkDir:
         """(width, height, source) of the fetched video stream; (None, None, "none") when unknown.
 
         The picture is in source.mkv, and after the post-mux cleanup removed that, in output.mkv:
-        mux stream-copies the video, so the frame is the fetched one. The size is the ONLY thing
-        read from output.mkv: it also carries the dub, and its duration is that of its longest
-        track, so no stage takes sound or length from it. Neither file — an audio-only workdir —
+        mux stream-copies the video, so the frame is the fetched one. That makes the size safe to
+        read from output.mkv, which no stage takes sound or length from: it also carries the dub,
+        and its duration is that of its longest track. Neither file — an audio-only workdir —
         means no answer and no probe: a size in its sidecar describes a file that is not here.
         The sidecar is believed only when it is the ONE sidecar on disk (info_is_ambiguous): the
         name read first could be a failed attempt's, reporting a resolution that was never

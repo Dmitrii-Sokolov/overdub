@@ -159,25 +159,37 @@ def _unit_leaders(report):
 def _ffprobe_duration(work):
     """Best-effort video duration via ffprobe on the source media — RTF-denominator fallback
     only. Guarded on shutil.which + file existence; any failure (no ffprobe, unreadable media,
-    non-numeric output) just returns None and the caller falls through to the sentences bound."""
+    non-numeric output) just returns None and the caller falls through to the sentences bound.
+
+    A workdir cleaned after mux holds neither source, and output.mkv is asked instead — for the
+    length of its ORIGINAL audio track, never for its own: a container is as long as its longest
+    track, and the dub can outlast the original. The answer stays the one the sources gave."""
     if not shutil.which("ffprobe"):
         return None
-    # Never output.mkv, though it is the one media file a workdir cleaned after mux still holds:
-    # a container's duration is that of its longest track, and the dub can outlast the original.
-    for f in (work.source_audio, work.source_video):
+    out = "default=noprint_wrappers=1:nokey=1"
+    # Matroska keeps a track's length only in its DURATION tag, as HH:MM:SS.fraction text
+    probes = ((work.source_audio, ["-show_entries", "format=duration"], float),
+              (work.source_video, ["-show_entries", "format=duration"], float),
+              (work.output, ["-select_streams", "a:0", "-show_entries", "stream_tags=DURATION"],
+               _clock_seconds))
+    for f, entries, parse in probes:
         try:
             if not f.exists():
                 continue
-            r = subprocess.run(
-                ["ffprobe", "-v", "error", "-show_entries", "format=duration",
-                 "-of", "default=noprint_wrappers=1:nokey=1", str(f)],
-                capture_output=True, text=True, timeout=30)
-            val = float(r.stdout.strip())
+            r = subprocess.run(["ffprobe", "-v", "error", *entries, "-of", out, str(f)],
+                               capture_output=True, text=True, timeout=30)
+            val = parse(r.stdout.strip())
             if val > 0:
                 return val
         except Exception:
             continue
     return None
+
+
+def _clock_seconds(text: str) -> float:
+    """Seconds in an `HH:MM:SS.fraction` string; ValueError for anything else."""
+    hours, minutes, seconds = text.split(":")
+    return int(hours) * 3600 + int(minutes) * 60 + float(seconds)
 
 
 def _below_720p(width, height) -> bool:

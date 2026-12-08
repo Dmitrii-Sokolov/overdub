@@ -40,10 +40,10 @@ built from — source.mkv, source.wav, the bed, dub_ru.wav and segments/ — bec
 in output.mkv and its export. A mux without a dub deletes nothing: those sources are still owed
 to the dub. output.mkv is never read back as a source: the picture and the original track come
 from source.mkv only, so mux on a workdir without it raises and names download, and a cleaned
-workdir is rebuilt by a planned run that fetches the source again. A cleaned workdir is also the
-one place where a missing dub does NOT degrade: the dub exists only inside output.mkv, a
-dub-less re-mux would overwrite exactly that file, and so run() raises instead — also once
-source.mkv has been fetched again.
+workdir is rebuilt by a planned run that fetches the source again. A cleaned workdir is also
+where a missing dub does NOT degrade: the dub exists only inside output.mkv, a dub-less re-mux
+would overwrite exactly that file, and so run() raises instead — also once source.mkv has been
+fetched again, and also over an export whose stamp cannot be read, which may be such a workdir.
 """
 
 from __future__ import annotations
@@ -395,17 +395,25 @@ class MuxStage:
             # neither a re-fetched source.mkv nor a manifest that synthesize has already
             # rewritten puts the dub back on disk — a rebuild that stopped before assemble
             # finished has both. Read off the stamp's own `cleaned`, and off a dubbed export
-            # with no manifest for a workdir emptied by hand. Where no cleanup ran, a dub
-            # deleted by hand beside its manifest still drops the track.
+            # with no manifest for a workdir emptied by hand. An export with NO readable stamp
+            # is refused as well, whatever else is on disk: report.json gone or torn leaves
+            # nothing to say the container is dub-less, and unknown is not dub-less. Two exports
+            # are replaced: one whose stamp says it shipped without a dub, and one whose dub was
+            # deleted by hand beside its manifest where no cleanup ran — that still drops the
+            # track.
             stamp = shipped_stamp(w)
             shipped = (shipped_tracks(w) or {}).get("dub")
-            if shipped is True and (stamp.get("cleaned") is True or not w.seg_manifest.exists()):
+            by_hand = (shipped is True and stamp.get("cleaned") is not True
+                       and w.seg_manifest.exists())
+            if w.output.exists() and shipped is not False and not by_hand:
                 raise RuntimeError(
                     f"dub_ru.wav is missing while {w.output.name} is the only copy of the dub "
-                    f"(the workdir was cleaned after mux) — a re-mux now would replace it with "
-                    f"a dub-less container. {w.output.name} is left as it was; rebuild the dub "
+                    f"(the workdir was cleaned after mux, or its mux stamp does not say the "
+                    f"export shipped without one) — a re-mux now would replace it with a "
+                    f"dub-less container. {w.output.name} is left as it was; rebuild the dub "
                     f"with a run without --only: download fetches {w.source_video.name} again "
-                    f"when it is gone, and the stages from synthesize to mux build the new dub")
+                    f"when it is gone, and the stages from synthesize to mux build the new dub. "
+                    f"If {w.output.name} carries no dub, delete it and mux again")
         if not video.exists():
             # the ONE hard input: without a video stream there is no container to degrade into.
             # output.mkv does not stand in for it, whatever it carries.

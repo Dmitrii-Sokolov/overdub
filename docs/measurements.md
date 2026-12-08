@@ -987,11 +987,17 @@ What it ruled out:
 - **`format=duration` of `output.mkv` as the video's length.** It is the dub's. A bed whose
   chunk plan and stitched length are cut to it carries that much silence past the end of the
   original, and a duration read from it into `run.json` is long by the same amount.
-- **A stream-scoped probe as the replacement.** `stream=duration` is `N/A` for the video and
-  both audio streams in every one of the 143 files; Matroska keeps a per-stream length only in
-  the `DURATION` tag, as `HH:MM:SS.nnnnnnnnn` text. So `runreport._ffprobe_duration` does not
-  read `output.mkv` at all, and a cleaned workdir whose sidecar names no duration reports the
-  last sentence's end with `video_sec_source: "sentences"`.
+- **`stream=duration` as the replacement.** It is `N/A` for the video and both audio streams
+  in every one of the 143 files; Matroska keeps a per-stream length only in the `DURATION` tag,
+  as `HH:MM:SS.nnnnnnnnn` text.
+
+**The `DURATION` tag of stream a:0 is the original's length** (same day, the 136 workdirs that
+hold `output.mkv` beside both sources; all 147 `output.mkv` carry the tag): it differs from
+`format=duration` of `source.wav` by at most 0.001 s in 136 of 136, and from that of
+`source.mkv` by at most 0.001 s in 136 of 136. That is what `runreport._ffprobe_duration` reads
+on a cleaned workdir whose sidecar names no duration, so `video_sec` stays what the sources gave.
+Run with the real ffprobe over the 11 workdirs that hold `output.mkv` and neither source, it
+lands within 0.5 s of the sidecar's whole-second `duration` in 11 of 11.
 
 ## Triage and reporting
 

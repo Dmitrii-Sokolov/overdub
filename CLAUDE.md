@@ -173,14 +173,17 @@ diverge from it.
   is finished: `download` and `synthesize` read as not done, so a plain run (no
   `--only`) over it fetches the source again and rebuilds the dub from
   `translation.json`, while `transcribe` and `translate` see their own files and
-  skip. An `--only` list that leaves `download` out cannot rebuild it. The one
-  thing still read from `output.mkv` is the frame size, for `run.json`, when the
-  sidecar names none (`WorkDir.source_size`); the duration never is
-  (`runreport._ffprobe_duration`). The two gates that do know a cleaned workdir are
-  the ones where running would damage a shipped dub: `assemble` with no manifest is
-  skipped instead of stamping `no_synthesis`, and `mux` with no `dub_ru.wav` raises
-  instead of writing a dub-less container over `output.mkv`, also once `source.mkv`
-  is back.
+  skip. An `--only` list that leaves `download` out cannot rebuild it. What is
+  still read from `output.mkv` is read for `run.json` alone, and only when the
+  sidecar does not name it: the frame size (`WorkDir.source_size`) and the length
+  of the ORIGINAL audio track, a:0, from that stream's `DURATION` tag
+  (`runreport._ffprobe_duration`) — never the container's own `format=duration`,
+  which is the dub's. The two gates that do know a cleaned workdir are the ones
+  where running would damage a shipped dub: `assemble` with no manifest is skipped
+  instead of stamping `no_synthesis`, and `mux` with no `dub_ru.wav` raises instead
+  of writing a dub-less container over `output.mkv`, also once `source.mkv` is
+  back. `mux` raises the same way over an `output.mkv` whose stamp in `report.json`
+  is missing or unreadable: nothing then says the container is dub-less.
 - **A MISSING artifact degrades; an INCONSISTENT one raises** (2026-07-28, see
   DECISIONS). `assemble` with no translation writes `en.srt` off `sentences.json`
   and builds no dub; `mux` requires only `source.mkv` and ships whatever tracks
