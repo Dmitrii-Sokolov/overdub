@@ -93,14 +93,24 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
 - **`run.json.degraded` is a LIST of reasons** (`runreport._build_run_report`): assemble's own
   reason, `no_<track>` per track mux shipped without, `low_resolution_<h>p`. Empty means not
   degraded. A `run.json` written before 2026-11-24 carries a bool there — read it by truthiness.
-- **The ASR text carries phantom speaker names at speaker changes:** the literals "Aaron Powell" /
-  "Aaron Ross Powell" / "Trevor Burrus, Jr." — hosts of a Cato Institute podcast, and no such
-  person appears in any of the six videos read — sit in 33 of 956 `work/*/sentences.json` ("Aaron Powell", 2026-10-31) and in
-  Dwarkesh Patel and Lex Fridman transcripts alike (2026-11-09…11-11, up to 26 per video). They
-  ship in `transcript.md` and `en.srt`; the translator drops them on some videos and voices them
-  on others (`frYSOKvNiiE`: 21 `text_tts` records). No gate names them. A Russian relative on
-  `--transcribe-file`: "Редактор субтитров А.Семкин Корректор А.Егорова" over the outro of 2 of 4
-  podcast mp3 (2026-11-19).
+- **Phantom speaker names are deleted from the word stream before sentences are built.** At a
+  speaker change the ASR writes the literals "Aaron Powell" / "Aaron Ross Powell" / "Trevor
+  Burrus", with or without a "Jr." tail — hosts of a Cato Institute podcast, and no such person
+  appears in any of the six videos read. `drop_phantom_names` (`stages/transcribe.py`) removes a
+  name of that fixed list (`PHANTOM_NAMES`) when it took under 0.15 s per word
+  (`PHANTOM_NAME_MAX_SEC_PER_WORD`: first word's start to last word's end, over the word count),
+  "Jr." included. It runs in the transcribe stage on both engines and in `--transcribe-file`, so
+  the name reaches neither `words.json` nor `sentences.json`, and no sentence made of a name
+  alone is built. The number of names removed per video is
+  `detail.transcribe.phantom_names_removed` in `timings.json` (0 is written too), and the stage's
+  line prints it when it is above zero. The same name at a spoken pace stays, and there is no
+  general detector of zero-length words: the list is all it knows. It is done at the source
+  because the translator does not drop the names: of the 458 translated sentences that carried
+  one, at least 437 had it in `text_tts`, i.e. voiced (2026-12-08). A transcript decoded before
+  the filter existed keeps its names until it is decoded again (35 of 1000 `sentences.json`,
+  2026-12-08). A Russian relative on `--transcribe-file` is a different mechanism and is not
+  covered: "Редактор субтитров А.Семкин Корректор А.Егорова" over the outro of 2 of 4 podcast mp3
+  (2026-11-19).
 
 ## Smaller standing facts
 

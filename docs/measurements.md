@@ -114,6 +114,64 @@ whatever the engine. Approach note for whoever consumes it: repair seeds are rea
 translation (`auto --batch` on a fresh transcript is the normal case), so `src` can only ever be
 an ADDITIONAL seed source, present when `translation.json` already exists.
 
+### Phantom speaker names — `phantom-speaker-names` (OVD-4)
+
+At a speaker change the ASR text carries the names of the hosts of someone else's podcast:
+"Aaron Powell", "Aaron Ross Powell", "Trevor Burrus", each also with a "Jr." tail. Nobody in the
+video says them. `drop_phantom_names` (`overdub/stages/transcribe.py`) deletes them from the word
+stream; this block is the evidence its list and its threshold rest on.
+
+**Approach notes** (owner decisions 2026-12-08): a fixed list of names, no general detector; the
+removal is at word level, before sentences are built; the number removed is visible per video.
+
+**Measured 2026-12-08 over `work/`** — 1000 workdirs with a transcript; 933 of their `words.json`
+hold words and 67 are empty.
+
+- **Where the names are.** In 35 of 1000 `sentences.json`, and all 35 were written on or after
+  2026-08-06, the day the pipeline moved to Parakeet. Among the transcripts with two or more
+  speakers written since that date: 30 of 76, up to 66 sentences per video. Of the 430
+  name-carrying sentences that have a speaker label, 363 sit on a speaker change; 84 sentences
+  are the name and nothing else.
+- **They are voiced.** Of the 458 translated sentences that carry a name, at least 437 have it in
+  `text_tts`.
+- **The name is inserted, not spoken.** The 933 `words.json` hold 508 such sequences. Time per
+  word — from the first word's start to the last word's end, over the word count — has a median
+  of 0.04 s; 507 of 508 are under 0.15 s and the maximum is 0.19 s. Example, `-RXD4bTuFTo`:
+  `breakthroughs.` 486.48–486.96, `Aaron` 487.04–487.12, `Powell,` 487.12–487.12, `no`
+  487.44–487.60.
+- **A spoken name takes longer.** 9864 pairs of capitalised words in mid-sentence in the same
+  files: median 0.36 s per word; 1.0% of the pairs are under 0.15 s, 6.0% under 0.20 s, 16.0%
+  under 0.25 s.
+- **Forms among the 508**, punctuation aside: "Aaron Powell" 343, "Aaron Ross Powell" 86,
+  "Trevor Burrus, Jr." 47, "Trevor Burrus" 18, "Aaron Ross Powell, Jr." 13, "Aaron Powell, Jr."
+  1. The name's last word carries a comma in 19 and a period in 2 ("Trevor Burrus."); "Jr." is
+  followed by a colon in 13.
+- **Nothing else has this shape.** No other literal made of capitalised words, each no longer
+  than 80 ms, occurs in two or more videos.
+
+**What the 0.15 s threshold costs.** One of the 508 insertions stays in the text (`9V6tWC4CdFQ`
+at 755.24 s, 0.187 s per word), and a listed name that is really spoken faster than the threshold
+is deleted. The measure has to be the average over the name and not its longest word: the five
+insertions between 0.10 and 0.15 s per word (`48pxVdmkMIE` three times, `jvqFAi7vkBc`,
+`myP8UjAM1pk`; 0.107–0.133 s) each hold a 0.16 s word. The word before the name ends in `.` or
+`?` in 503 of 508; in the other 5 (`PrSf7IOYu-I` at 2936.76 s and `WLBsUarvWTw` at 7053.60 s
+among them) it has no terminator, so once the name is gone the two sentences around it are one,
+unless diarize finds a speaker change there.
+
+**Earlier readings, superseded by the block above:** 33 of 956 `sentences.json` carried "Aaron
+Powell" (2026-10-31); up to 26 names per video in Dwarkesh Patel and Lex Fridman transcripts
+(2026-11-09…11-11); `frYSOKvNiiE` had 21 `text_tts` records with a name.
+
+**Not measured.** The whisper fallback: all 35 transcripts are Parakeet's, and the threshold was
+read off its 80 ms timestamp grid. The Russian relative on `--transcribe-file` ("Редактор
+субтитров А.Семкин Корректор А.Егорова" over an outro) is a different mechanism and is not
+covered by the list.
+
+**Fixture.** `fixtures/phantom-names/<video id>/words-<start>s.json` — four word windows of
+`-RXD4bTuFTo`, `48pxVdmkMIE` and `9V6tWC4CdFQ`, timestamps as decoded; `tests/test_phantom_names.py`
+runs the transcribe stage and `--transcribe-file` over them. The `9V6tWC4CdFQ` window holds both
+sides of the threshold: one name at 0.08 s per word and the one at 0.187 s.
+
 ## Diarization and multi-speaker
 
 ### Multi-speaker dubbing — closed 2026-10-28 (DECISIONS 2026-10-27, 2026-10-28)
