@@ -179,10 +179,16 @@ diverge from it.
   it into `segments/manifest.json` for the document it parsed, and `mux` copies it
   from there (`mux.built_from`), so a translation built again before an
   `--only mux`, or between `assemble` and `mux`, does not put its fingerprint on
-  the old dub. The stamp carries `null` when the manifest names no translation
-  (synthesized before the fingerprint existed) or `dub_ru.wav` was not assembled
-  from that manifest (`report.json.assemble.units_key` differs from the
-  manifest's), and a `null` stamp is rebuilt by the next planned run. A planned run
+  the old dub. `assemble` stamps the same hash of the document it wrote the
+  subtitles from (`report.json.assemble.translation_sha256`), and the mux stamp
+  carries `null` unless all of this holds: the manifest names a translation (one
+  synthesized before the fingerprint existed does not), `dub_ru.wav` was
+  assembled from that manifest (`report.json.assemble.units_key` equals the
+  manifest's), and `assemble` read the same translation `synthesize` did.
+  `units_key` alone does not say the last: it covers `text_tts` and not
+  `text_ru`, so a translation changed in `text_ru` only and synthesized again
+  keeps it while `ru.srt` is still the old text. A `null` stamp is rebuilt by the
+  next planned run. A planned run
   is `-m overdub <url>`, `--batch` or `scripts/drain.py`, with no `--only` and no
   `--force`; before any stage it asks `mux.shipped_unchanged`, and a cleaned
   workdir whose stamp matches the translation on disk gets one `[skip] <id>` line,
