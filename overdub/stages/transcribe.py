@@ -755,7 +755,11 @@ class TranscribeStage:
         # produced this transcript, and done() reads it back to refuse a mixed-provenance workdir.
         timings.record_stage_detail(ctx.work, "transcribe", work_sec=round(work_s, 3),
                                       asr_passes=passes, asr_key=asr_key(cfg, cond=cond_used),
-                                      asr_repair_windows=0)   # a fresh pass supersedes any
+                                      asr_repair_windows=0,   # a fresh pass supersedes any
                                                               # earlier --repair-asr splice
+                                      # ...and the count a Parakeet pass over this workdir left,
+                                      # which would stand beside a transcript no name was removed
+                                      # from. Null, not 0: nothing was checked here.
+                                      phantom_names_removed=None)
         print(f"       {len(flat)} words → {len(sentences)} sentences  "
               f"({work_s:.1f}s excl. model load, {passes} ASR pass(es))")

@@ -296,28 +296,52 @@ def _whisper_model(window: list[dict]) -> SimpleNamespace:
     return SimpleNamespace(transcribe=lambda *a, **kw: ([segment], None))
 
 
+def _stage_pass(work: WorkDir, engine: str, window: list[dict]) -> tuple[dict, str]:
+    """One transcribe pass over `work` on `engine` → (detail.transcribe of timings.json, output)."""
+    cfg = Config(asr_engine=engine)
+    cfg.work_root = work.root.parent
+    cfg.transcribe_floor_run_max = 0.0              # the alignment guard is not under test
+    ctx = Context(url=URL, cfg=cfg, work=work)
+    if engine == "parakeet":
+        ctx.session = _FakeSession(window)
+    else:
+        model = _whisper_model(window)
+        ctx.session.whisper = lambda c, m, *, role: model      # type: ignore[method-assign]
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        TranscribeStage().run(ctx)
+    detail = json.loads((work.root / "timings.json").read_text(encoding="utf-8"))["detail"]
+    return detail["transcribe"], buf.getvalue()
+
+
 def test_the_whisper_fallback_keeps_the_name() -> None:
     window = _window("-RXD4bTuFTo", 484)
-    model = _whisper_model(window)
     with tempfile.TemporaryDirectory() as d:
-        cfg = Config(asr_engine="whisper")
-        cfg.work_root = Path(d)
-        cfg.transcribe_floor_run_max = 0.0          # the alignment guard is not under test
         work = WorkDir(root=Path(d) / "vid")
         work.root.mkdir(parents=True)
-        ctx = Context(url=URL, cfg=cfg, work=work)
-        ctx.session.whisper = lambda c, m, *, role: model      # type: ignore[method-assign]
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            TranscribeStage().run(ctx)
+        detail, out = _stage_pass(work, "whisper", window)
         words = json.loads(work.words.read_text(encoding="utf-8"))
         sents = json.loads(work.sentences.read_text(encoding="utf-8"))
-        detail = json.loads((work.root / "timings.json").read_text(encoding="utf-8"))["detail"]
     assert [w["text"] for w in words] == [w["text"] for w in window], words
     assert sum("Aaron Powell" in s["text"] for s in sents) == 2, sents
-    # no count either: a zero here would say the transcript was checked for names
-    assert "phantom_names_removed" not in detail["transcribe"], detail
-    assert "phantom" not in buf.getvalue(), buf.getvalue()
+    # null, not a count: a zero here would say the transcript was checked for names
+    assert detail["phantom_names_removed"] is None, detail
+    assert "phantom" not in out, out
+
+
+def test_a_whisper_pass_does_not_keep_the_count_of_an_earlier_parakeet_pass() -> None:
+    # timings.json is updated key by key. A count Parakeet left would stand beside a whisper
+    # transcript that has every name in it, saying two were removed.
+    window = _window("-RXD4bTuFTo", 484)
+    with tempfile.TemporaryDirectory() as d:
+        work = WorkDir(root=Path(d) / "vid")
+        work.root.mkdir(parents=True)
+        detail, _out = _stage_pass(work, "parakeet", window)
+        assert detail["phantom_names_removed"] == 2, detail
+        detail, _out = _stage_pass(work, "whisper", window)
+        sents = json.loads(work.sentences.read_text(encoding="utf-8"))
+    assert sum("Aaron Powell" in s["text"] for s in sents) == 2, sents
+    assert detail["phantom_names_removed"] is None, detail
 
 
 def test_transcribe_file_on_whisper_keeps_the_name() -> None:

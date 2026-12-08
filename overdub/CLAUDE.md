@@ -113,7 +113,8 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   sentence before a capitalised word and not before a lower-case one. The number of names
   removed per video is
   `detail.transcribe.phantom_names_removed` in `timings.json` (0 is written too; a whisper pass
-  does not write the key), and the stage's line prints it when it is above zero. The same name
+  writes `null`, nothing was checked, and so replaces the count an earlier Parakeet pass over
+  the workdir left), and the stage's line prints it when it is above zero. The same name
   at a spoken pace stays, and there is no general detector of zero-length words: the list is all
   it knows. It is done at the source
   because the translator rarely drops the names: of the 458 translated sentences that carried
