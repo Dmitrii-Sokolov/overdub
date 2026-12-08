@@ -153,10 +153,17 @@ hold words and 67 are empty.
 at 755.24 s, 0.187 s per word), and a listed name that is really spoken faster than the threshold
 is deleted. The measure has to be the average over the name and not its longest word: the five
 insertions between 0.10 and 0.15 s per word (`48pxVdmkMIE` three times, `jvqFAi7vkBc`,
-`myP8UjAM1pk`; 0.107–0.133 s) each hold a 0.16 s word. The word before the name ends in `.` or
-`?` in 503 of 508; in the other 5 (`PrSf7IOYu-I` at 2936.76 s and `WLBsUarvWTw` at 7053.60 s
-among them) it has no terminator, so once the name is gone the two sentences around it are one,
-unless diarize finds a speaker change there.
+`myP8UjAM1pk`; 0.107–0.133 s) each hold a 0.16 s word.
+
+**The sentence end on the name.** The word before the name ends in `.` or `?` in 503 of 508. In
+the other 5 it has no terminator, and they are two different cases. In 2 (`PrSf7IOYu-I` at
+2936.76 s, `WLBsUarvWTw` at 7053.60 s) the only period between the two speakers, and the segment
+end, sit on the name: "…versus the Trevor Burrus. It's so unfortunate…". Deleting the name alone
+would make one sentence of two people's lines, so `drop_phantom_names` moves the name's
+terminator and segment end to the word before it. In 3 (`48pxVdmkMIE` at 1542.16 s,
+`_9V_Hbe-N1A` at 4221.88 s, `kWcPg8t1kJ4` at 1362.88 s) the name carries a comma or nothing: the
+text around it was one sentence with the name in it and is one sentence without it, unless
+diarize finds a speaker change there.
 
 **Earlier readings, superseded by the block above:** 33 of 956 `sentences.json` carried "Aaron
 Powell" (2026-10-31); up to 26 names per video in Dwarkesh Patel and Lex Fridman transcripts
@@ -167,10 +174,11 @@ read off its 80 ms timestamp grid. The Russian relative on `--transcribe-file` (
 субтитров А.Семкин Корректор А.Егорова" over an outro) is a different mechanism and is not
 covered by the list.
 
-**Fixture.** `fixtures/phantom-names/<video id>/words-<start>s.json` — four word windows of
-`-RXD4bTuFTo`, `48pxVdmkMIE` and `9V6tWC4CdFQ`, timestamps as decoded; `tests/test_phantom_names.py`
-runs the transcribe stage and `--transcribe-file` over them. The `9V6tWC4CdFQ` window holds both
-sides of the threshold: one name at 0.08 s per word and the one at 0.187 s.
+**Fixture.** `fixtures/phantom-names/<video id>/words-<start>s.json` — five word windows of
+`-RXD4bTuFTo`, `48pxVdmkMIE`, `9V6tWC4CdFQ` and `PrSf7IOYu-I`, timestamps as decoded;
+`tests/test_phantom_names.py` runs the transcribe stage and `--transcribe-file` over them. The
+`9V6tWC4CdFQ` window holds both sides of the threshold: one name at 0.08 s per word and the one
+at 0.187 s. The `PrSf7IOYu-I` window is the period that sits on the name.
 
 ## Diarization and multi-speaker
 

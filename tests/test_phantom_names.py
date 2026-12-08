@@ -12,6 +12,10 @@ The failure classes this pins:
     tells an insertion from speech is how long the words took.
   * THE REMOVAL IS INVISIBLE. Deleting words with no count beside them makes a transcript nobody
     can audit.
+  * THE NAME TAKES A SENTENCE END WITH IT. When the only period between two speakers sits on the
+    name, deleting the name alone makes one sentence out of two people's lines.
+  * THE NAME COMES BACK THROUGH A REPAIR. --repair-asr re-reads a window and writes sentences
+    without passing the transcribe stage.
 """
 
 from __future__ import annotations
@@ -28,7 +32,7 @@ from types import SimpleNamespace
 _ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_ROOT))
 
-from overdub import transcribefile                               # noqa: E402
+from overdub import repair, transcribefile                       # noqa: E402
 from overdub.config import Config                                # noqa: E402
 from overdub.pipeline import Context                             # noqa: E402
 from overdub.stages import transcribe as tr                      # noqa: E402
@@ -243,6 +247,52 @@ def test_a_clean_transcript_stamps_zero_and_prints_nothing_about_names() -> None
     assert kept == words, kept
     assert detail["phantom_names_removed"] == 0, detail
     assert "phantom" not in out, out
+
+
+# --- 4. the sentence end the name carried stays -------------------------------------------
+
+def test_the_sentence_end_on_a_dropped_name_moves_to_the_word_before() -> None:
+    # "...focused on that versus the Trevor Burrus. It's so unfortunate...": the first speaker is
+    # cut off mid-phrase, and the only period between the two speakers sits on the name.
+    window = _window("PrSf7IOYu-I", 2933)
+    words, sents, detail, _out = _run_stage(window)
+    assert detail["phantom_names_removed"] == 1, detail
+    before = next(w for w in words if w["start"] == 2936.52)
+    assert (before["text"], before["seg_end"]) == ("the.", True), before
+    assert [s["text"].split()[0] for s in sents] == ["then", "It's"], sents
+    assert sents[0]["text"].endswith("versus the."), sents
+
+
+def test_a_name_with_no_sentence_end_of_its_own_hands_nothing_over() -> None:
+    # A comma is not a sentence end, and the period of "Jr." belongs to the abbreviation.
+    for name in ("Trevor Burrus", "Trevor Burrus,", "Trevor Burrus, Jr.", "Trevor Burrus, Jr.:"):
+        before = _ws("disagree with the", start=10.0, per_word=0.3)
+        after = _ws("no, no.", start=11.5, per_word=0.3)
+        kept, dropped = tr.drop_phantom_names(before + _ws(name, start=11.0, per_word=0.02) + after)
+        assert (dropped, kept) == (1, before + after), name
+
+
+def test_a_segment_end_moves_too_and_a_word_keeps_the_mark_it_has() -> None:
+    flat = (_ws("How does it work?", start=10.0, per_word=0.3)
+            + [W("Trevor", 11.3, 11.32, False), W("Burrus.", 11.32, 11.32, True)]
+            + _ws("Yeah.", start=11.5, per_word=0.3))
+    kept, _dropped = tr.drop_phantom_names(flat)
+    assert [(w.text, w.seg_end) for w in kept] == [
+        ("How", False), ("does", False), ("it", False), ("work?", True), ("Yeah.", False)], kept
+
+
+# --- 5. a repair window is a second way into sentences.json -------------------------------
+
+def test_a_repair_window_does_not_bring_the_name_back() -> None:
+    sents = [{"id": i, "text": f"Sentence number {i} of the transcript.", "start": i * 4.0,
+              "end": i * 4.0 + 4.0} for i in range(4)]
+    w = repair.Window(lo=1, hi=2, seeds=[1], reasons=["explicit"], t0=4.0, t1=12.0)
+    reading = (_ws("One line is read here.", start=0.5, per_word=0.3)
+               + _ws("Aaron Powell", start=2.5, per_word=0.02)
+               + _ws("And another one follows it.", start=3.0, per_word=0.3))
+    r = repair.repair_window(sents, w, window_asr=lambda t0, t1, cond: list(reading))
+    assert r.accepted, r.reason
+    assert r.new_texts == ["One line is read here.", "And another one follows it."], r.new_texts
 
 
 if __name__ == "__main__":

@@ -41,7 +41,7 @@ import json
 import re
 import sys
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from ..pipeline import Context
 
@@ -223,13 +223,32 @@ def _listed_name_len(flat: list[W], i: int) -> int:
     return 0
 
 
+def _ending_like(prev: W, name: list[W]) -> W:
+    """`prev`, the word before a dropped name, ending what the name ended.
+
+    The ASR sometimes puts the period between two speakers on the name ("...versus the Trevor
+    Burrus. It's so..."), and the name's words can close a segment. With the name gone the word
+    before it is the last one of that sentence, so it takes the terminator, unless it has its
+    own, and the segment end. A comma is not a sentence end, and the period of "Jr." belongs to
+    the abbreviation, so neither moves."""
+    text = prev.text
+    last = name[-1]
+    mark = _core(last.text)[-1:]
+    if (mark and mark in TERMINATORS and norm_text(last.text) != PHANTOM_NAME_TAIL
+            and _core(text)[-1:] not in TERMINATORS):
+        text = text.rstrip(",;:") + mark
+    return replace(prev, text=text, seg_end=prev.seg_end or any(w.seg_end for w in name))
+
+
 def drop_phantom_names(flat: list[W]) -> tuple[list[W], int]:
     """(the words without the inserted names, how many names were dropped).
 
     A listed name goes only when it is too short to have been spoken: the time from its first
     word's start to its last word's end, divided by its word count, is under
     PHANTOM_NAME_MAX_SEC_PER_WORD. The same name at a spoken pace stays. The measure is the
-    average, not the longest word: an inserted name can hold one 0.16 s word."""
+    average, not the longest word: an inserted name can hold one 0.16 s word.
+
+    The sentence end a dropped name carried moves to the word before it."""
     out: list[W] = []
     dropped = 0
     i = 0
@@ -239,6 +258,8 @@ def drop_phantom_names(flat: list[W]) -> tuple[list[W], int]:
         # the limit is not decided by a float residue (100.3 - 100.0 is 0.2999...).
         if n and round(flat[i + n - 1].end - flat[i].start, 3) / n < PHANTOM_NAME_MAX_SEC_PER_WORD:
             dropped += 1
+            if out:
+                out[-1] = _ending_like(out[-1], flat[i:i + n])
             i += n
         else:
             out.append(flat[i])

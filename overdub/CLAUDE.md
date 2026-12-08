@@ -99,12 +99,16 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   appears in any of the six videos read. `drop_phantom_names` (`stages/transcribe.py`) removes a
   name of that fixed list (`PHANTOM_NAMES`) when it took under 0.15 s per word
   (`PHANTOM_NAME_MAX_SEC_PER_WORD`: first word's start to last word's end, over the word count),
-  "Jr." included. It runs in the transcribe stage on both engines and in `--transcribe-file`, so
-  the name reaches neither `words.json` nor `sentences.json`, and no sentence made of a name
-  alone is built. The number of names removed per video is
-  `detail.transcribe.phantom_names_removed` in `timings.json` (0 is written too), and the stage's
-  line prints it when it is above zero. The same name at a spoken pace stays, and there is no
-  general detector of zero-length words: the list is all it knows. It is done at the source
+  "Jr." included. It runs in the transcribe stage on both engines, in `--transcribe-file` and
+  over the re-read of a `--repair-asr` window (`repair.repair_window`), so the name reaches
+  neither `words.json` nor `sentences.json`, and no sentence made of a name alone is built. A
+  terminator and a segment end that sat on the name move to the word before it ("…versus the
+  Trevor Burrus. It's so…" keeps its two sentences); a comma and the period of "Jr." do not
+  move. The number of names removed per video is
+  `detail.transcribe.phantom_names_removed` in `timings.json` (0 is written too; a repair window
+  adds nothing to it), and the stage's line prints it when it is above zero. The same name at a
+  spoken pace stays, and there is no general detector of zero-length words: the list is all it
+  knows. It is done at the source
   because the translator rarely drops the names: of the 458 translated sentences that carried
   one, at least 437 had it in `text_tts`, i.e. voiced (2026-12-08). A transcript decoded before
   the filter existed keeps its names until it is decoded again (35 of 1000 `sentences.json`,

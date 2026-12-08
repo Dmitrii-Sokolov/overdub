@@ -54,7 +54,8 @@ from dataclasses import dataclass, field
 
 from . import completeness
 from .pipeline import Context
-from .stages.transcribe import W, _stamped_key, norm_text, resegment, transcribe_words
+from .stages.transcribe import (W, _stamped_key, drop_phantom_names, norm_text, resegment,
+                                transcribe_words)
 from .workdir import WorkDir
 
 CLIP_PAD_SEC = 0.25   # Pad the clip into the SILENCE around the window, never into a
@@ -438,7 +439,11 @@ def repair_window(sentences: list[dict], w: Window, *, window_asr) -> WindowResu
     # cond=False is emitted: its provenance is the reason the method works (a clipped window has
     # no prior context to loop on); True is the control. The punctuation argument that made True
     # the pipeline default (DECISIONS 2026-07-17) was a 60-206 s full-file problem.
-    new = clamp_into(resegment(offset_words(a, w.t0)), w.t0, w.t1)
+    # The window's reading reaches sentences.json without passing the transcribe stage, so an
+    # inserted speaker name is dropped here as well. The count is not taken: an insertion the
+    # window repeats was counted when the stage read the whole file, and would be counted twice.
+    words, _ = drop_phantom_names(offset_words(a, w.t0))
+    new = clamp_into(resegment(words), w.t0, w.t1)
     if not new:
         return WindowResult(window=w, accepted=False, reason="empty reading", old_texts=old_texts)
     if speaker is not None:
