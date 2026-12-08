@@ -202,6 +202,55 @@ def _dehallucinate(flat: list[W]) -> list[W]:
     return out
 
 
+# ---- 1b. speaker names nobody said --------------------------------------------
+# Where the speaker changes the ASR sometimes writes the name of a host of some other podcast:
+# the name is in the text and nobody in the video said it. The list is fixed, each token as
+# norm_text leaves it; a name may carry a "Jr." tail ("Trevor Burrus, Jr.").
+PHANTOM_NAMES = (("aaron", "powell"), ("aaron", "ross", "powell"), ("trevor", "burrus"))
+PHANTOM_NAME_TAIL = "jr"
+# What tells an insertion from speech is time. Measured 2026-12-08: 507 of 508 inserted names took
+# under 0.15 s per word (median 0.04), while 1.0% of 9864 spoken pairs of capitalised words did.
+PHANTOM_NAME_MAX_SEC_PER_WORD = 0.15
+
+
+def _listed_name_len(flat: list[W], i: int) -> int:
+    """How many words a listed name takes starting at flat[i], its tail included; 0 if none."""
+    for name in PHANTOM_NAMES:
+        n = len(name)
+        if tuple(norm_text(w.text) for w in flat[i:i + n]) == name:
+            tail = i + n < len(flat) and norm_text(flat[i + n].text) == PHANTOM_NAME_TAIL
+            return n + tail
+    return 0
+
+
+def drop_phantom_names(flat: list[W]) -> tuple[list[W], int]:
+    """(the words without the inserted names, how many names were dropped).
+
+    A listed name goes only when it is too short to have been spoken: the time from its first
+    word's start to its last word's end, divided by its word count, is under
+    PHANTOM_NAME_MAX_SEC_PER_WORD. The same name at a spoken pace stays. The measure is the
+    average, not the longest word: an inserted name can hold one 0.16 s word."""
+    out: list[W] = []
+    dropped = 0
+    i = 0
+    while i < len(flat):
+        n = _listed_name_len(flat, i)
+        # Rounded to the millisecond the timestamps are written in, so that a name at exactly
+        # the limit is not decided by a float residue (100.3 - 100.0 is 0.2999...).
+        if n and round(flat[i + n - 1].end - flat[i].start, 3) / n < PHANTOM_NAME_MAX_SEC_PER_WORD:
+            dropped += 1
+            i += n
+        else:
+            out.append(flat[i])
+            i += 1
+    return out, dropped
+
+
+def phantom_names_note(dropped: int) -> str:
+    """The piece a stage's summary line carries when names were dropped; empty when none were."""
+    return f", {dropped} phantom speaker name(s) removed" if dropped else ""
+
+
 # ---- 2. sentence boundary decision (word-level, guarded) ---------------------
 def _core(tok: str) -> str:
     return tok.strip().strip(_WRAP)
@@ -570,6 +619,7 @@ class TranscribeStage:
             self._warn_mixed_rewrite(ctx)
             t0 = time.perf_counter()
             flat, wmeta = self._run_parakeet(ctx)
+            flat, names_dropped = drop_phantom_names(flat)
             ctx.work.words.write_text(
                 json.dumps([{"text": w.text, "start": w.start, "end": w.end, "seg_end": w.seg_end}
                             for w in flat], ensure_ascii=False, indent=2), encoding="utf-8")
@@ -598,9 +648,12 @@ class TranscribeStage:
                 # live in the worker's venv and never reach the disk. Recovering them for the
                 # 2026-08-06 batch took a second VAD pass over source.wav, which a work/ cleanup
                 # would have made impossible.
-                hole_spans_unrecovered=unrecovered)
+                hole_spans_unrecovered=unrecovered,
+                # Written at 0 as well, for the same reason as holes_unrecovered above.
+                phantom_names_removed=names_dropped)
             note = (f", {len(holes)} uncovered span(s) re-read (+"
                     f"{wmeta.get('hole_words_recovered', 0)} words)") if holes else ""
+            note += phantom_names_note(names_dropped)
             print(f"       {len(flat)} words → {len(sentences)} sentences  "
                   f"({work_s:.1f}s excl. model load{note})")
             if unrecovered:
@@ -647,7 +700,7 @@ class TranscribeStage:
         # "returned the retry object" is exactly what _guard's own tests already pin
         # (`chosen is clean` / `chosen is collapsed`, tests/test_transcribe_guard.py).
         cond_used = bool(cfg.whisper_condition_on_previous) if kept is flat else False
-        flat = kept
+        flat, names_dropped = drop_phantom_names(kept)
 
         # raw words persisted so resegmentation can be re-tuned without re-running ASR
         ctx.work.words.write_text(
@@ -671,7 +724,9 @@ class TranscribeStage:
         # produced this transcript, and done() reads it back to refuse a mixed-provenance workdir.
         timings.record_stage_detail(ctx.work, "transcribe", work_sec=round(work_s, 3),
                                       asr_passes=passes, asr_key=asr_key(cfg, cond=cond_used),
-                                      asr_repair_windows=0)   # a fresh pass supersedes any
+                                      asr_repair_windows=0,   # a fresh pass supersedes any
                                                               # earlier --repair-asr splice
+                                      phantom_names_removed=names_dropped)
         print(f"       {len(flat)} words → {len(sentences)} sentences  "
-              f"({work_s:.1f}s excl. model load, {passes} ASR pass(es))")
+              f"({work_s:.1f}s excl. model load, {passes} ASR pass(es)"
+              f"{phantom_names_note(names_dropped)})")
