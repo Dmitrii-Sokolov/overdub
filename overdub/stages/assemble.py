@@ -403,6 +403,9 @@ class AssembleStage:
         if shutil.which("ffmpeg") is None:
             raise RuntimeError("ffmpeg not found on PATH — required for atempo. "
                                "Install ffmpeg; overdub does not auto-install.")
+        # Taken here, of the records as parsed and before anything below handles them, the
+        # way synthesize takes its own: the two must come out equal over one translation.json.
+        text = translation_fingerprint(segs)
         doc = json.loads(ctx.work.seg_manifest.read_text(encoding="utf-8"))
         units = units_of(doc)
         base_speed = doc.get("base_speed") or 1.0
@@ -542,7 +545,7 @@ class AssembleStage:
             # mux stamps a shipped dub with a fingerprint only when this one and the manifest's
             # agree: a translation built again and synthesized again without this stage is in
             # the unit wavs and not in ru.srt.
-            TRANSLATION_FINGERPRINT: translation_fingerprint(segs),
+            TRANSLATION_FINGERPRINT: text,
             "n_sped": n_sped, "max_speed_factor": round(max_f, 4),
             "n_over_1_8_combined": n_over,
             "n_stretched": n_stretched,
