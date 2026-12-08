@@ -19,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from overdub.normalize import normalize_for_compare, normalize_for_tts  # noqa: E402
 from overdub.pronounce import (  # noqa: E402
     _ACRONYMS, _LETTER_NAMES, PHRASES, WORDS, _cmudict_reading, _from_phonemes, _load_cmudict,
-    _resolve, audit_events, audit_summary, transliterate_en)
+    _resolve, audit_events, audit_summary, resolve_token, transliterate_en)
 
 _ASCII_ALNUM = re.compile(r"[0-9A-Za-z]")
 # Values are Cyrillic, spaces and hyphens — plus an optional Silero stress mark, which is only
@@ -194,6 +194,19 @@ ACRONYM_PLURALS = {
 # a capital past the first letter: the lowercase of each IS a CMUdict entry
 INNER_CAPITAL = {"iOS": "иос", "McDonald": "мкдоналд", "eBay": "эбей", "iPad": "ипад"}
 
+# one spelling, several CMUdict readings: the first listing gave рак+орд / ред / лед, and an
+# all-caps token never reached the dictionary at all (LEAD -> эл-и-эй-ди)
+HOMOGRAPHS = {"record": "рекорд", "read": "рид", "lead": "лид"}
+
+# the possessive of a WORDS entry is the pinned reading + "с"; CMUdict lists the first three
+# as words of their own (г+угалз, майкроусофтс, +эпалз), a second reading of one name
+POSSESSIVES = {
+    "Google": "гуглс", "Microsoft": "майкрософтс", "Apple": "эпплс",
+    "NVIDIA": "энвидиас",    # all-caps: was letter-spelled as a plural-caps stem
+    "Reddit": "р+еддитс",    # the stress mark of the pinned reading survives
+    "record": "рекордс",
+}
+
 # every Latin token that occurs in the four corpus translation.json files (text_ru)
 CORPUS_TOKENS = [
     "PvP", "Xbox", "Claude", "Halo", "YouTube", "Call", "Clawed", "Code", "Discord",
@@ -269,6 +282,31 @@ def test_a_capital_inside_a_token_keeps_it_away_from_cmudict():
     # one leading capital, or capitals throughout, is still an ordinary word
     assert _resolve("Button") == ("cmudict", "б+атан")
     assert _resolve("STALKER")[0] == "cmudict"
+
+
+def test_a_homograph_has_one_pinned_reading_in_any_case():
+    for word, spoken in HOMOGRAPHS.items():
+        for tok in (word, word.capitalize(), word.upper()):
+            assert _resolve(tok) == ("word", spoken), f"{tok!r} -> {_resolve(tok)!r}"
+            assert resolve_token(tok) == spoken
+            assert resolve_token(tok + "s") == spoken + "с", f"{tok}s -> {resolve_token(tok + 's')!r}"
+        assert resolve_token(word.upper() + "S") == spoken + "с"
+    assert normalize_for_tts("Record, read и lead.") == "рекорд, рид и лид."
+
+
+def test_the_possessive_of_a_pinned_word_keeps_the_pinned_reading():
+    for word, spoken in POSSESSIVES.items():
+        for tok in (word, word.lower(), word.upper()):
+            for tail in ("'s", "’s", "'S"):
+                assert _resolve(tok + tail) == ("word", spoken), \
+                    f"{tok + tail!r} -> {_resolve(tok + tail)!r}"
+        assert resolve_token(word + "'s") == resolve_token(word) + "с"
+    # one name, one reading inside one phrase — exact, because "гугл" is inside "гуглс"
+    assert normalize_for_tts("У Google и у Google's продукта.") == "У гугл и у гуглс продукта."
+    assert normalize_for_tts("У Google и у Google’s продукта.") == "У гугл и у гуглс продукта."
+    # a word outside WORDS keeps its own route
+    assert _resolve("man's") == ("cmudict", "мэнз")
+    assert _resolve("IT's") == ("acronym", "ай-ти")
 
 
 def test_stress_mark_sits_on_the_vowel_cmudict_stresses():

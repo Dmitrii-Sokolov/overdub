@@ -9,7 +9,8 @@ wires this in as pass 0a (phrases, then the dots inside dotted tokens), pass 0b
 resolver; normalize_for_compare calls normalize_for_tts, so the verify stage and the
 synthesize reseed loop inherit IDENTICAL resolution on both sides automatically.
 
-Resolution chain (first hit wins): PHRASES -> WORDS -> plural tail -> _ACRONYMS
+Resolution chain (first hit wins): PHRASES -> WORDS -> plural or possessive tail of a
+WORDS entry -> _ACRONYMS
 (case-gated, trailing-S plurals resolve through the singular) -> letter names (single /
 unknown all-caps / all-caps plural stems) -> CMUdict (the word's phonemes, not its
 spelling) -> transliterate_en (rules, for what CMUdict does not list: brands, neologisms;
@@ -139,6 +140,12 @@ WORDS = {
     "half": "халф",           # HH AE1 F -> хэф; "халф-лайф"
     "galactic": "галактик",   # G AH0 L AE1 K T IH0 K -> гал+эктик; "дип рок галактик"
     "elden": "элден",         # EH1 L D AH0 N -> +элдан; "элден ринг"
+    # Homographs: one spelling CMUdict lists under several readings. The resolver takes the
+    # first and has no sentence to choose by, so open-class or not, the reading is fixed
+    # here — to the one Russian speech already borrowed. Each line names the first listing.
+    "record": "рекорд",       # R AH0 K AO1 R D, the verb -> рак+орд
+    "read": "рид",            # R EH1 D, the past tense -> ред
+    "lead": "лид",            # L EH1 D, the metal -> лед
 }
 
 # --- acronyms / letter names (moved from normalize.py; the old plural keys GPUS/APIS
@@ -397,6 +404,10 @@ def _resolve(tok: str) -> tuple[str, str]:
         return "word", WORDS[low]
     if low.endswith("s") and low[:-1] in WORDS:               # plural tail: iphones -> айфонс
         return "word", WORDS[low[:-1]] + "с"
+    # possessive tail: Google's -> гуглс. CMUdict lists "google's" as a word of its own
+    # (г+угалз), which would give one name two readings inside one phrase.
+    if low[-2:] in ("'s", "’s") and low[:-2] in WORDS:
+        return "word", WORDS[low[:-2]] + "с"
     up = tok.upper().replace("'", "").replace("’", "")        # IT'S -> ITS for letter branches
     # plural-caps shape (GPUs/NPCs); stem >= 2 letters so "As"/"Is" stay ordinary words
     plural_caps = len(tok) > 2 and tok[:-1].isupper() and tok[-1] in "sS"
