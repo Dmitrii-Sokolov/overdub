@@ -13,7 +13,8 @@ The failure classes this pins:
   * THE REMOVAL IS INVISIBLE. Deleting words with no count beside them makes a transcript nobody
     can audit.
   * THE NAME TAKES A SENTENCE END WITH IT. When the only period between two speakers sits on the
-    name, deleting the name alone makes one sentence out of two people's lines.
+    name, deleting the name alone makes one sentence out of two people's lines. So does handing
+    that period to a word it reads as part of: "a." is an initial, "us." an abbreviation.
   * THE NAME COMES BACK THROUGH A REPAIR. --repair-asr re-reads a window and writes sentences
     without passing the transcribe stage.
 """
@@ -279,6 +280,27 @@ def test_a_segment_end_moves_too_and_a_word_keeps_the_mark_it_has() -> None:
     kept, _dropped = tr.drop_phantom_names(flat)
     assert [(w.text, w.seg_end) for w in kept] == [
         ("How", False), ("does", False), ("it", False), ("work?", True), ("Yeah.", False)], kept
+
+
+def test_the_handed_over_end_cuts_after_a_word_a_period_would_not_end() -> None:
+    # "...we focused on a" / "Trevor Burrus." / "It's so unfortunate.": "a." reads as an initial
+    # and "us." as an abbreviation, so a period handed to either would end nothing and the two
+    # speakers' lines would be one sentence.
+    for word in ("a", "I", "us", "no", "vs", "am"):
+        said = f"then we focused on {word}".split()
+        window = ([{"text": t, "start": 10.0 + i * 0.3, "end": 10.3 + i * 0.3, "seg_end": False}
+                   for i, t in enumerate(said)]
+                  + [{"text": "Trevor", "start": 11.6, "end": 11.68, "seg_end": True},
+                     {"text": "Burrus.", "start": 11.68, "end": 11.68, "seg_end": True}]
+                  + [{"text": t, "start": 11.84 + i * 0.3, "end": 12.14 + i * 0.3, "seg_end": False}
+                     for i, t in enumerate("It's so unfortunate that it went this way.".split())])
+        words, sents, detail, _out = _run_stage(window)
+        assert detail["phantom_names_removed"] == 1, word
+        assert [s["text"].split()[0] for s in sents] == ["then", "It's"], (word, sents)
+        assert sents[0]["text"] == f"then we focused on {word}...", (word, sents)
+        # diarize and a later re-cut build their sentences from words.json alone
+        recut = tr.resegment([W(**w) for w in words])
+        assert [s["text"] for s in recut] == [s["text"] for s in sents], (word, recut)
 
 
 # --- 5. a repair window is a second way into sentences.json -------------------------------

@@ -104,7 +104,10 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   neither `words.json` nor `sentences.json`, and no sentence made of a name alone is built. A
   terminator and a segment end that sat on the name move to the word before it ("…versus the
   Trevor Burrus. It's so…" keeps its two sentences); a comma and the period of "Jr." do not
-  move. The number of names removed per video is
+  move. After a single letter or an abbreviation of `_ABBREV` (`a`, `I`, `us`, `no`) a period
+  would read as part of the word and end nothing, so that word takes `...` instead, which ends a
+  sentence before a capitalised word and not before a lower-case one. The number of names
+  removed per video is
   `detail.transcribe.phantom_names_removed` in `timings.json` (0 is written too; a repair window
   adds nothing to it), and the stage's line prints it when it is above zero. The same name at a
   spoken pace stays, and there is no general detector of zero-length words: the list is all it

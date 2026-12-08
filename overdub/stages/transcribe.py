@@ -230,13 +230,18 @@ def _ending_like(prev: W, name: list[W]) -> W:
     Burrus. It's so..."), and the name's words can close a segment. With the name gone the word
     before it is the last one of that sentence, so it takes the terminator, unless it has its
     own, and the segment end. A comma is not a sentence end, and the period of "Jr." belongs to
-    the abbreviation, so neither moves."""
+    the abbreviation, so neither moves.
+
+    A period ends nothing after a single letter or an abbreviation: "a." reads as an initial and
+    "us." as "U.S.". Such a word takes three periods instead, the ellipsis as the decoders write
+    it: before a capitalised word an ellipsis ends a sentence after any word."""
     text = prev.text
     last = name[-1]
     mark = _core(last.text)[-1:]
     if (mark and mark in TERMINATORS and norm_text(last.text) != PHANTOM_NAME_TAIL
             and _core(text)[-1:] not in TERMINATORS):
-        text = text.rstrip(",;:") + mark
+        text = text.rstrip(",;:")
+        text += mark if _ends_sentence(replace(prev, text=text + mark), None) else "..."
     return replace(prev, text=text, seg_end=prev.seg_end or any(w.seg_end for w in name))
 
 
@@ -248,7 +253,8 @@ def drop_phantom_names(flat: list[W]) -> tuple[list[W], int]:
     PHANTOM_NAME_MAX_SEC_PER_WORD. The same name at a spoken pace stays. The measure is the
     average, not the longest word: an inserted name can hold one 0.16 s word.
 
-    The sentence end a dropped name carried moves to the word before it."""
+    The sentence end a dropped name carried moves to the word before it, as an ellipsis where a
+    period would read as part of that word."""
     out: list[W] = []
     dropped = 0
     i = 0

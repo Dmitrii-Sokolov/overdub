@@ -160,7 +160,14 @@ the other 5 it has no terminator, and they are two different cases. In 2 (`PrSf7
 2936.76 s, `WLBsUarvWTw` at 7053.60 s) the only period between the two speakers, and the segment
 end, sit on the name: "…versus the Trevor Burrus. It's so unfortunate…". Deleting the name alone
 would make one sentence of two people's lines, so `drop_phantom_names` moves the name's
-terminator and segment end to the word before it. In 3 (`48pxVdmkMIE` at 1542.16 s,
+terminator and segment end to the word before it. Those two words are `the` and `they`. A single
+letter or an abbreviation in that place (`a`, `I`, `us`, `no`, `vs`, `am`) has no instance among
+the 508, and a period handed to it would end nothing: `_ends_sentence` reads "a." as an initial
+and "us." as "U.S.". Such a word takes `...` instead, the form the decoders write (2352 words in
+92 `words.json` end in three periods, 4 words in 3 files in `…`, 2026-12-08). An ellipsis ends a
+sentence only before a capitalised word or an opening quote or bracket, so after such a word a
+line that starts in lower case or with a digit still joins the one before it. In 3 (`48pxVdmkMIE`
+at 1542.16 s,
 `_9V_Hbe-N1A` at 4221.88 s, `kWcPg8t1kJ4` at 1362.88 s) the name carries a comma or nothing: the
 text around it was one sentence with the name in it and is one sentence without it, unless
 diarize finds a speaker change there.
