@@ -42,7 +42,8 @@ to the dub. output.mkv is never read back as a source: the picture and the origi
 from source.mkv only, so mux on a workdir without it raises and names download, and a cleaned
 workdir is rebuilt by a run that fetches the source again. A planned run does that only once
 the translation has changed: the stamp records the fingerprint of the translation.json the dub
-was built from, and shipped_unchanged() lets the drivers skip a video whose text still matches
+was built from — the one synthesize rendered, read off its manifest, not the file as it stands
+when mux runs — and shipped_unchanged() lets the drivers skip a video whose text still matches
 it, before any stage is asked. A cleaned workdir is also
 where a missing dub does NOT degrade: the dub exists only inside output.mkv, a dub-less re-mux
 would overwrite exactly that file, and so run() raises instead — also once source.mkv has been
@@ -63,7 +64,7 @@ import soundfile as sf
 from .. import host, report, timings
 from ..pipeline import Context
 from ..runreport import unrecovered_spans
-from ..workdir import replace_retry
+from ..workdir import TRANSLATION_FINGERPRINT, replace_retry
 from .synthesize import units_of
 
 _MIX_SR = 48000
@@ -323,10 +324,35 @@ def shipped_tracks(work) -> dict | None:
     return tracks if isinstance(tracks, dict) else None
 
 
-FINGERPRINT = "translation_sha256"
-"""Key of the mux stamp that records which translation.json the shipped dub was built from
-(WorkDir.translation_fingerprint). Once the cleanup has deleted the synthesis manifest, this is
-the only record of that."""
+FINGERPRINT = TRANSLATION_FINGERPRINT
+"""Key of the mux stamp that records which translation.json the shipped dub was built from: the
+fingerprint synthesize wrote into the manifest it rendered, copied by built_from(). Once the
+cleanup has deleted that manifest, the stamp is the only record of it."""
+
+
+def built_from(work, man: dict) -> str | None:
+    """The fingerprint of the translation the dub about to be muxed was BUILT from, or None when
+    nothing on disk says which one that was.
+
+    Never the fingerprint of translation.json as it reads now: a translation built again after
+    the dub was synthesized — before an `--only mux`, or between assemble and mux — is not what
+    the container speaks, and stamped as such it would be skipped as shipped for good. The
+    answer is the one synthesize left in the manifest, for the document it rendered.
+
+    None in two cases, and a stamp with None is rebuilt by the next planned run rather than
+    trusted. The manifest names no translation: it was written before synthesize recorded one.
+    Or dub_ru.wav was not assembled from this manifest: assemble stamps the units_key it read,
+    and a manifest that synthesize has rewritten since carries another — its fingerprint
+    describes unit wavs that are not in the dub yet.
+    """
+    fingerprint = man.get(FINGERPRINT)
+    if not isinstance(fingerprint, str):
+        return None
+    try:
+        assembled = json.loads(work.report.read_text(encoding="utf-8"))["assemble"]["units_key"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    return fingerprint if assembled is not None and assembled == man.get("units_key") else None
 
 
 def shipped_unchanged(work) -> str | None:
@@ -347,8 +373,8 @@ def shipped_unchanged(work) -> str | None:
     A stamp written before the fingerprint existed has no such key. That workdir is taken as
     shipped from the translation it holds now, and the key is WRITTEN into the stamp here — the
     one side effect of this function — so the next change of the text is seen. A key that is
-    present and null is a different thing: the mux could not read the translation, nothing
-    vouches for the dub, and the video is rebuilt.
+    present and null is a different thing: that mux found nothing naming the translation its
+    dub was built from (built_from), nothing vouches for the dub, and the video is rebuilt.
     """
     stamp = shipped_stamp(work)
     tracks = stamp.get("tracks")
@@ -491,10 +517,7 @@ class MuxStage:
                 raise RuntimeError("segments/manifest.json missing while dub_ru.wav exists — "
                                    "re-run synthesize/assemble (mux needs the unit spans)")
             man = json.loads(w.seg_manifest.read_text(encoding="utf-8"))
-            # Read here, beside the manifest and ahead of the encode, not when the stamp is
-            # written: a translation rebuilt while a long encode runs must not be recorded as
-            # the text of a dub that was assembled before it.
-            fingerprint = w.translation_fingerprint()
+            fingerprint = built_from(w, man)
             # A silent dub is INCONSISTENT too, and it must raise rather than degrade: degrading
             # would re-mux a dub-less container over an output.mkv that may carry the good dub.
             # Raising before the tmp is written leaves any existing export exactly as it was.
@@ -636,7 +659,8 @@ class MuxStage:
                           # Which translation the shipped dub speaks. The cleanup deletes the
                           # manifest that used to answer this, and shipped_unchanged() reads it
                           # to tell a finished video from one whose text has changed since.
-                          # None: no dub was mixed, or the translation could not be read.
+                          # None: no dub was mixed, or nothing names the translation it was
+                          # built from.
                           FINGERPRINT: fingerprint}
             report.save(w.report, rep)
         finally:

@@ -50,7 +50,7 @@ from ..normalize import normalize_for_compare
 from ..pipeline import Context
 from ..tts import engine_sample_rate, synth_key
 from ..tts.base import TtsFatalError
-from ..workdir import replace_retry
+from ..workdir import TRANSLATION_FINGERPRINT, replace_retry, translation_fingerprint
 
 _FLUSH_EVERY = 25          # fresh units between mid-run manifest flushes (crash resume)
 _GROUP_MAX_SPAN = 12.0     # unit source-span cap (s): keeps a unit inside the range the
@@ -216,6 +216,9 @@ class SynthesizeStage:
         segs = json.loads(ctx.work.translation.read_text(encoding="utf-8"))
         if [s["id"] for s in segs] != list(range(len(segs))):
             raise RuntimeError("translation ids not contiguous (synthesize never-drop)")
+        # Of the document parsed above, taken before anything is rendered: every manifest this
+        # run writes names the text its units speak, whatever translation.json holds by the end.
+        text = translation_fingerprint(segs)
 
         key = synth_key(cfg)
         sr = engine_sample_rate(cfg)
@@ -267,7 +270,7 @@ class SynthesizeStage:
         if need and ctx.work.seg_manifest.exists():
             self._write_manifest(ctx, cfg, key, sr,
                                  [prior[tuple(units[i]["ids"])] for i, u in enumerate(units)
-                                  if reusable(i)], complete=False)
+                                  if reusable(i)], complete=False, text=text)
 
         engine = None
         verifier = None
@@ -414,13 +417,13 @@ class SynthesizeStage:
                 "seed": seed_used, "attempts": attempts, "synth_sim": synth_sim,
             })
             if fresh_since_flush >= _FLUSH_EVERY:
-                self._write_manifest(ctx, cfg, key, sr, out, complete=False)
+                self._write_manifest(ctx, cfg, key, sr, out, complete=False, text=text)
                 fresh_since_flush = 0
 
         if sorted(i for e in out for i in e["ids"]) != list(range(len(segs))):
             raise RuntimeError("unit ids not contiguous (synthesize never-drop)")
         work_s = time.perf_counter() - t0
-        n_flag, n_retried = self._write_manifest(ctx, cfg, key, sr, out, complete=True)
+        n_flag, n_retried = self._write_manifest(ctx, cfg, key, sr, out, complete=True, text=text)
         # regrouping moves unit leaders: unlink stale NNNNN.wav files whose id is no longer
         # a lead, or a later --only verify/assemble could pick up orphan audio
         leads = {e["ids"][0] for e in out}
@@ -437,7 +440,7 @@ class SynthesizeStage:
               f"{len(need)}/{len(out)} units rendered)")
 
     @staticmethod
-    def _write_manifest(ctx, cfg, key, sr, out, *, complete: bool) -> tuple[int, int]:
+    def _write_manifest(ctx, cfg, key, sr, out, *, complete: bool, text: str) -> tuple[int, int]:
         n_flag = sum(1 for e in out if e.get("flag"))
         n_retried = sum(1 for e in out if (e.get("attempts") or 0) > 1)
         # units_key: content fingerprint of what was actually rendered — a SAME-synth_key
@@ -450,6 +453,10 @@ class SynthesizeStage:
             "sample_rate": sr, "engine": cfg.tts_engine,
             "voice": cfg.tts_voice,
             "synth_key": key, "units_key": uk, "complete": complete,
+            # Which translation.json these units were rendered from; mux copies it into its
+            # stamp. A unit reused from an earlier run is covered too: it is reused only when
+            # its text_tts is unchanged.
+            TRANSLATION_FINGERPRINT: text,
             "group_gap_max": cfg.group_gap_max, "group_span_max": cfg.group_span_max,
             "group_chars_max": cfg.group_chars_max, "base_speed": 1.0,
             "n_units": len(out), "n_flagged": n_flag, "n_retried": n_retried, "units": out,

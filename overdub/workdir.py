@@ -26,6 +26,24 @@ def replace_retry(src, dst) -> None:
                 raise
             time.sleep(0.1)
 
+
+TRANSLATION_FINGERPRINT = "translation_sha256"
+"""The key under which a translation's fingerprint travels with the dub built from it: synthesize
+writes it into segments/manifest.json for the document it rendered, and mux copies it from there
+into its stamp, which outlives the manifest."""
+
+
+def translation_fingerprint(doc) -> str:
+    """sha256 of what a parsed translation.json SAYS, not of the file's bytes or its mtime.
+
+    The document is dumped in one canonical form first, so a file written again with the same
+    records keeps its fingerprint — scripts/build_translation.py rewrites the whole file on every
+    build — and so does one that was only re-indented. Any field of any record that changes moves
+    it."""
+    canon = json.dumps(doc, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
+
 def jpeg_size(path: Path) -> tuple[int, int] | None:
     """(width, height) out of a JPEG's frame header, or None for anything unreadable.
 
@@ -357,19 +375,13 @@ class WorkDir:
     def translation(self) -> Path: return self.root / "translation.json"  # translate (final)
 
     def translation_fingerprint(self) -> str | None:
-        """sha256 of what translation.json SAYS, not of its bytes or its mtime; None when the
-        file is missing or does not parse.
-
-        The parsed document is dumped in one canonical form first, so a file written again with
-        the same records keeps its fingerprint — scripts/build_translation.py rewrites the whole
-        file on every build — and so does one that was only re-indented. Any field of any record
-        that changes moves it."""
+        """translation_fingerprint() of the translation.json on disk now; None when the file is
+        missing or does not parse."""
         try:
             doc = json.loads(self.translation.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        canon = json.dumps(doc, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
-        return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+        return translation_fingerprint(doc)
 
     @property
     def translation_partial(self) -> Path: return self.root / "translation.jsonl"  # translate (append-only resume trail)
