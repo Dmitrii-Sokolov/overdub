@@ -538,6 +538,70 @@ killed it are the comment at that config key (`overdub/config.py`, the ONLY copy
 re-derive them here. It comes back onto the list only if units with genuinely long INTERNAL
 pauses start appearing — the condition it was the right mechanism for and never met.
 
+### What `narrate.py` refuses before synthesis — `narrate-refusals` (OVD-51)
+
+**Measured 2026-12-08.** Silero `v5_5_ru`, voice `eugene` (`tts_voice`), through
+`SileroEngine.synthesize` → `apply_tts`, every render of a series in one process. No video ids:
+the inputs are synthetic sentences.
+
+**Length.** One sentence with no `.!?…`, cut to the exact length from running Russian text.
+Seconds of audio, or "raised" for `Model couldn't generate your text, probably it's too long`:
+
+| text | 600 | 900 | 1000 | 1200 | 1250 | first length that raised |
+|---|---|---|---|---|---|---|
+| A, clauses with commas | 29.95 | 44.79 | 49.60 | 59.62 | 62.26 | 1260 |
+| B, words with no punctuation | 29.25 | 43.55 | 48.31 | 57.99 | 60.40 | 1300 (1260-1290 not probed) |
+| P, a dash, a colon or a semicolon every few words | 39.69 | 59.85 | raised | | | 1000 |
+| A in the voice `baya` | 40.84 | 60.99 | raised | | | 1000 |
+| letters only, no space | 24.80 | 36.98 | | 49.00 | | none up to 1500 (61.15 s) |
+
+- The three lengths the card named, 600, 900 and 1200, all render in `eugene` on running text.
+  The exception first comes at 1260 characters there, and at 1000 in a slow sentence or a slow
+  voice.
+- **The ceiling is a length of AUDIO, about 62 s per call, not a number of characters.** The
+  longest render that succeeded is 62.26 s (A, 1250). Every text that raised would have run to
+  62.6 s or more at its own pace (A at 1260, P at 1000, `baya` at 1000), and 1500 letters with no space
+  render because they take 61.15 s. Forty-character sentences packed into one call hit the same
+  ceiling: 1039 characters render in 58.70 s, 1119 raise.
+- Nothing is lost below the ceiling: text A keeps 20.0-20.1 characters a second from 600 to
+  1250. Past 1000 characters the model warns `Text string is longer than 1000 symbols` and
+  renders all the same.
+- The slowest pace measured is 15 characters a second: 15.04-15.12 for P in `eugene`, 14.69-14.82
+  for A in `baya`.
+
+**Limit chosen: 600 characters per sentence** (`MAX_SENTENCE_CHARS`, `scripts/narrate.py`). At
+15 characters a second that is 40 s, a third under the ceiling, and 400 characters below the
+shortest text that raised. Not rendered: a sentence like P in `baya`; the two slow paces
+multiplied give about 11 characters a second, 54 s at the limit. `split_chunks` packs whole
+sentences up to 450 characters, so only a single sentence can exceed the limit. The 8
+`digests/*.narration.txt` written 2026-11-24 to 2026-11-27 (135 chunks) have no chunk over 447.
+
+**Symbols.** A phrase with the symbol against the same phrase without it; "deleted" means the
+two wavs are byte-identical. Phrases: «Скидка доходит до сорока % от цены.», «Это записано в
+приказе № семь от мая.», «Длина равна двум π на радиус.», «Площадь равна десяти метрам ² по
+плану.», «Смотри § пять этого договора.», «Скорость равна ста километрам / час на трассе.»,
+each also with the symbol glued to the word before or after it.
+
+| symbol | between spaces | glued to a word |
+|---|---|---|
+| `%` | deleted | deleted |
+| `№` | deleted | deleted |
+| `π` | deleted | deleted |
+| `²` | deleted | deleted |
+| `§` | deleted | deleted |
+| `/` | deleted | deleted, and the words fuse: «и/или» is byte-identical to «иили», not to «и или» (1.925 s against 2.150 s) |
+
+- Controls in the same process: the first phrase rendered again after all the others is
+  byte-identical to its first render, and a comma changes the render (2.425 s → 2.5125 s).
+- Deleted in the same run: `"`, «» and parentheses (the 2026-11-24 result again) and the
+  Ukrainian `і`: «мій» renders as «мй», so Cyrillic outside the Russian alphabet is not spoken
+  either.
+- The mechanism is a closed table: `model.symbols` is
+  `_~|!+,-.:;?абвгдежзийклмнопрстуфхцчшщъыьэюяё–… `, and the model strips every other character
+  before synthesis. The em dash is the one measured exception (2026-11-24). **This rules out a
+  list of forbidden symbols**: `unspeakable` checks against the table instead. The 8 narrations
+  above hold no character outside it.
+
 ## Slot fit and compression
 
 ### Slot fit — `slot-fit` (OVD-25)
