@@ -167,12 +167,17 @@ def _num_unit(m: re.Match) -> str:
 # year, 1710 to 2050: "обе 3080-х карты" and "GTX 1080-х" are model numbers. Without the hyphen
 # the letter is a decade ending only before "год…": "10х быстрее" is somebody's Cyrillic
 # multiplier. A decade in front, joined by a dash, takes the same ending: "80-90-х".
+# A number glued to a letter is a model name ("Galaxy S20-е", "A50-х") and never a decade. The
+# first alternative takes it whole, with every number a dash joins to it ("S10-20-х"), and
+# _decade puts it back as written: guarded by a lookbehind alone, the scan would start again
+# at the "20".
 _DECADE_STEMS = ["", "десят", "двадцат", "тридцат", "сороков", "пятидесят",
                  "шестидесят", "семидесят", "восьмидесят", "девяност"]
 _DECADE_ENDINGS = {"х": "ых", "е": "ые"}
 _DECADE_NUM = r"(?:2000|1[7-9][1-9]0|20[1-5]0|[1-9]0)"
 _DECADE_RE = re.compile(
-    rf"(?<![\d.,])(?:({_DECADE_NUM})[-–—])?({_DECADE_NUM})"
+    r"(?<=[A-Za-zА-Яа-яЁё])\d+(?:[-–—]\d+)*"
+    rf"|(?<![\d.,])(?:({_DECADE_NUM})[-–—])?({_DECADE_NUM})"
     r"(?:-([хе])(?![А-Яа-яЁё])|([хе])(?=\s+год))"
 )
 
@@ -189,6 +194,8 @@ def _decade_words(num: str, ending: str) -> str:
 
 def _decade(m: re.Match) -> str:
     first, last = m.group(1), m.group(2)
+    if last is None:                              # the number of a model name
+        return m.group(0)
     ending = _DECADE_ENDINGS[m.group(3) or m.group(4)]
     return "-".join(_decade_words(n, ending) for n in (first, last) if n)
 

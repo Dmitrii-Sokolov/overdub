@@ -231,6 +231,27 @@ def test_model_number_with_a_case_ending_is_not_a_decade():
     assert normalize_for_tts("2050-х") == "две тысячи пятидесятых"
 
 
+def test_number_glued_to_a_letter_is_not_a_decade():
+    # a model name ("Galaxy S20", "A50") keeps the reading it had without the rule, and the
+    # letter stays a word of its own
+    cases = {
+        "S20-е": "эс двадцать-е",
+        "на A50-х": "на эй пятьдесят-х",
+        "S20-х годов": "эс двадцать-х годов",
+        "S20х годах": "эс двадцатьх годах",
+        "Т90-х": "Тдевяносто-х",                      # a Cyrillic letter glues the same way
+        # the number a dash joins to the model is not half a decade range either
+        "S10-20-х": "эс от десять до двадцать-х",
+    }
+    for src, expected in cases.items():
+        got = normalize_for_tts(src)
+        assert got == expected, f"{src!r} -> {got!r}, expected {expected!r}"
+    assert normalize_for_tts("на Galaxy S20-е").endswith(" эс двадцать-е")
+    # a model name in front of a decade, set off by a space or a word, does not switch it off
+    assert normalize_for_tts("PS5 20-х годов") == "пи-эс пять двадцатых годов"
+    assert normalize_for_tts("MP3-плеер 90-х") == "эм-пи три-плеер девяностых"
+
+
 def _run() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0
