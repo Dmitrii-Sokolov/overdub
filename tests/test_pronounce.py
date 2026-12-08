@@ -319,6 +319,13 @@ def test_audit_tells_a_looked_up_reading_from_an_invented_one():
     assert tokens["button"] == {"count": 2, "via": "cmudict", "out": "б+атан", "ids": [0, 1]}
 
 
+def test_audit_reads_a_dotted_token_as_the_normalizer_does():
+    # inside a dotted token .io and .ok are acronym readings, not readings invented from the
+    # spelling; an audit that resolved them alone would report "ио" and "ок", which never ship
+    assert audit_events("Откройте claude.io и res.ok") == [("res", "cmudict", "рейз")]
+    assert normalize_for_tts("claude.io и res.ok") == "клод точка ай-о и рейз точка окей"
+
+
 def test_stress_mark_is_invisible_to_verify():
     """A stress mark must change synthesis and NOTHING else.
 

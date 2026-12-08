@@ -46,6 +46,8 @@ IDEMPOTENT_INPUTS = [
     "Цена $100 или €90 за 3.5 часа.",
     "Бюджет $1,999, объём 10 000 записей, до 1,000,000 строк.",
     "Разгон 3.5-4.5 GHz, рост 10-20% и ось х при 90° севернее.",
+    "Зайдите на claude.ai, откройте skill.md и web3.js, поле transform.position.",
+    "В 90-х, в 1990-е и в 2000-х, в 90х годах было 10х быстрее.",
 ]
 
 
@@ -114,6 +116,84 @@ def test_cyrillic_not_mangled():
     # Celsius letter must not eat the leading letter of the next Russian word
     assert normalize_for_tts("было 90° севернее") == "было девяносто градусов севернее"
     assert normalize_for_tts("при 90°C воды") == "при девяносто градусов цельсия воды"
+
+
+def test_dot_inside_latin_token_is_spoken():
+    # a dot left between two letters reads as a sentence end: a pause and a falling tone mid-phrase
+    glued_dot = re.compile(r"[^\W\d_]\.[^\W\d_]")
+    cases = {
+        "claude.ai": "клод точка эй-ай",          # the acronym reading, not the lowercase "ей"
+        "anthropic.com": "антропик точка ком",
+        "importai.substack.com": "импортей точка субстак точка ком",
+        "steam.io": "стим точка ай-о",
+        "claude.json": "клод точка джейсон",
+        "web3.js": "веб три точка джей-эс",       # a digit inside the token keeps the dot spoken
+        "Зайдите на claude.ai.": "Зайдите на клод точка эй-ай.",
+    }
+    for src, expected in cases.items():
+        got = normalize_for_tts(src)
+        assert got == expected, f"{src!r} -> {got!r}, expected {expected!r}"
+    # every other part reads exactly as the same word standing alone
+    for src in ["skill.md", "transform.position", "i.uv.x"]:
+        got = normalize_for_tts(src)
+        parts = " точка ".join(normalize_for_tts(p) for p in src.split("."))
+        assert got == parts, f"{src!r} -> {got!r}, expected {parts!r}"
+    for src in list(cases) + ["skill.md", "transform.position", "CLAUDE.md и Three.js"]:
+        got = normalize_for_tts(src)
+        assert not glued_dot.search(got), f"{src!r} kept a dot between letters: {got!r}"
+
+
+def test_dot_rule_leaves_numbers_and_initials_alone():
+    assert normalize_for_tts("3.5") == "три целых пять"
+    assert normalize_for_tts("v1.2") == "ви один целых два"
+    # a token of single letters is an abbreviation, not a domain or a field access
+    assert normalize_for_tts("в 9 a.m.") == "в девять эй.эм."
+    assert "точка" not in normalize_for_tts("U.S.")
+
+
+def test_unit_after_range_reads_as_after_one_number():
+    single = normalize_for_tts("4.5 GHz")
+    assert single == "четыре целых пять гигагерца"
+    assert normalize_for_tts("3.5-4.5 GHz") == "от три целых пять до " + single
+    assert normalize_for_tts("10-20 GB") == "от десять до двадцать гигабайт"
+    assert normalize_for_tts("5-10 fps") == "от пять до десять кадров в секунду"
+
+
+def test_percent_range():
+    for src in ["10-20%", "10–20%"]:
+        got = normalize_for_tts(src)
+        assert got == "от десять до двадцать процентов", f"{src!r} -> {got!r}"
+    assert normalize_for_tts("рост 10-21%.") == "рост от десять до двадцать один процент."
+    # a currency sign in front keeps the range rule off: it would strand the sign in the output
+    assert "$" not in normalize_for_tts("$10-20")
+
+
+def test_decades():
+    cases = {
+        "90-х": "девяностых",
+        "90-е": "девяностые",
+        "1990-х": "тысяча девятьсот девяностых",
+        "1950-е годы": "тысяча девятьсот пятидесятые годы",
+        "2010-х": "две тысячи десятых",
+        "2000-х": "двухтысячных",
+        "с 40-х по 60-е": "с сороковых по шестидесятые",
+        "в 90х годах": "в девяностых годах",
+        "90е годы": "девяностые годы",
+    }
+    for src, expected in cases.items():
+        got = normalize_for_tts(src)
+        assert got == expected, f"{src!r} -> {got!r}, expected {expected!r}"
+
+
+def test_decade_rule_leaves_other_shapes_alone():
+    # no hyphen and no "год..." after it: the letter is not a decade ending
+    assert normalize_for_tts("10х быстрее") == "десятьх быстрее"
+    assert "девяностых" not in normalize_for_tts("в 90х раз")
+    # not a round decade: an ordinal ("51-е место"), read as before
+    assert normalize_for_tts("51-е место") == "пятьдесят один-е место"
+    assert normalize_for_tts("300-е место") == "триста-е место"
+    # a longer case ending is another word form
+    assert "девяностых" not in normalize_for_tts("90-ми")
 
 
 def _run() -> int:

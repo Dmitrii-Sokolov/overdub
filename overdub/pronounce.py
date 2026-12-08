@@ -4,7 +4,8 @@ transliteration.
 Pure and deterministic. The tables are module-level data compiled at import; the one piece
 of I/O is data/cmudict.dict, read once, on the first token that gets past the dictionaries
 and letter names — importing this module never opens it. normalize.py
-wires this in as pass 0a (phrases), pass 0b (letter<->digit seams) and the pass-6 token
+wires this in as pass 0a (phrases, then the dots inside dotted tokens), pass 0b
+(letter<->digit seams) and the pass-6 token
 resolver; normalize_for_compare calls normalize_for_tts, so the verify stage and the
 synthesize reseed loop inherit IDENTICAL resolution on both sides automatically.
 
@@ -163,6 +164,29 @@ _LETTER_NAMES = {
 # strictly normalize -> pronounce
 TOKEN_RE = re.compile(r"[A-Za-z]+(?:['’][A-Za-z]+)*")
 ALNUM_BOUNDARY = re.compile(r"(?<=[0-9])(?=[A-Za-z])|(?<=[A-Za-z])(?=[0-9])")
+
+# --- a dot inside a token: domains, file names, field access --------------------
+# claude.ai / skill.md / transform.position. Left in place, the dot reaches the engine between
+# two words with no space and is read as a sentence end: a pause and a falling tone mid-phrase.
+# Every part starts with a letter, so a decimal (3.5, v1.2) is never one; a digit may follow
+# (web3.js). A sentence-final dot has no letter after it and stays punctuation.
+_DOTTED_RE = re.compile(r"[A-Za-z][A-Za-z0-9]*(?:\.[A-Za-z][A-Za-z0-9]*)+")
+
+
+def _dotted_sub(m: re.Match) -> str:
+    parts = m.group(0).split(".")
+    if all(len(p) == 1 for p in parts):       # a.m / U.S: an abbreviation, nobody says its dots
+        return m.group(0)
+    # Domains and identifiers are lowercase by convention, so the case gate that keeps the
+    # word "it" from reading as IT does not apply inside one: .ai, .io and .json are acronyms.
+    return " точка ".join(_ACRONYMS.get(p.upper(), p) for p in parts)
+
+
+def speak_dots(text: str) -> str:
+    """Replace the dots inside dotted tokens with the word; parts that are not acronyms are
+    left as written for the token resolver."""
+    return _DOTTED_RE.sub(_dotted_sub, text)
+
 
 # --- rule fallback: ordered left-to-right practical-transcription scanner ------
 # At each cursor position the FIRST matching rule wins and the cursor advances by the
@@ -420,7 +444,7 @@ def audit_events(text: str) -> list[tuple[str, str, str]]:
     looked up, kept apart so the invented count does not swallow it. AUDIT-ONLY (translate
     writes pronounce_audit.json from this; the run report reads back counts, never
     readings): congruence with normalize's numeric passes is not required."""
-    t = ALNUM_BOUNDARY.sub(" ", replace_phrases(text))
+    t = ALNUM_BOUNDARY.sub(" ", speak_dots(replace_phrases(text)))
     events: list[tuple[str, str, str]] = []
     for m in TOKEN_RE.finditer(t):
         via, spoken = _resolve(m.group(0))

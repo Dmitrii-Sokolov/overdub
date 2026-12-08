@@ -161,6 +161,30 @@ def _num_unit(m: re.Match) -> str:
     return f"{_spell_decimal(num_str)} {few}"      # decimal -> genitive singular-ish
 
 
+# --- decades: "90-х" / "1990-е" -> an ordinal in the plural ---------------------
+# Only the tens of a century and 2000 are read; any other number keeps its tail as written
+# ("51-е место" is an ordinal, "1800-х" has no stem here). Without the hyphen the letter is a
+# decade ending only before "год…": "10х быстрее" is somebody's Cyrillic multiplier.
+_DECADE_STEMS = ["", "десят", "двадцат", "тридцат", "сороков", "пятидесят",
+                 "шестидесят", "семидесят", "восьмидесят", "девяност"]
+_DECADE_ENDINGS = {"х": "ых", "е": "ые"}
+_DECADE_RE = re.compile(
+    r"(?<![\d.,])(2000|(?:[1-9]\d)?[1-9]0)"
+    r"(?:-([хе])(?![А-Яа-яЁё])|([хе])(?=\s+год))"
+)
+
+
+def _decade(m: re.Match) -> str:
+    ending = _DECADE_ENDINGS[m.group(2) or m.group(3)]
+    if m.group(1) == "2000":
+        return "двухтысячн" + ending
+    century, tens = divmod(int(m.group(1)), 100)
+    words = _DECADE_STEMS[tens // 10] + ending
+    if century:                                   # a year is "тысяча девятьсот", not "одна тысяча"
+        words = _n2w(century * 100).removeprefix("одна ") + " " + words
+    return words
+
+
 # separators used for grouped thousands: NBSP, narrow-NBSP, thin space, regular space
 _GROUP_SEP = re.compile(r"(?<=\d)[    ](?=\d{3}(?!\d))")
 _GROUP_COMMA = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
@@ -211,12 +235,18 @@ def normalize_for_tts(text: str) -> str:
     # 0a. multiword names on RAW text: phrase keys may contain digits/apostrophes/hyphens,
     #     so this MUST precede every numeric pass; outputs are Cyrillic => inert downstream
     t = pronounce.replace_phrases(t)
+    #     then the dots inside dotted tokens (claude.ai, web3.js), while the token is still whole:
+    #     the numeric passes below would split it at its digits
+    t = pronounce.speak_dots(t)
 
     # 0. collapse grouped thousands so MAGNITUDE survives (BEFORE any number pass):
     #    "10 000"/"1 000 000" (space-grouped) and "1,999"/"1,000,000" (English comma-grouped).
     #    Guard (?!\d) restricts to exactly-3-digit groups so a decimal comma ("3,5") is left alone.
     t = _GROUP_SEP.sub("", t)
     t = _GROUP_COMMA.sub("", t)
+
+    # 0c. decades, before the range pass can take "80-90" out of "80-90-х"
+    t = _DECADE_RE.sub(_decade, t)
 
     # 1. symbolic / shorthand (must run before bare-number spelling consumes the digits).
     #    Multiplier classes are Latin-only (x/X/×): Cyrillic 'х' collides with real words
@@ -226,8 +256,6 @@ def normalize_for_tts(text: str) -> str:
                lambda m: f"в {_n2w(int(m.group(1)))} {_plural(int(m.group(1)), 'раз', 'раза', 'раз')}", t)
     t = re.sub(r"(?<![A-Za-zА-Яа-я])(\d+)\s?[xX×](?![A-Za-zА-Яа-я0-9])",
                lambda m: f"в {_n2w(int(m.group(1)))} {_plural(int(m.group(1)), 'раз', 'раза', 'раз')}", t)
-    t = re.sub(r"(\d+[.,]\d+)\s?%", lambda m: f"{_spell_decimal(m.group(1))} процента", t)
-    t = re.sub(r"(\d+)\s?%", lambda m: f"{_n2w(int(m.group(1)))} {_plural(int(m.group(1)), 'процент', 'процента', 'процентов')}", t)
     t = re.sub(r"\$\s?(\d+[.,]\d+)", lambda m: f"{_spell_decimal(m.group(1))} доллара", t)
     t = re.sub(r"\$\s?(\d+)", lambda m: f"{_n2w(int(m.group(1)))} {_plural(int(m.group(1)), 'доллар', 'доллара', 'долларов')}", t)
     t = re.sub(r"(\d+)\s?\$", lambda m: f"{_n2w(int(m.group(1)))} {_plural(int(m.group(1)), 'доллар', 'доллара', 'долларов')}", t)
@@ -245,9 +273,15 @@ def normalize_for_tts(text: str) -> str:
     #     semantics on resolutions/grids. Units unaffected: _UNIT_RE tolerates the space.
     t = pronounce.ALNUM_BOUNDARY.sub(" ", t)
 
-    # 2. numeric range (decimal-aware, boundary-guarded): "10-20" / "3.5-4.5" -> "от … до …"
+    # 2. numeric range (decimal-aware, boundary-guarded): "10-20" / "3.5-4.5" -> "от … до …".
+    #    The second number stays in digits: what follows it (a percent sign, a unit, nothing)
+    #    is then read by the same pass that reads it after a single number.
     t = re.sub(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s?[-–—]\s?(\d+(?:[.,]\d+)?)(?![\d.,])",
-               lambda m: f"от {_spell_num(m.group(1))} до {_spell_num(m.group(2))}", t)
+               lambda m: f"от {_spell_num(m.group(1))} до {m.group(2)}", t)
+
+    # 2b. percent, after the range so that "10-20%" is a range of percents
+    t = re.sub(r"(\d+[.,]\d+)\s?%", lambda m: f"{_spell_decimal(m.group(1))} процента", t)
+    t = re.sub(r"(\d+)\s?%", lambda m: f"{_n2w(int(m.group(1)))} {_plural(int(m.group(1)), 'процент', 'процента', 'процентов')}", t)
 
     # 3. number + unit (before bare numbers)
     t = _UNIT_RE.sub(_num_unit, t)
