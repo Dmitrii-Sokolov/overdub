@@ -605,7 +605,10 @@ $t0 = Get-Date
   only written again — every build rewrites it — is still a match. A video whose text changed
   (step 2 built a different `translation.json`) is rebuilt: the source is fetched again and the
   dub is synthesized, separated and muxed from the new text. A workdir shipped before the
-  fingerprint existed is skipped as well, and its line says the fingerprint was recorded now.
+  fingerprint existed is skipped as well, and its line says the fingerprint was recorded now:
+  the translation on disk is TAKEN as the text of that dub, with nothing to check it against. If
+  that video was re-translated after its dub shipped and before this line first appeared for it,
+  the dub is still the old text's and nothing else will say so — rebuild it with `--force`.
   Three things the skip does not do:
   - it does not reach step 1. `--only download transcribe diarize` leaves the stage gates as
     they are, so that command fetches the source of every shipped video in the queue again, and

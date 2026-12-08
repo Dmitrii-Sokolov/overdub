@@ -182,7 +182,9 @@ diverge from it.
   `drained`, after its build and without a tail or a mux). `translate.pending`
   outranks the skip. A stamp written before the fingerprint has no such key: that
   workdir is skipped too, and the fingerprint of the translation it holds is
-  written into the stamp. The stage gates themselves were NOT taught that such a
+  written into the stamp — taken on trust, so one re-translated between its mux
+  and that first skip keeps the old dub under the new text's fingerprint, and
+  only `--force` rebuilds it. The stage gates themselves were NOT taught that such a
   workdir is finished: `download` and `synthesize` read as not done, so a planned
   run over a CHANGED translation, and an `--only` list that names those stages,
   fetch the source again and rebuild the dub from `translation.json`, while
