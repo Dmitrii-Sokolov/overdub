@@ -185,6 +185,15 @@ def _decade(m: re.Match) -> str:
     return words
 
 
+def _range(m: re.Match) -> str:
+    first, dash, second = m.groups()
+    # "у Pixel 11 — 34%": a dash set off by spaces in front of a percentage separates a name
+    # from its share. Read as a range it would make the name's number the lower bound.
+    if dash[0].isspace() and dash[-1].isspace() and m.string[m.end():].lstrip().startswith("%"):
+        return m.group(0)
+    return f"от {_spell_num(first)} до {second}"
+
+
 # separators used for grouped thousands: NBSP, narrow-NBSP, thin space, regular space
 _GROUP_SEP = re.compile(r"(?<=\d)[    ](?=\d{3}(?!\d))")
 _GROUP_COMMA = re.compile(r"(?<=\d),(?=\d{3}(?!\d))")
@@ -276,8 +285,7 @@ def normalize_for_tts(text: str) -> str:
     # 2. numeric range (decimal-aware, boundary-guarded): "10-20" / "3.5-4.5" -> "от … до …".
     #    The second number stays in digits: what follows it (a percent sign, a unit, nothing)
     #    is then read by the same pass that reads it after a single number.
-    t = re.sub(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s?[-–—]\s?(\d+(?:[.,]\d+)?)(?![\d.,])",
-               lambda m: f"от {_spell_num(m.group(1))} до {m.group(2)}", t)
+    t = re.sub(r"(?<![\d.,])(\d+(?:[.,]\d+)?)(\s?[-–—]\s?)(\d+(?:[.,]\d+)?)(?![\d.,])", _range, t)
 
     # 2b. percent, after the range so that "10-20%" is a range of percents
     t = re.sub(r"(\d+[.,]\d+)\s?%", lambda m: f"{_spell_decimal(m.group(1))} процента", t)

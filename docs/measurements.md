@@ -449,24 +449,28 @@ subtracts them. The 12 `runaway` flags of the same queue are voiced too; 3 sampl
 
 **Corpus diff, 2026-12-08.** `normalize_for_tts` before and after the card over every distinct
 `text_ru` of the 928 `work/*/translation.json` (the spoken side of `[[written|spoken]]`; the
-corpus mixes eras): 302784 sentences, 2168 changed. Every changed sentence holds one of the three
-shapes the card names — 1881 a dotted Latin token, 233 a decade, 52 a range before `%` or a unit,
-2 hold two of them — and no output keeps an ASCII letter or digit. What it showed beside the
-criteria:
+corpus mixes eras): 302784 sentences, 2166 changed. Every changed sentence holds one of the three
+shapes the card names — 1881 a dotted Latin token, 233 a decade, 50 a range before `%` or a unit,
+2 hold two of them — and no output keeps an ASCII letter or digit. Every count below is over
+those distinct sentences too. What it showed beside the criteria:
 
 - **The acronym case gate is lifted inside a dotted token**, and that is most of what changes
-  beyond the dot itself: `io` 270 part occurrences (`builder.io`, `itch.io`), `ai` 64, `json` 23,
-  `ok` 8 (`res.ok`), `id` 7. One lift is wrong: `it` in "build it.io", an ASR split of a domain.
+  beyond the dot itself. Parts it reads as acronyms that were not already upper-case: `io` 270
+  (`builder.io`, `itch.io`), `ai` 66, `json` 23, `tv` 8, `ok` 8 (`res.ok`), `id` 7, `url` 1,
+  `it` 1. The `it` is the one wrong lift: "build it.io", an ASR split of a domain.
 - **A token whose parts are all single letters is left as it was** — 24 occurrences, 10 of them
   `a.m` / `p.m`, the rest initials and abbreviations (`I.O`, `N.L`, `M.E.T`) and two field
   accesses (`p.x`, `p.y`). Their dots still reach the engine.
-- **`2000-х` is the third most frequent of 291 `<number>-х` / `-е` occurrences** (25, after `90-х`
-  at 65 and `80-х` at 27), which is why it has a stem of its own. The round hundreds (`1800-х`,
+- **`2000-х` is the third most frequent of 289 `<number>-х` / `-е` occurrences** (24, after `90-х`
+  at 64 and `80-х` at 27), which is why it has a stem of its own. The round hundreds (`1800-х`,
   `1700-х`, `1600-е`, `1400-х`, `1900-х`: 8 together) have none and keep the tail, as do the
   ordinals the rule must not touch (`51-е`, `14-е`, `300-е место`). The hyphenless `90х` form
   does not occur in `text_ru` at all.
-- **The range rule also takes a spaced dash**: "У 11799 — 2%" now reads "от … до два процента".
-  One sentence in the corpus; the same rule already read "10 — 20" that way before the card.
+- **A dash set off by spaces in front of a percentage is punctuation, 2 of 2**: "у Pixel 11 —
+  34%" and "У 11 799 — 2%". Read as a range of percents both come out "от … до …", which is
+  why `normalize._range` leaves that one shape alone. Without the percent sign the range rule
+  takes a spaced dash as it did before the card: 7 sentences, 2 of them ranges ("в 1980 — 2014
+  годах") and 5 not ("Cyberpunk 2077 — 73 кадра в секунду").
 
 ### Phoneme transliteration from CMUdict — `cmudict-transliteration` (OVD-12)
 

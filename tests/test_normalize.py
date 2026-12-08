@@ -166,6 +166,9 @@ def test_percent_range():
     assert normalize_for_tts("рост 10-21%.") == "рост от десять до двадцать один процент."
     # a currency sign in front keeps the range rule off: it would strand the sign in the output
     assert "$" not in normalize_for_tts("$10-20")
+    # a dash set off by spaces is punctuation here: "the eleventh has 34%", not "from 11 to 34%"
+    assert (normalize_for_tts("у модели 11 — 34%, у другой — 17%")
+            == "у модели одиннадцать — тридцать четыре процента, у другой — семнадцать процентов")
 
 
 def test_decades():
