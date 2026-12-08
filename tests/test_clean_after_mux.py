@@ -10,11 +10,14 @@ source_bed.wav, dub_ru.wav and segments/. The failure classes this pins:
   THE 2026-08-04 SHAPE — a manifest left behind without its unit wavs: synthesize fast-skips on
     it and the next assemble writes a dub of silence. The manifest goes with the wavs, so
     synthesize is not done and a planned run renders the units again.
-  A DUB-LESS CONTAINER OVER THE EXPORT — with source.mkv gone the video source is output.mkv
-    itself, read back as picture + first audio track. Re-muxing it with no dub on disk would
-    replace the only copy of the dub.
-  A STAGE THAT CANNOT COPE — the transcript pass, the report and the bed separation all meet a
-    workdir without its sources.
+  A DUB-LESS CONTAINER OVER THE EXPORT — after the cleanup the dub exists only inside
+    output.mkv. Re-muxing with no dub on disk would replace the only copy of it.
+  OUTPUT.MKV READ AS A SOURCE — its duration is that of its longest track, and the dub can
+    outlast the original, so a bed cut to it ends in silence. mux and separate read source.mkv
+    and nothing else: without it they refuse before writing, and the rebuild of a cleaned
+    workdir is a planned run that fetches the source again.
+  A STAGE THAT CANNOT COPE — the transcript pass and the report both meet a workdir without its
+    sources.
 """
 
 from __future__ import annotations
@@ -34,13 +37,16 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from overdub import cli, queueview, runreport, workdir                # noqa: E402
 from overdub.config import Config                                    # noqa: E402
-from overdub.pipeline import Context, run_pipeline                   # noqa: E402
+from overdub.pipeline import Context, Session, run_pipeline          # noqa: E402
+from overdub.stages import all_stages                                # noqa: E402
 from overdub.stages import download as download_mod                  # noqa: E402
 from overdub.stages import mux as mux_mod                            # noqa: E402
 from overdub.stages import separate as separate_mod                  # noqa: E402
 from overdub.stages.assemble import AssembleStage                    # noqa: E402
 from overdub.stages.mux import MuxStage                              # noqa: E402
 from overdub.stages.synthesize import SynthesizeStage                # noqa: E402
+from overdub.stages.transcribe import TranscribeStage                # noqa: E402
+from overdub.stages.translate import TranslateStage                  # noqa: E402
 from overdub.stages.verify import VerifyStage                        # noqa: E402
 from overdub.workdir import WorkDir                                  # noqa: E402
 
@@ -137,6 +143,44 @@ def _fake_media(monkeypatch) -> SimpleNamespace:
     monkeypatch.setattr(mux_mod.host, "pin", lambda _proc, _mask: False)
     monkeypatch.setattr(mux_mod.subprocess, "Popen", Encode)
     return seen
+
+
+def _fake_tools(monkeypatch) -> list[list[str]]:
+    """Every subprocess.run a stage makes, faked; returns the argv list it fills. yt-dlp writes
+    the container it was asked for and its sidecar, ffprobe answers six seconds, demucs writes
+    one stem per input, ffmpeg writes its output file."""
+    calls: list[list[str]] = []
+
+    def run(argv, **kw):
+        argv = [str(a) for a in argv]
+        calls.append(argv)
+        tool = Path(argv[0]).stem
+        if "demucs.separate" in argv:
+            stem = Path(argv[argv.index("-o") + 1]) / "htdemucs" / Path(argv[-1]).stem
+            stem.mkdir(parents=True, exist_ok=True)
+            (stem / "no_vocals.wav").write_bytes(b"bed")
+        elif tool == "yt-dlp":
+            media = Path(argv[argv.index("-o") + 1])
+            media.write_bytes(b"video")
+            (media.parent / "source.info.json").write_text(TEXT["source.info.json"],
+                                                           encoding="utf-8")
+        elif tool == "ffprobe":
+            return SimpleNamespace(stdout="6.0\n")
+        elif tool == "ffmpeg":
+            Path(argv[-1]).write_bytes(b"RIFFfake")
+        return subprocess.CompletedProcess(argv, 0)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(mux_mod.shutil, "which", lambda name: name)
+    monkeypatch.setattr(download_mod, "_tool_exe", lambda name: name)
+    return calls
+
+
+def _scratch(work: WorkDir) -> list[str]:
+    """What mux and separate write on the way to their artifact, if any of it is on disk."""
+    names = ("_mix_dub48.wav", "_mix_orig48.wav", "_mix_bed48.wav", "_mix_ru.wav",
+             "output.mkv.tmp", "source_full.wav", "_parts", "_demucs", "_bed.wav")
+    return [name for name in names if (work.root / name).exists()]
 
 
 def _cleaned(td: str, monkeypatch, cfg: Config | None = None) -> tuple[Context, SimpleNamespace]:
@@ -246,6 +290,43 @@ def test_a_cleaned_workdir_has_no_done_synthesis_and_a_planned_run_builds_a_real
         assert MuxStage().done(ctx) is False               # the rebuilt dub is newer: re-mux
 
 
+def test_a_planned_run_over_a_cleaned_workdir_fetches_the_source_and_rebuilds_the_dub(
+        monkeypatch) -> None:
+    def never(self, ctx):
+        raise AssertionError(f"{self.name} ran over a workdir whose text is on disk")
+
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td, atempo_floor=1.0, dub_lowpass_hz=0, demucs_python=Path(sys.executable))
+        ctx, seen = _cleaned(td, monkeypatch, cfg)
+        text = {n: (ctx.work.root / n).read_bytes()
+                for n in ("sentences.json", "translation.json")}
+        gates = {st.name: st.done(ctx) for st in all_stages(cfg)}
+        assert gates["download"] is False and gates["synthesize"] is False
+        assert gates["transcribe"] is True and gates["translate"] is True
+
+        calls = _fake_tools(monkeypatch)
+        engine = _Engine(cfg.tts_sample_rate)
+        monkeypatch.setattr(Session, "tts_engine", lambda self, _cfg: engine)
+        monkeypatch.setattr(TranscribeStage, "run", never)
+        monkeypatch.setattr(TranslateStage, "run", never)
+        seen.extracted.clear()
+
+        cli._run_one(URL, cfg, force=False, only=None)     # `-m overdub <url>`, no --only
+
+        assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+        assert engine.calls == ["Один.", "Два."]
+        bed = next(c for c in calls if c[0] == "ffmpeg" and c[-1].endswith("source_full.wav"))
+        assert bed[bed.index("-i") + 1] == str(ctx.work.source_video)
+        argv = seen.encodes[-1]
+        assert argv[argv.index("-i") + 1] == str(ctx.work.source_video)
+        assert seen.extracted == ["dub_ru.wav", "source.mkv", "source_bed.wav"]
+        assert ctx.work.output.read_bytes() == b"muxed 2"
+        stamp = json.loads(ctx.work.report.read_text(encoding="utf-8"))["mux"]
+        assert stamp["tracks"]["dub"] is True
+        assert {n: (ctx.work.root / n).read_bytes() for n in text} == text
+        assert _present(ctx.work) == []                    # and cleaned again
+
+
 def test_assemble_alone_on_a_cleaned_workdir_is_skipped_not_degraded(monkeypatch) -> None:
     # without the manifest it would write source-timed subtitles and stamp the shipped dub
     # `no_synthesis`
@@ -270,34 +351,29 @@ def test_assemble_still_degrades_where_no_dub_was_ever_shipped() -> None:
         assert AssembleStage().done(ctx) is False
 
 
-# --- re-mux with output.mkv as the video source -----------------------------------------
-def test_a_remux_without_source_mkv_takes_picture_and_original_from_output_mkv(
-        monkeypatch) -> None:
+# --- a re-mux never reads output.mkv ----------------------------------------------------
+def test_a_remux_without_source_mkv_refuses_and_names_the_download(monkeypatch) -> None:
+    # the dub was rebuilt on a cleaned workdir with no fetch: output.mkv holds a picture and an
+    # original track, and mux still does not take them from there
     with tempfile.TemporaryDirectory() as td:
         ctx, seen = _cleaned(td, monkeypatch)
         assert seen.extracted == ["dub_ru.wav", "source.mkv", "source_bed.wav"]
-        _write_dub(ctx.work)                               # the dub was rebuilt; no source.mkv
+        _write_dub(ctx.work)
         seen.extracted.clear()
-        MuxStage().run(ctx)
-
-        argv = seen.encodes[-1]
-        output = str(ctx.work.output)
-        assert argv[argv.index("-i") + 1] == output        # input 0 is the previous container
-        maps = [argv[i + 1] for i, tok in enumerate(argv) if tok == "-map"]
-        assert maps[:2] == ["0:v:0", "0:a:0"]              # its picture and its ORIGINAL track
-        assert argv[argv.index("-c:v") + 1] == "copy"      # never re-encoded
-        assert argv[-1] == output + ".tmp"                 # written beside it, then swapped in
-        assert seen.extracted == ["dub_ru.wav", "output.mkv", "source_bed.wav"]
-        assert ctx.work.output.read_bytes() == b"muxed 2"
-        assert _present(ctx.work) == []                    # and cleaned again
+        with pytest.raises(RuntimeError, match="run download"):
+            MuxStage().run(ctx)
+        assert seen.extracted == [] and len(seen.encodes) == 1     # refused before any read
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+        assert _scratch(ctx.work) == []
+        assert _present(ctx.work) == ["source_bed.wav", "dub_ru.wav", "segments"]  # nothing cleaned
 
 
 def test_the_extraction_names_the_first_audio_track(monkeypatch) -> None:
-    # in our own output.mkv the dub is the default track, and an unmapped read follows that
-    # flag: the "original" under the new dub would be the previous mix
+    # a:0 is the track mux_args ships as the original, so the loudness reference and the duck
+    # base are read from that same track whatever else the container carries
     calls: list[list[str]] = []
     monkeypatch.setattr(mux_mod.subprocess, "run", lambda argv, **kw: calls.append(list(argv)))
-    mux_mod._extract("output.mkv", "orig.wav")
+    mux_mod._extract("source.mkv", "orig.wav")
     argv = calls[0]
     assert argv[argv.index("-map") + 1] == "0:a:0"
     assert argv.index("-i") < argv.index("-map") < len(argv) - 1
@@ -310,11 +386,26 @@ def test_a_remux_with_no_dub_on_disk_refuses_to_replace_the_dubbed_export(monkey
             MuxStage().run(ctx)                            # what --force --only mux would do
         assert len(seen.encodes) == 1                      # refused before any encode
         assert ctx.work.output.read_bytes() == b"muxed 1"
+        assert _scratch(ctx.work) == []
 
-        ctx.work.report.unlink()                           # no stamp: unknown is not "dub-less"
-        with pytest.raises(RuntimeError, match="dub-less container"):
+        ctx.work.report.unlink()                           # no stamp left to say it was cleaned:
+        with pytest.raises(RuntimeError, match="run download"):    # no source.mkv, so still no mux
             MuxStage().run(ctx)
+        assert len(seen.encodes) == 1
         assert ctx.work.output.read_bytes() == b"muxed 1"
+
+
+def test_the_refusal_on_a_cleaned_workdir_sends_the_rebuild_through_a_planned_run(
+        monkeypatch) -> None:
+    # neither source.mkv nor the dub is here, and one message has to cover both: the fetch comes
+    # first, and a stage list that leaves it out cannot rebuild this dub
+    with tempfile.TemporaryDirectory() as td:
+        ctx, _seen = _cleaned(td, monkeypatch)
+        with pytest.raises(RuntimeError) as refusal:
+            MuxStage().run(ctx)
+        text = str(refusal.value)
+        assert "download" in text and "without --only" in text
+        assert "--only synthesize" not in text
 
 
 def test_a_refetched_source_mkv_does_not_reopen_the_dubless_remux(monkeypatch) -> None:
@@ -364,8 +455,9 @@ def test_a_dub_deleted_by_hand_beside_its_manifest_still_drops_the_track(monkeyp
         assert stamp["tracks"]["dub"] is False
 
 
-def test_a_dubless_export_is_still_remuxed_from_itself(monkeypatch) -> None:
-    # the stamp says this container never carried a dub, so there is nothing to lose
+def test_a_dubless_export_is_not_remuxed_from_itself(monkeypatch) -> None:
+    # nothing to lose here, the stamp says this container never carried a dub — and still
+    # output.mkv is not a source: one rule for every workdir without source.mkv
     seen = _fake_media(monkeypatch)
     with tempfile.TemporaryDirectory() as td:
         ctx = _ctx(td)
@@ -373,13 +465,14 @@ def test_a_dubless_export_is_still_remuxed_from_itself(monkeypatch) -> None:
         ctx.work.en_srt.write_text(TEXT["en.srt"], encoding="utf-8")
         MuxStage().run(ctx)
         ctx.work.source_video.unlink()
-        MuxStage().run(ctx)
-        argv = seen.encodes[-1]
-        assert argv[argv.index("-i") + 1] == str(ctx.work.output)
-        assert ctx.work.output.read_bytes() == b"muxed 2"
+        with pytest.raises(RuntimeError, match="run download"):
+            MuxStage().run(ctx)
+        assert len(seen.encodes) == 1
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+        assert _scratch(ctx.work) == []
 
 
-def test_mux_with_neither_container_still_names_the_download(monkeypatch) -> None:
+def test_mux_with_no_source_mkv_at_all_names_the_download(monkeypatch) -> None:
     _fake_media(monkeypatch)
     with tempfile.TemporaryDirectory() as td, pytest.raises(RuntimeError, match="run download"):
         MuxStage().run(_ctx(td))
@@ -430,6 +523,55 @@ def test_a_cleaned_workdir_is_a_run_and_its_report_keeps_the_fetched_size(monkey
         assert "low_resolution_360p" in run["degraded"]
 
 
+def _reported(run: dict) -> dict:
+    """What a recomputed run.json may not move once the sources are gone."""
+    return {"video_sec": run["timings"]["video_sec"],
+            "video_sec_source": run["timings"]["video_sec_source"],
+            "width": run["download"]["width"], "height": run["download"]["height"],
+            "degraded": run["degraded"]}
+
+
+def test_run_json_recomputed_on_a_cleaned_workdir_keeps_duration_size_and_degraded(
+        monkeypatch) -> None:
+    def no_probe(*args, **kw):
+        raise AssertionError(f"a media probe was run: {args}")
+
+    with tempfile.TemporaryDirectory() as td:
+        ctx, _seen = _cleaned(td, monkeypatch, _cfg(td, clean_after_mux=False))
+        before = _reported(runreport.build_run_report(ctx.work, ctx.cfg))   # sources on disk
+        assert before == {"video_sec": 6.0, "video_sec_source": "info_json",
+                          "width": 640, "height": 360, "degraded": ["low_resolution_360p"]}
+        ctx.work.clean_after_mux()
+        assert _present(ctx.work) == []
+        monkeypatch.setattr(workdir, "probe_video_size", no_probe)
+        monkeypatch.setattr(runreport.subprocess, "run", no_probe)
+        assert _reported(runreport.build_run_report(ctx.work, ctx.cfg)) == before
+        assert _reported(runreport.build_run_report(ctx.work, ctx.cfg)) == before
+
+
+def test_the_duration_is_never_probed_from_output_mkv(monkeypatch) -> None:
+    # its format duration is that of its longest track, and the dub can outlast the original
+    asked: list[str] = []
+
+    def ffprobe(argv, **kw):
+        asked.append(Path(argv[-1]).name)
+        return SimpleNamespace(stdout="9.5\n")
+
+    with tempfile.TemporaryDirectory() as td:
+        ctx, _seen = _cleaned(td, monkeypatch)
+        ctx.work.info_json.write_text(json.dumps({"title": "T", "width": 640, "height": 360}),
+                                      encoding="utf-8")     # a sidecar that names no duration
+        monkeypatch.setattr(runreport.subprocess, "run", ffprobe)
+        timings = runreport.build_run_report(ctx.work, ctx.cfg)["timings"]
+        assert asked == []
+        assert (timings["video_sec"], timings["video_sec_source"]) == (5.0, "sentences")
+
+        ctx.work.source_video.write_bytes(b"video")        # the source itself is still probed
+        timings = runreport.build_run_report(ctx.work, ctx.cfg)["timings"]
+        assert asked == ["source.mkv"]
+        assert (timings["video_sec"], timings["video_sec_source"]) == (9.5, "ffprobe")
+
+
 def test_the_size_probe_reads_output_mkv_once_source_mkv_is_gone(monkeypatch) -> None:
     asked: list[str] = []
 
@@ -449,60 +591,58 @@ def test_the_size_probe_reads_output_mkv_once_source_mkv_is_gone(monkeypatch) ->
     assert asked == ["output.mkv", "source.mkv"]
 
 
-def _separate(td: str, *, container: str | None) -> list[list[str]]:
-    """Run SeparateStage with every subprocess faked over a workdir holding only `container`."""
-    cfg = _cfg(td, demucs_python=Path(sys.executable))
-    ctx = _ctx(td, cfg)
-    if container:
-        (ctx.work.root / container).write_bytes(b"")
-    calls: list[list[str]] = []
-
-    def fake_run(argv, **kw):
-        calls.append([str(a) for a in argv])
-        if argv[0] == "ffprobe":
-            return SimpleNamespace(stdout="600.0\n")
-        if "demucs.separate" in argv:
-            bed = (Path(argv[argv.index("-o") + 1]) / "htdemucs" / Path(argv[-1]).stem
-                   / "no_vocals.wav")
-            bed.parent.mkdir(parents=True, exist_ok=True)
-            bed.write_bytes(b"")
-        return None
-
-    real_run, real_which = separate_mod.subprocess.run, separate_mod.shutil.which
-    separate_mod.subprocess.run = fake_run
-    separate_mod.shutil.which = lambda name: name
-    try:
-        separate_mod.SeparateStage().run(ctx)
-    finally:
-        separate_mod.subprocess.run, separate_mod.shutil.which = real_run, real_which
-    return calls
+def _separate_ctx(td: str, *containers: str) -> Context:
+    """A workdir holding only `containers`, for a SeparateStage whose demucs venv "exists"."""
+    ctx = _ctx(td, _cfg(td, demucs_python=Path(sys.executable)))
+    for name in containers:
+        (ctx.work.root / name).write_bytes(b"")
+    return ctx
 
 
-def test_separate_builds_the_bed_from_the_original_track_of_output_mkv() -> None:
+def test_separate_builds_the_bed_from_the_first_audio_track_of_source_mkv(monkeypatch) -> None:
+    calls = _fake_tools(monkeypatch)
     with tempfile.TemporaryDirectory() as td:
-        calls = _separate(td, container="output.mkv")
-        output = str(WorkDir.for_url(URL, Path(td)).output)
+        ctx = _separate_ctx(td, "source.mkv", "output.mkv")
+        separate_mod.SeparateStage().run(ctx)
+        source = str(ctx.work.source_video)
+        assert ctx.work.source_bed.read_bytes() == b"bed"
     probe = next(c for c in calls if c[0] == "ffprobe")
     ffmpeg = next(c for c in calls if c[0] == "ffmpeg")
-    assert probe[-1] == output
-    assert ffmpeg[ffmpeg.index("-i") + 1] == output
-    assert ffmpeg[ffmpeg.index("-map") + 1] == "0:a:0"     # the original, not the default dub
+    assert probe[-1] == source                             # the plan is cut to the source's length
+    assert ffmpeg[ffmpeg.index("-i") + 1] == source
+    assert ffmpeg[ffmpeg.index("-map") + 1] == "0:a:0"     # the track mux ships as the original
 
 
-def test_a_chunked_extraction_names_the_original_track_too(monkeypatch) -> None:
+def test_a_chunked_extraction_names_the_first_audio_track_too(monkeypatch) -> None:
     calls: list[list[str]] = []
     monkeypatch.setattr(separate_mod.subprocess, "run",
                         lambda argv, **kw: calls.append([str(a) for a in argv]))
     with tempfile.TemporaryDirectory() as td:
-        separate_mod._extract_chunks(Path(td) / "output.mkv", Path(td) / "_parts",
+        separate_mod._extract_chunks(Path(td) / "source.mkv", Path(td) / "_parts",
                                      [(0.0, 10.0), (5.0, 20.0)])
     assert [c[c.index("-map") + 1] for c in calls] == ["0:a:0", "0:a:0"]
     assert all(c.index("-i") < c.index("-map") < len(c) - 1 for c in calls)
 
 
-def test_separate_with_neither_container_still_names_the_download() -> None:
-    with tempfile.TemporaryDirectory() as td, pytest.raises(RuntimeError, match="run download"):
-        _separate(td, container=None)
+def test_separate_without_source_mkv_refuses_and_names_the_download(monkeypatch) -> None:
+    # output.mkv is as long as its longest track, and a dub that outlasts the original would
+    # stretch the chunk plan and pad the bed with silence
+    calls = _fake_tools(monkeypatch)
+    with tempfile.TemporaryDirectory() as td:
+        ctx = _separate_ctx(td, "output.mkv")
+        with pytest.raises(RuntimeError, match="run download"):
+            separate_mod.SeparateStage().run(ctx)
+        assert calls == []                                 # refused before any probe or decode
+        assert not ctx.work.source_bed.exists() and _scratch(ctx.work) == []
+        assert ctx.work.output.read_bytes() == b""
+
+
+def test_separate_with_no_container_at_all_names_the_download(monkeypatch) -> None:
+    calls = _fake_tools(monkeypatch)
+    with tempfile.TemporaryDirectory() as td:
+        with pytest.raises(RuntimeError, match="run download"):
+            separate_mod.SeparateStage().run(_separate_ctx(td))
+    assert calls == []
 
 
 if __name__ == "__main__":

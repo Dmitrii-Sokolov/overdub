@@ -162,8 +162,9 @@ def _ffprobe_duration(work):
     non-numeric output) just returns None and the caller falls through to the sentences bound."""
     if not shutil.which("ffprobe"):
         return None
-    # output.mkv is all that is left to probe once the post-mux cleanup took the two sources
-    for f in (work.source_audio, work.source_video, work.output):
+    # Never output.mkv, though it is the one media file a workdir cleaned after mux still holds:
+    # a container's duration is that of its longest track, and the dub can outlast the original.
+    for f in (work.source_audio, work.source_video):
         try:
             if not f.exists():
                 continue

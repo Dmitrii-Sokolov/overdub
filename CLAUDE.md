@@ -162,21 +162,29 @@ diverge from it.
 - **The binaries live until the dub ships, the text stays** (`clean_after_mux`,
   default on). A mux that shipped the dub deletes `source.mkv`, `source.wav`,
   `source_bed.wav`, `dub_ru.wav` and `segments/` with its manifest
-  (`WorkDir.clean_after_mux`); a mux without a dub deletes nothing. From then on
-  `output.mkv` is the only copy of the picture and the original audio, and
-  `WorkDir.video_container` is what mux, separate and the size report read it
-  through. The stage gates were NOT taught that such a workdir is finished:
-  `download` and `synthesize` read as not done, so a plain run over it fetches the
-  source again and rebuilds the dub from `translation.json`, and
-  `--only synthesize verify assemble separate mux` rebuilds it without the fetch.
-  The two gates that do know are the ones where running would damage a shipped
-  dub: `assemble` with no manifest is skipped instead of stamping `no_synthesis`,
-  and `mux` with no `dub_ru.wav` raises instead of writing a dub-less container
-  over `output.mkv`.
+  (`WorkDir.clean_after_mux`); a mux without a dub deletes nothing. **A cleaned
+  video is rebuilt through a new download, never out of `output.mkv`** (owner
+  decision 2026-12-08): `mux` and `separate` read the picture and the original
+  audio from `source.mkv` only and, without it, raise before writing and name
+  `download`. The reason is that a container's duration is its longest track's and
+  the dub can outlast the original, so a bed cut to `output.mkv` ends in silence;
+  the price is that a video no longer on YouTube cannot be rebuilt and every
+  rebuild waits for the fetch. The stage gates were NOT taught that such a workdir
+  is finished: `download` and `synthesize` read as not done, so a plain run (no
+  `--only`) over it fetches the source again and rebuilds the dub from
+  `translation.json`, while `transcribe` and `translate` see their own files and
+  skip. An `--only` list that leaves `download` out cannot rebuild it. The one
+  thing still read from `output.mkv` is the frame size, for `run.json`, when the
+  sidecar names none (`WorkDir.source_size`); the duration never is
+  (`runreport._ffprobe_duration`). The two gates that do know a cleaned workdir are
+  the ones where running would damage a shipped dub: `assemble` with no manifest is
+  skipped instead of stamping `no_synthesis`, and `mux` with no `dub_ru.wav` raises
+  instead of writing a dub-less container over `output.mkv`, also once `source.mkv`
+  is back.
 - **A MISSING artifact degrades; an INCONSISTENT one raises** (2026-07-28, see
   DECISIONS). `assemble` with no translation writes `en.srt` off `sentences.json`
-  and builds no dub; `mux` requires only the video container (`source.mkv`, or
-  `output.mkv` once the cleanup took it) and ships whatever tracks exist. Since 2026-08-06 an EMPTY transcript is a third case and is neither:
+  and builds no dub; `mux` requires only `source.mkv` and ships whatever tracks
+  exist. Since 2026-08-06 an EMPTY transcript is a third case and is neither:
   `TranslateStage` writes `translation.json` as `[]` itself and says so, because
   an empty translation is the CONSISTENT answer to a video with no speech, not a
   missing artifact. `separate` then skips too (no dub to lay a bed under) and the

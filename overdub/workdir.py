@@ -279,38 +279,27 @@ class WorkDir:
         video either way; anything about the FORMAT that was fetched (its resolution) is not."""
         return all(p.exists() for p in self.info_paths)
 
-    def video_container(self) -> Path | None:
-        """The file that holds this video's picture and its ORIGINAL audio; None when neither
-        candidate is on disk.
-
-        source.mkv while it exists. The post-mux cleanup removes it, and from then on output.mkv
-        is the only copy of both: mux stream-copies the picture to v:0 and the original track to
-        a:0, so a reader that maps those two streams gets from output.mkv exactly what source.mkv
-        held. The map has to be explicit — output.mkv also carries the dub, flagged default, and
-        an unmapped ffmpeg read follows that flag."""
-        for path in (self.source_video, self.output):
-            if path.exists():
-                return path
-        return None
-
     def source_size(self) -> tuple[int | None, int | None, str]:
         """(width, height, source) of the fetched video stream; (None, None, "none") when unknown.
 
-        No container (video_container) — an audio-only workdir — means no answer and no probe: a
-        size in its sidecar describes a file that is not here. The sidecar is believed only when
-        it is the ONE sidecar on disk (info_is_ambiguous): the name read first could be a failed
-        attempt's, reporting a resolution that was never downloaded. Then, and when the sidecar
-        names no height, the file itself is probed."""
+        The picture is in source.mkv, and after the post-mux cleanup removed that, in output.mkv:
+        mux stream-copies the video, so the frame is the fetched one. The size is the ONLY thing
+        read from output.mkv: it also carries the dub, and its duration is that of its longest
+        track, so no stage takes sound or length from it. Neither file — an audio-only workdir —
+        means no answer and no probe: a size in its sidecar describes a file that is not here.
+        The sidecar is believed only when it is the ONE sidecar on disk (info_is_ambiguous): the
+        name read first could be a failed attempt's, reporting a resolution that was never
+        downloaded. Then, and when the sidecar names no height, the file itself is probed."""
         def dim(v):
             return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
 
-        container = self.video_container()
-        if container is None:
+        picture = next((p for p in (self.source_video, self.output) if p.exists()), None)
+        if picture is None:
             return None, None, "none"
         side = {} if self.info_is_ambiguous() else (self.info() or {})
         if dim(side.get("height")):
             return dim(side.get("width")), side["height"], "info_json"
-        probed = probe_video_size(container)
+        probed = probe_video_size(picture)
         return (*probed, "ffprobe") if probed else (None, None, "none")
 
     def source_duration(self) -> float:
@@ -490,8 +479,8 @@ class WorkDir:
 
         Five targets and nothing else: source.mkv, source.wav, source_bed.wav, dub_ru.wav and
         segments/ whole. Everything textual stays — transcript, translation, subtitles, reports,
-        timings, the sidecar — and so does output.mkv, which from here on is the only copy of the
-        picture and the original audio (video_container).
+        timings, the sidecar — and so does output.mkv, the finished result. Nothing rebuilds from
+        output.mkv: a later dub of this video starts with a download that fetches the source again.
 
         segments/manifest.json goes FIRST, and while it cannot be removed no unit wav is touched.
         A manifest whose unit wavs are gone is the 2026-08-04 shape: synthesize fast-skips on it

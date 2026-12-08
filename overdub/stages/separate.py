@@ -32,9 +32,7 @@ from ..workdir import replace_retry
 
 SR = 44100                                                 # htdemucs's rate; the bed matches it
 _ORIGINAL = "0:a:0"                                        # the track to separate, named outright:
-                                                           # in our own output.mkv the dub is the
-                                                           # default one and an unmapped read
-                                                           # would separate the Russian voice
+                                                           # the one mux ships as the original
 
 _RAM_PER_CHUNK_HOUR = int(18.2 * 2**30)   # peak RAM per hour of the largest chunk: 17.32 GiB for a
                                           # 3600 s chunk, 13.74 GiB for a 46.6-min video in one
@@ -195,10 +193,11 @@ class SeparateStage:
             raise RuntimeError(
                 f"demucs venv missing: {cfg.demucs_python} — create .venv-demucs per SETUP.md; "
                 "overdub does not auto-install")
-        # output.mkv once the post-mux cleanup took source.mkv: its first audio track is the same
-        # original, stream-copied, so a dub rebuilt on a cleaned workdir gets its bed from there
-        source = ctx.work.video_container()
-        if source is None:
+        # source.mkv and nothing else. output.mkv holds the same original track, but the chunk
+        # plan and the stitched bed are cut to the container's duration, and that of output.mkv
+        # is its longest track's: a dub that outlasts the original would end the bed in silence.
+        source = ctx.work.source_video
+        if not source.exists():
             raise RuntimeError("source.mkv missing — run download before separate")
 
         full = ctx.work.root / "source_full.wav"           # 44.1k stereo, temp
