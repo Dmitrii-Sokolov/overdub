@@ -173,13 +173,24 @@ diverge from it.
   translation has not changed** (owner decision 2026-12-08). The mux that ships a
   dub records in its stamp which text that dub speaks: `translation_sha256` in
   `report.json`, beside `cleaned`, a hash of the PARSED `translation.json`
-  (`WorkDir.translation_fingerprint`) — not its mtime and not its bytes, because
-  `scripts/build_translation.py` rewrites the file on every build. A planned run
+  (`workdir.translation_fingerprint`) — not its mtime and not its bytes, because
+  `scripts/build_translation.py` rewrites the file on every build. The hash is
+  taken where the text is rendered, not where it is shipped: `synthesize` writes
+  it into `segments/manifest.json` for the document it parsed, and `mux` copies it
+  from there (`mux.built_from`), so a translation built again before an
+  `--only mux`, or between `assemble` and `mux`, does not put its fingerprint on
+  the old dub. The stamp carries `null` when the manifest names no translation
+  (synthesized before the fingerprint existed) or `dub_ru.wav` was not assembled
+  from that manifest (`report.json.assemble.units_key` differs from the
+  manifest's), and a `null` stamp is rebuilt by the next planned run. A planned run
   is `-m overdub <url>`, `--batch` or `scripts/drain.py`, with no `--only` and no
   `--force`; before any stage it asks `mux.shipped_unchanged`, and a cleaned
   workdir whose stamp matches the translation on disk gets one `[skip] <id>` line,
   no stage, no fetch and no new `run.json`, and counts as `ok` (the drain:
-  `drained`, after its build and without a tail or a mux). `translate.pending`
+  `drained`, after its build and without a tail or a mux). Nothing ran for it, so
+  it is in neither record of the run: the row in `work/runs.jsonl` lists only the
+  videos that were not skipped (an invocation that skipped every video writes no
+  row), and the batch sweep leaves its old `run.json` out. `translate.pending`
   outranks the skip. A stamp written before the fingerprint has no such key: that
   workdir is skipped too, and the fingerprint of the translation it holds is
   written into the stamp — taken on trust, so one re-translated between its mux

@@ -226,9 +226,11 @@ previous attempt's, or the draft was written again after it; either way it does 
   written before the markers existed, and the no-speech `[]` — and those videos keep the
   `text_tts` of their last build.
 - A video whose dub already shipped is not dubbed again while its translation is unchanged. The
-  mux that ships a dub and cleans the workdir records a fingerprint of `translation.json`'s
-  content in its stamp in `report.json`; after the build above, the drain compares it with the
-  file on disk (`mux.shipped_unchanged`) and on a match starts neither the tail nor a mux,
+  mux that ships a dub and cleans the workdir records in its stamp in `report.json` a fingerprint
+  of the content of the `translation.json` that dub was synthesized from (`synthesize` names it
+  in its manifest; a mux that finds none there, or a dub not assembled from that manifest,
+  records `null`, and that video is rebuilt); after the build above, the drain compares it with
+  the file on disk (`mux.shipped_unchanged`) and on a match starts neither the tail nor a mux,
   prints `[skip] <id>` and counts the video drained. It decides after the build because the
   build rewrites the file every time: same records, same fingerprint, whatever the mtime. A
   planned pipeline run (no `--only`, no `--force`) applies the same rule before its first stage

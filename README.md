@@ -98,9 +98,10 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
 - **A video whose dub shipped keeps its text and loses its binaries** (`clean_after_mux`, default
   on): the mux deletes `source.mkv`, `source.wav`, `source_bed.wav`, `dub_ru.wav` and `segments/`.
   The resume above skips such a video while its `translation.json` says what it said when the dub
-  shipped: one `[skip] <id>` line, no stage, no fetch, and the video counts as `ok`. The mux
-  records a fingerprint of the translation's content in `report.json`, so a file that was only
-  saved again is still a skip. Once the text has changed, the same command fetches the source
+  shipped: one `[skip] <id>` line, no stage, no fetch, and the video counts as `ok` — and stays
+  out of the batch sweep and of the run's row in `work/runs.jsonl`, which cover only what ran. The
+  mux records in `report.json` a fingerprint of the content of the translation the dub was
+  synthesized from, so a file that was only saved again is still a skip. Once the text has changed, the same command fetches the source
   again and rebuilds the dub from `translation.json`; the transcript and the translation are kept
   as they are. `--force` rebuilds it whatever the text — the way to re-dub a shipped video after
   a voice or mix setting changed, which the fingerprint does not see — and an `--only` list runs

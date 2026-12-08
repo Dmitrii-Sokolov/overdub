@@ -597,11 +597,17 @@ $t0 = Get-Date
 - **`[skip] <id>  dub already shipped …`** — a video whose dub already shipped is skipped while
   its `translation.json` says what it said when the dub was built (`clean_after_mux`, default
   on). Its mux deleted `source.mkv`, `source.wav`, the bed, `dub_ru.wav` and `segments/` and
-  recorded a fingerprint of the translation's content in `report.json`; this command and the
+  recorded in `report.json` a fingerprint of the content of the translation that dub was
+  SYNTHESIZED from (not of the file as it stood when mux ran, so an `--only mux` behind a new
+  translation does not pass the old dub off as the new text's); this command and the
   drain compare it with the translation on disk before any stage. A match is one `[skip]` line:
   no fetch, no synthesis, no mux, and the video counts as `ok` (in the drain: `drained`). So
   step 3 after a drain that shipped the whole queue prints one `[skip]` per video and runs
-  nothing, and a queue that still lists finished videos costs a line for each. A file that was
+  nothing, and a queue that still lists finished videos costs a line for each. A skipped video
+  is `ok` in the batch summary and absent from the `batch sweep` under it — the run count, the
+  stage walls, the throughput and the `needs triage` list there cover only the videos this run
+  worked on — and from the run's row in `work/runs.jsonl`; a run that skipped every video
+  prints no sweep and writes no row. A file that was
   only written again — every build rewrites it — is still a match. A video whose text changed
   (step 2 built a different `translation.json`) is rebuilt: the source is fetched again and the
   dub is synthesized, separated and muxed from the new text. A workdir shipped before the
