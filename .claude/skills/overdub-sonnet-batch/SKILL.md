@@ -169,14 +169,15 @@ derived-artifact rule, [`docs/queue-contract.md`](../../../docs/queue-contract.m
 video to `$todo` and re-translate it; do not reason your way out of the contradiction by opening
 the derived file.
 
-**Announce the re-translate, then delete the stale markers, for the videos about to be respawned**
-(contract §7). Both halves, before the Workflow call and before any drain is started:
+**Announce the re-translate for the videos about to be respawned** (contract §7) — one command
+per video, before the Workflow call and before any drain is started:
 
 ```powershell
-$todo | ForEach-Object {
-  New-Item -ItemType File -Force "work\$_\translate.pending" | Out-Null
-  Remove-Item "work\$_\translate.started", "work\$_\translate.done" -ErrorAction SilentlyContinue }
+$todo | ForEach-Object { .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$_" --respawn }
 ```
+
+It creates `translate.pending` and deletes `translate.started` and `translate.done`, and prints
+one `[ok]` line per video; a non-zero exit means that video was not announced — do not spawn it.
 
 `translate.pending` is YOURS, not the agent's: it says "this video is being translated again",
 and it is the only thing that holds the drain back from a video that already has a current
@@ -186,11 +187,11 @@ remove it yourself to get a video through. The deletions do the other job: witho
 fan-out check below pairs a fresh run with the previous attempt's timestamps, and a previous
 attempt's `translate.done` over its old draft reads as a finished pair the build would take.
 
-The `Remove-Item` does not touch the chunk markers (`translate\<from>-<to>.done`) of a video that
+`--respawn` does not touch the chunk markers (`translate\<from>-<to>.done`) of a video that
 went through the chunked path, and must not: a half-finished chain resumes on them. They are
-deleted per job, right before the `translate-chunks` call below. A video once joined from chunks
-and now sent to the per-video translator therefore keeps its chunk markers — the mark is what
-holds it.
+deleted per job, by `--respawn-chunks` right before the `translate-chunks` call below. A video
+once joined from chunks and now sent to the per-video translator therefore keeps its chunk
+markers — the mark is what holds it.
 
 ### DO NOT spawn the sub-agents yourself. Run the workflow.
 
@@ -432,10 +433,13 @@ below would pass at once and `--join` would build `translation.json` from the ol
 
 ```powershell
 # per video $v: $respawn = the <from>-<to> names in THIS call's job list, e.g. '0-371','372-810'
-New-Item -ItemType File -Force "work\$v\translate.pending" | Out-Null
-$respawn | ForEach-Object { Remove-Item "work\$v\translate\$_.done" -ErrorAction SilentlyContinue }
-Remove-Item "work\$v\translate.done" -ErrorAction SilentlyContinue   # an earlier per-video attempt's
+.venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$v" --respawn-chunks @respawn
 ```
+
+It creates `translate.pending`, deletes the `.done` of each named chunk and the `translate.done`
+an earlier per-video attempt may have left. A name that is not in the video's cut is refused with
+nothing written — pass the names `--plan` printed, and the same `--chunk N` if the plan was made
+with one. An empty list is a usage error, never a silent per-video `--respawn`.
 
 `translate.pending` is what holds the DRAIN back, exactly as on the per-video path: a video with a
 current `translation.json` and no mark goes to its tail, so a chunk re-run started

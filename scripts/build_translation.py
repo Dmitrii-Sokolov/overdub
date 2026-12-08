@@ -61,6 +61,16 @@ when a marker is missing or older than the file it vouches for.
 
 A successful build also removes work/<id>/translate.pending, the orchestrator's "this video is
 being translated again" mark: the drain holds a video back while it is there.
+
+The same script SETS that mark. Run it for every video about to be handed to a translator again,
+before the agents are spawned and before any drain is started:
+
+    ... build_translation.py work\\<id> --respawn                        # the per-video translator
+    ... build_translation.py work\\<id> --respawn-chunks 0-371 372-810   # these chunk jobs
+
+Either form creates translate.pending and deletes the markers a previous attempt left for the
+agents about to run -- and only those, so a half-finished chunk chain still resumes on the markers
+of the chunks left out of the list.
 """
 
 from __future__ import annotations
@@ -277,6 +287,40 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
     return path, rows
 
 
+def announce_respawn(work: WorkDir, chunk_names: list[str] | None = None) -> list[str]:
+    """Mark this video as being translated again and delete the markers of the agents about to
+    run. Returns the workdir-relative names it deleted.
+
+    `chunk_names` is None for the per-video translator, else the <from>-<to> names in the job list
+    of the chunk call.
+
+    The mark goes first: a crash between the two halves then leaves a video that is held back,
+    never one that reads as finished. The deletions are the other half of the same announcement.
+    Until the new agent's first write lands, a previous attempt's draft and its last-action marker
+    are still a finished pair, and a build or a join would take the old text for the new.
+
+      per-video  translate.started, translate.done. The chunk markers stay: a video once joined
+                 from chunks keeps them, and the mark is what holds it.
+      chunks     <from>-<to>.done of the named chunks, and translate.done of an earlier per-video
+                 attempt. Every other chunk marker stays -- a chunk left out of the job list is
+                 finished, and its marker is how the chain resumes. translate.started stays too:
+                 only the first chunk of a chain touches it, so a re-run of a later link has
+                 nothing to replace it with.
+    """
+    work.translate_pending.touch()
+    if chunk_names is None:
+        stale = [work.root / "translate.started", work.translate_done]
+    else:
+        stale = [*(work.translate_dir / f"{name}.done" for name in chunk_names),
+                 work.translate_done]
+    removed: list[str] = []
+    for path in stale:
+        if path.exists():
+            path.unlink()
+            removed.append(path.relative_to(work.root).as_posix())
+    return removed
+
+
 def build(work: WorkDir, draft_path: Path, cfg: Config
           ) -> tuple[int, int, int, int, list[tuple[int, str, str, str]]]:
     """Write work/<id>/translation.json from the draft.
@@ -396,13 +440,44 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, metavar="N",
                    help=f"sentences per chunk (default {DEFAULT_CHUNK}). The SAME value must be "
                         f"used for --plan and for --join, or the chunk file names will not match.")
+    p.add_argument("--respawn", action="store_true",
+                   help="announce a re-translate by the per-video translator and stop: create "
+                        "translate.pending, delete translate.started and translate.done")
+    p.add_argument("--respawn-chunks", nargs="+", metavar="FROM-TO",
+                   help="announce a re-translate of these chunks -- the job list of the chunk "
+                        "call -- and stop: create translate.pending, delete each named chunk's "
+                        ".done and translate.done. Needs the --chunk the cut was planned with.")
     args = p.parse_args(argv)
+    if args.respawn or args.respawn_chunks:
+        # Two spellings on purpose: with one flag taking an optional list, an EMPTY job list would
+        # read as the per-video form, leave every chunk marker in place and let the join take the
+        # previous attempt's chunks. Here an empty list is a usage error.
+        if args.respawn and args.respawn_chunks:
+            p.error("--respawn is the per-video translator, --respawn-chunks the chunk jobs: "
+                    "give one of them")
+        if args.plan or args.join or args.draft:
+            p.error("--respawn and --respawn-chunks announce a re-translate and build nothing: "
+                    "they do not combine with --plan, --join or --draft")
 
     work = WorkDir(args.workdir)
     if not work.sentences.exists():
         sys.exit(f"[FAIL] {work.sentences} not found -- run transcribe first")
 
     sentences = json.loads(work.sentences.read_text(encoding="utf-8"))
+    if args.respawn or args.respawn_chunks:
+        if args.respawn_chunks:
+            # A name outside the cut is a chunk the join will never read, so its agent's work is
+            # lost -- and the chunk that WAS meant keeps its old marker and reads as finished.
+            cut = [f"{c['from']}-{c['to']}" for c in plan_chunks(sentences, args.chunk)]
+            unknown = [n for n in args.respawn_chunks if n not in cut]
+            if unknown:
+                sys.exit(f"[FAIL] not in this video's cut at --chunk {args.chunk}: "
+                         f"{', '.join(unknown)} -- the cut is {', '.join(cut)}; pass the names "
+                         f"--plan printed, with the --chunk it was run with. Nothing written.")
+        removed = announce_respawn(work, args.respawn_chunks)
+        print(f"[ok] {work.root.name}: {work.translate_pending.name} set, "
+              f"removed {', '.join(removed) if removed else 'no stale marker'}")
+        return
     if args.plan:
         # Printed as one JSON line so the orchestrator can hand it to the workflow verbatim
         # instead of retyping ranges -- the same handoff route E's --plan uses.

@@ -336,8 +336,25 @@ from the old text. Never sweep the whole `translate/` directory instead: the mar
 chunks left OUT of the job list are what let a half-finished chain resume.
 
 **In the same step, create `translate.pending` in the workdir of every video about to be
-respawned** — per-video translator and `translate-chunks` alike. It is an empty mark the
-ORCHESTRATOR writes, not the agent, and it means "this video is being translated again". Deleting
+respawned** — per-video translator and `translate-chunks` alike. One command does both halves,
+the mark first and then exactly the deletions above, and nothing is typed by hand:
+
+```powershell
+# a video going back to the per-video translator
+.venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\<id>" --respawn
+# a translate-chunks call: the <from>-<to> names in ITS job list for this video
+.venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\<id>" --respawn-chunks 0-371 372-810
+```
+
+`--respawn` deletes `translate.started` and `translate.done` and leaves every chunk marker.
+`--respawn-chunks` deletes the `.done` of the named chunks and `translate.done`, leaves the
+markers of every other chunk and leaves `translate.started`, which only the first chunk of a
+chain touches. It refuses, writing nothing, a name that is not in the video's cut — the cut
+`--plan` prints, at the same `--chunk` — and an empty list is a usage error, so a job list that
+came out empty can never pass for the per-video form.
+
+The mark is an empty file the ORCHESTRATOR sets through that command, never the agent, and it
+means "this video is being translated again". Deleting
 markers cannot say that: a video with a current `translation.json` is, until the new agent's first
 write, file for file a finished one — a workdir from before the markers has none to delete, and a
 video once joined from chunks keeps its chunk markers when it goes back to the per-video

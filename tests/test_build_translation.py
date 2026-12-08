@@ -533,6 +533,85 @@ def test_a_successful_build_ends_the_announced_retranslate_and_a_refusal_does_no
         assert _main(tmp, "--join", "--chunk", "4") is None and not work.translate_pending.exists()
 
 
+# --- announcing a re-translate (--respawn / --respawn-chunks) ----------------------------------
+# The previous attempt's draft and its last-action marker read as a finished pair until the new
+# agent's first write, so the announcement has two halves: the mark, and the markers of exactly
+# the agents about to run.
+
+
+def _translated_from_chunks(tmp: Path) -> tuple[WorkDir, list[str]]:
+    """A video joined from finished chunks, which an earlier per-video attempt also left its two
+    markers in. Returns the workdir and the chunk names without their suffix."""
+    work, names = _chunked(tmp, {})
+    _stamp(tmp / "translate.started", 90)
+    _stamp(work.translate_done, 160)
+    return work, [Path(n).stem for n in names]
+
+
+def _changed(tmp: Path, before: list[str]) -> tuple[set[str], set[str]]:
+    """(created, deleted) since `before`, as forward-slash names relative to the workdir."""
+    def norm(tree):
+        return {t.replace("\\", "/") for t in tree}
+    return norm(_tree(tmp)) - norm(before), norm(before) - norm(_tree(tmp))
+
+
+def test_respawn_marks_the_video_and_deletes_the_per_video_markers_only() -> None:
+    # Sent whole to the per-video translator, a video once joined from chunks keeps its chunk
+    # markers: the mark is what holds it, and the chunk files are not this agent's to vouch for.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _translated_from_chunks(tmp)
+        before = _tree(tmp)
+        assert _main(tmp, "--respawn") is None
+        assert _changed(tmp, before) == ({"translate.pending"},
+                                         {"translate.started", "translate.done"})
+
+
+def test_respawn_chunks_deletes_the_markers_of_its_job_list_and_no_other() -> None:
+    # One link of the chain is re-run. The chunks left out of the job list are finished, and their
+    # markers are how the chain resumes; translate.started is the first chunk's and stays.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _, stems = _translated_from_chunks(tmp)
+        before = _tree(tmp)
+        assert _main(tmp, "--respawn-chunks", stems[1], "--chunk", "4") is None
+        assert _changed(tmp, before) == ({"translate.pending"},
+                                         {f"translate/{stems[1]}.done", "translate.done"})
+
+
+def test_respawn_on_a_workdir_with_no_marker_still_sets_the_mark() -> None:
+    # Translated before the markers existed: there is nothing to delete, and the mark is the only
+    # thing that can say "again".
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _per_video(tmp, done_at=None)
+        before = _tree(tmp)
+        assert _main(tmp, "--respawn") is None
+        assert _changed(tmp, before) == ({"translate.pending"}, set())
+
+
+def test_respawn_chunks_refuses_a_name_outside_the_cut_and_an_empty_job_list() -> None:
+    # A name the cut does not hold leaves the chunk that was meant with its old marker, which
+    # reads as finished. An empty list must not fall through to the per-video form either.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _, stems = _translated_from_chunks(tmp)
+        before = _tree(tmp)
+        why = _main(tmp, "--respawn-chunks", stems[0], "0-99", "--chunk", "4")
+        assert why is not None and "0-99" in why and "Nothing written" in why
+        assert _main(tmp, "--respawn-chunks", stems[0]) is not None    # planned at 4, asked at 400
+        for usage in (["--respawn-chunks"], ["--respawn", "--respawn-chunks", stems[0]],
+                      ["--respawn", "--join"]):
+            try:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    build_translation.main([str(tmp), *usage])
+            except SystemExit as e:
+                assert e.code == 2, usage
+            else:
+                raise AssertionError(f"{usage} was accepted")
+        assert _tree(tmp) == before
+
+
 # --- translate-wave wall clock (the seam's only timing) ----------------------------------------
 
 
