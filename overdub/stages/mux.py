@@ -326,8 +326,9 @@ def shipped_tracks(work) -> dict | None:
 
 FINGERPRINT = TRANSLATION_FINGERPRINT
 """Key of the mux stamp that records which translation.json the shipped dub was built from: the
-fingerprint synthesize wrote into the manifest it rendered, copied by built_from(). Once the
-cleanup has deleted that manifest, the stamp is the only record of it."""
+fingerprint synthesize wrote into the manifest it rendered, copied by built_from() when
+assemble's stamp names the same one. Once the cleanup has deleted that manifest, the stamp is
+the only record of it."""
 
 
 def built_from(work, man: dict) -> str | None:
@@ -339,20 +340,26 @@ def built_from(work, man: dict) -> str | None:
     the container speaks, and stamped as such it would be skipped as shipped for good. The
     answer is the one synthesize left in the manifest, for the document it rendered.
 
-    None in two cases, and a stamp with None is rebuilt by the next planned run rather than
+    None in three cases, and a stamp with None is rebuilt by the next planned run rather than
     trusted. The manifest names no translation: it was written before synthesize recorded one.
     Or dub_ru.wav was not assembled from this manifest: assemble stamps the units_key it read,
     and a manifest that synthesize has rewritten since carries another — its fingerprint
-    describes unit wavs that are not in the dub yet.
+    describes unit wavs that are not in the dub yet. Or assemble read another translation than
+    synthesize did, or names none: assemble is what writes the two subtitle tracks, and
+    units_key does not see them — it covers text_tts, so a translation changed in text_ru
+    alone and synthesized again keeps its units_key while ru.srt still carries the old text.
     """
     fingerprint = man.get(FINGERPRINT)
     if not isinstance(fingerprint, str):
         return None
     try:
-        assembled = json.loads(work.report.read_text(encoding="utf-8"))["assemble"]["units_key"]
+        assembled = json.loads(work.report.read_text(encoding="utf-8"))["assemble"]
+        units = assembled["units_key"]
+        same_units = units is not None and units == man["units_key"]
+        same_text = assembled[FINGERPRINT] == fingerprint
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    return fingerprint if assembled is not None and assembled == man.get("units_key") else None
+    return fingerprint if same_units and same_text else None
 
 
 def shipped_unchanged(work) -> str | None:

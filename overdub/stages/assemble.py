@@ -41,7 +41,7 @@ import soundfile as sf
 from .. import report, timings
 from ..pipeline import Context
 from ..tts import engine_sample_rate
-from ..workdir import replace_retry
+from ..workdir import TRANSLATION_FINGERPRINT, replace_retry, translation_fingerprint
 from .mux import shipped_tracks
 from .synthesize import units_of
 
@@ -537,6 +537,12 @@ class AssembleStage:
         rep["assemble"] = {
             "sample_rate": sr, "duration_sec": round(total / sr, 3),
             "synth_key": doc.get("synth_key"), "units_key": doc.get("units_key"),
+            # Which translation.json the two subtitle tracks and the unit placement above were
+            # written from. units_key cannot say it — it covers text_tts and not text_ru — so
+            # mux stamps a shipped dub with a fingerprint only when this one and the manifest's
+            # agree: a translation built again and synthesized again without this stage is in
+            # the unit wavs and not in ru.srt.
+            TRANSLATION_FINGERPRINT: translation_fingerprint(segs),
             "n_sped": n_sped, "max_speed_factor": round(max_f, 4),
             "n_over_1_8_combined": n_over,
             "n_stretched": n_stretched,

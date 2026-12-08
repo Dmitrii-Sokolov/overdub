@@ -29,8 +29,9 @@ def replace_retry(src, dst) -> None:
 
 TRANSLATION_FINGERPRINT = "translation_sha256"
 """The key under which a translation's fingerprint travels with the dub built from it: synthesize
-writes it into segments/manifest.json for the document it rendered, and mux copies it from there
-into its stamp, which outlives the manifest."""
+writes it into segments/manifest.json for the document it rendered, assemble into its stamp for
+the document it wrote the subtitles from, and mux copies it into its own stamp, which outlives
+the manifest, when the two agree."""
 
 
 def translation_fingerprint(doc) -> str:
