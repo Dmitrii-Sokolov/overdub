@@ -22,10 +22,16 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
      hold as of that date, not as of the day the narration is written. The date stands in the
      header under the digest's title («оценка на …»; an older digest says «Оценка на …» or
      «Выжимка на …», sometimes on the header's second line). A header with no assessment date,
-     or a digest with no header line: the date is the `<YYYY-MM-DD>` of the file name. It is
-     spoken as a date and never as «сегодня», because the listener hears it on another day. The
+     or a digest with no header line: the date is the `<YYYY-MM-DD>` of the file name. The
      title and the publication date are spoken only when the digest itself has them; neither is
      looked up or worked out from anything else.
+   - The listener hears the mp3 on another day, so nothing in the narration places a fact at
+     the day the digest was written by a relative word. The assessment date is spoken as a
+     date, never as «сегодня». Where the digest speaks in its own voice of its own day, in a
+     check line, a conclusion or anywhere else («как обстоит дело на сегодня», «главный рычаг
+     сейчас», «вышло вчера»), the narration names the assessment date or counts from it («на
+     второе декабря», «на дату оценки», «за день до оценки»). A word that only leads the
+     story on («теперь о рынке») is not such a word and stays.
    - The digest's opening points are told once, as the introduction; the list then develops
      them without saying them again word for word. Bullets become sentences, a group becomes a
      paragraph that names its theme in its first sentence, paragraphs are separated by a blank
@@ -36,7 +42,8 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
      автора» after every sentence is noise; say once whose experience the talk is.
    - Every check line, and every «(устарело)», «(не сбылось)» and «(по памяти)» mark of an older
      digest, is spoken as a caveat beside the claim it concerns. A narration without them voices
-     a stale claim as a fact.
+     a stale claim as a fact. A line that carries a date of its own is spoken with that date,
+     not with the assessment date of the header.
    - The text is what the voice says, letter for letter. Cyrillic only: no Latin, no digits, no
      markdown, no URLs. Numbers, years and dates in words, in the case the sentence needs. Names
      transliterated (Лекун, Мета), an abbreviation replaced by its Russian term or spelled as it
@@ -77,4 +84,8 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
 - The log checks duration, not sound. Say in the report that nobody listened to the result: a
   wrong stress or a flat phrase is found by ear only.
 - A digest is rewritten when the narration needs a claim it lacks, never the narration alone:
-  the mp3 must not say more than the digest of record.
+  the mp3 must not say more than the digest of record. A check or a caveat the rewrite adds
+  carries the day it was made in its own line («Проверка на 2026-12-08: …»), and the narration
+  says that date beside it. The header's assessment date moves to the day of the rewrite only
+  when every check of the digest was gone through again on that day; otherwise it stays, or
+  the older checks would be voiced as fresh.
