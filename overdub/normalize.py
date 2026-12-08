@@ -163,26 +163,34 @@ def _num_unit(m: re.Match) -> str:
 
 # --- decades: "90-х" / "1990-е" -> an ordinal in the plural ---------------------
 # Only the tens of a century and 2000 are read; any other number keeps its tail as written
-# ("51-е место" is an ordinal, "1800-х" has no stem here). Without the hyphen the letter is a
-# decade ending only before "год…": "10х быстрее" is somebody's Cyrillic multiplier.
+# ("51-е место" is an ordinal, "1800-х" has no stem here). Four digits are a decade only as a
+# year, 1710 to 2050: "обе 3080-х карты" and "GTX 1080-х" are model numbers. Without the hyphen
+# the letter is a decade ending only before "год…": "10х быстрее" is somebody's Cyrillic
+# multiplier. A decade in front, joined by a dash, takes the same ending: "80-90-х".
 _DECADE_STEMS = ["", "десят", "двадцат", "тридцат", "сороков", "пятидесят",
                  "шестидесят", "семидесят", "восьмидесят", "девяност"]
 _DECADE_ENDINGS = {"х": "ых", "е": "ые"}
+_DECADE_NUM = r"(?:2000|1[7-9][1-9]0|20[1-5]0|[1-9]0)"
 _DECADE_RE = re.compile(
-    r"(?<![\d.,])(2000|(?:[1-9]\d)?[1-9]0)"
+    rf"(?<![\d.,])(?:({_DECADE_NUM})[-–—])?({_DECADE_NUM})"
     r"(?:-([хе])(?![А-Яа-яЁё])|([хе])(?=\s+год))"
 )
 
 
-def _decade(m: re.Match) -> str:
-    ending = _DECADE_ENDINGS[m.group(2) or m.group(3)]
-    if m.group(1) == "2000":
+def _decade_words(num: str, ending: str) -> str:
+    if num == "2000":
         return "двухтысячн" + ending
-    century, tens = divmod(int(m.group(1)), 100)
+    century, tens = divmod(int(num), 100)
     words = _DECADE_STEMS[tens // 10] + ending
     if century:                                   # a year is "тысяча девятьсот", not "одна тысяча"
         words = _n2w(century * 100).removeprefix("одна ") + " " + words
     return words
+
+
+def _decade(m: re.Match) -> str:
+    first, last = m.group(1), m.group(2)
+    ending = _DECADE_ENDINGS[m.group(3) or m.group(4)]
+    return "-".join(_decade_words(n, ending) for n in (first, last) if n)
 
 
 def _range(m: re.Match) -> str:

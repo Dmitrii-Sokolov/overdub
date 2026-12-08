@@ -199,6 +199,38 @@ def test_decade_rule_leaves_other_shapes_alone():
     assert "девяностых" not in normalize_for_tts("90-ми")
 
 
+def test_range_of_decades_reads_both_ends_as_decades():
+    cases = {
+        "в 80-90-х годах": "в восьмидесятых-девяностых годах",
+        "1980-90-х": "тысяча девятьсот восьмидесятых-девяностых",
+        "1980-1990-х": "тысяча девятьсот восьмидесятых-тысяча девятьсот девяностых",
+        "50–60-е годы": "пятидесятые-шестидесятые годы",
+        "в 80-90х годах": "в восьмидесятых-девяностых годах",
+    }
+    for src, expected in cases.items():
+        got = normalize_for_tts(src)
+        assert got == expected, f"{src!r} -> {got!r}, expected {expected!r}"
+    # only a decade in front joins the range: 85 is not one, and reads as a number
+    assert normalize_for_tts("85-90-х") == "восемьдесят пять-девяностых"
+
+
+def test_model_number_with_a_case_ending_is_not_a_decade():
+    # a four-digit decade is a year; a GPU model keeps the reading it had without the rule
+    cases = {
+        "обе 3080-х карты": "обе три тысячи восемьдесят-х карты",
+        "RTX 3080-х": "эр-ти-икс три тысячи восемьдесят-х",
+        "4090-е": "четыре тысячи девяносто-е",
+        "GTX 1080-х": "джи-ти-икс одна тысяча восемьдесят-х",
+        "RTX 2080-х": "эр-ти-икс две тысячи восемьдесят-х",
+    }
+    for src, expected in cases.items():
+        got = normalize_for_tts(src)
+        assert got == expected, f"{src!r} -> {got!r}, expected {expected!r}"
+    # the years on both edges of the window still read as decades
+    assert normalize_for_tts("1710-х") == "тысяча семьсот десятых"
+    assert normalize_for_tts("2050-х") == "две тысячи пятидесятых"
+
+
 def _run() -> int:
     tests = [v for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     failed = 0

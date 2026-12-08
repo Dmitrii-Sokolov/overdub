@@ -465,7 +465,10 @@ those distinct sentences too. What it showed beside the criteria:
   at 64 and `80-х` at 27), which is why it has a stem of its own. The round hundreds (`1800-х`,
   `1700-х`, `1600-е`, `1400-х`, `1900-х`: 8 together) have none and keep the tail, as do the
   ordinals the rule must not touch (`51-е`, `14-е`, `300-е место`). The hyphenless `90х` form
-  does not occur in `text_ru` at all.
+  does not occur in `text_ru` at all. The four-digit decades run from `1830-х` to `2040-х`, all
+  inside the 1710-2050 window the rule reads as years; a range of decades (`80-90-х`) and a
+  model number with a case ending (`3080-х`), the two shapes that window and the range reading
+  exist for, do not occur either.
 - **A dash set off by spaces in front of a percentage is punctuation, 2 of 2**: "у Pixel 11 —
   34%" and "У 11 799 — 2%". Read as a range of percents both come out "от … до …", which is
   why `normalize._range` leaves that one shape alone. Without the percent sign the range rule
