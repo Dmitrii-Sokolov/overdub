@@ -36,7 +36,9 @@ background mux in progress is not idle time. `--timeout` is the upper bound on t
 counted from the start. Neither ends the loop by itself: a deadline that fires gets one more sweep
 over the queue, and the loop ends only on a sweep that started nothing — so a video that became
 ready while the drain was inside another video's tail is drained, and `pending` in the summary
-means "not ready when the drain stopped watching", never "ready, but looked at too early".
+means "not ready when the drain stopped watching", never "ready, but looked at too early". A
+pending video whose `translate.pending` still stands is listed with that mark as the reason: the
+resume holds such a video too, so it is not one the resume will pick up.
 
 Run it in the background right after the Workflow call, from the repo root:
 
@@ -427,6 +429,16 @@ def main(argv: list[str] | None = None) -> int:
     pending = [u for u in urls if u not in done and u not in failed]
     print(f"\n[drain] {len(done)} drained, {len(failed)} failed, {len(pending)} pending")
     for u in pending:
+        mark = works[u].translate_pending
+        if mark.exists():
+            # Named ahead of the other two reasons because it outlives them: the resume holds this
+            # video as well, so "the resume still owes it" would send the operator to a command
+            # that will not move it. The three causes look the same from here, hence all three.
+            print(f"[    ] {video_id(u)}  {mark.name} stands — no finished draft replaced it "
+                  "while the drain was watching (its translator is still writing, died, or the "
+                  "re-translate was called off); the step-3 resume holds this video until a "
+                  "build removes the mark or the operator deletes it")
+            continue
         why = "not drained before the STOP" if stopped or halted else "no usable draft"
         print(f"[    ] {video_id(u)}  {why} — the step-3 resume still owes it")
     return 1 if failed else 0

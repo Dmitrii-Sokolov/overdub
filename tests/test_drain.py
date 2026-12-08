@@ -532,6 +532,37 @@ def test_only_the_retranslate_mark_holds_a_finished_video_back_in_the_drain() ->
     assert "2 drained, 0 failed, 0 pending" in out and code == 0
 
 
+def test_the_summary_names_a_standing_retranslate_mark_and_not_a_missing_draft() -> None:
+    # VIDS[0] has a current translation and a mark nobody is translating under: it is pending in
+    # every drain, and "no usable draft — the resume still owes it" names neither the cause nor a
+    # command that moves it, since the resume holds a marked video too. VIDS[1] has no mark and
+    # no draft, and keeps the old line. A STOP does not take the mark's place as the reason.
+    def pending_lines(out: str) -> dict[str, str]:
+        return {v: next(ln for ln in out.splitlines() if ln.startswith("[    ]") and v in ln)
+                for v in VIDS}
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        _dubbed(tmp, VIDS[0], pending=True)
+        _sentences(_work(tmp, VIDS[1]), 3)
+        real = drain._run
+        drain._run = lambda argv: (0, "")
+        try:
+            code, out = _run(q, c)
+            (tmp / "work" / STOP_NAME).write_text("", encoding="utf-8")
+            _, stopped = _run(q, c)
+        finally:
+            drain._run = real
+    assert "0 drained, 0 failed, 2 pending" in out and code == 0
+    held, undrafted = pending_lines(out)[VIDS[0]], pending_lines(out)[VIDS[1]]
+    assert "translate.pending stands" in held
+    assert "no usable draft" not in held and "still owes it" not in held
+    assert "no usable draft" in undrafted and "translate.pending" not in undrafted
+    assert "translate.pending stands" in pending_lines(stopped)[VIDS[0]]
+    assert "before the STOP" in pending_lines(stopped)[VIDS[1]]
+
+
 def test_a_no_speech_video_translated_on_an_earlier_run_is_drained_without_a_draft() -> None:
     # An empty transcript has no agent, no draft and no marker: TranslateStage wrote its `[]`
     # itself. Read as "a re-translate in flight" it would wait for a draft nobody will write and

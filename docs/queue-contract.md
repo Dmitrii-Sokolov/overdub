@@ -372,10 +372,11 @@ tail (§5). A re-translate spawned WITHOUT the mark is dubbed from the old trans
 The mark's life ends in code: `build_translation.py` removes it when it writes the new
 `translation.json` (plain and `--join`), and `invalidate_downstream` removes it with the
 translation it describes. A mark still there after a wave means that video's build has not gone
-through — the agent died, returned `INCOMPLETE`, or its build was refused — and the video stays
-`pending` in every drain and held in every resume until one does. That covers a video translated
-for the FIRST time as well: its mark stands over no `translation.json` at all, and the resume
-reports it held, not failed on the missing file. The mark holds work back and finishes nothing,
+through — the agent died, returned `INCOMPLETE`, or its build was refused — and until one does
+the video stays `pending` in every drain, whose summary names the mark as the reason and not a
+missing draft, and held in every resume. That covers a video translated for the FIRST time as
+well: its mark stands over no `translation.json` at all, and the resume reports it held, not
+failed on the missing file. The mark holds work back and finishes nothing,
 so creating it is not the forged completion artifact §3 forbids; deleting it by hand to release a
 video is the operator's call for a re-translate that was called off, never the orchestrator's
 shortcut.

@@ -261,8 +261,8 @@ pass that found nothing ready — so a video that became ready while the drain w
 video's tail is drained, not reported `pending`. One window stays open, on the `--timeout` path
 only: after that last pass the drain still waits for the muxes it has already started and does not
 look at the queue again, so a video that becomes ready during that wait is reported `pending` —
-with the same `no usable draft` line as any other — and the step-3 resume owes it. The idle
-deadline has no such window: it cannot fire while a mux is running.
+on the same line as any other video still under its mark — and its build is yours to run before
+step 3. The idle deadline has no such window: it cannot fire while a mux is running.
 
 **It REPLACES both the `separate` sweep below and the per-video `build_translation.py` loop** —
 draining a video runs the build and the tail in that order, so nothing can race on that video's
@@ -277,9 +277,21 @@ old text. A finished video with no mark is drained, whatever markers it has or l
 translated before the markers existed included; it is rebuilt first when its draft still carries a
 fresh `translate.done`, and goes to the tail on its existing `translation.json` when the build
 would refuse it (a joined draft, or one from before the markers). A `pending` video
-is not lost and not finished, the step-3 resume still owes it, and step 3 below runs unchanged and
-picks up whatever the drain left. `pending` with "not drained before the STOP" means a STOP
-stopped the drain first — the same resume owes it. `failed` means the build or the pipeline exited
+is not lost and not finished, and its line says which of three things it waits for:
+
+- **`translate.pending stands`** — the video was announced in step 2 and no build has gone through
+  since. That is every video the wave was still writing when the drain stopped watching, every
+  one whose agent died or returned `INCOMPLETE`, every chunked one not yet joined, and a mark left
+  by a re-translate that was called off. Step 3 holds such a video too (`[hold]`, below), so
+  step 3 does NOT pick it up: run its build once its agent is done (`--join` for a chunked one),
+  or respawn it — the build removes the mark. A mark over a re-translate that was called off is
+  the operator's to delete (contract §7); say so, do not delete it.
+- **`no usable draft`** — no mark and no finished draft: the video was never announced. The
+  step-3 resume still owes it.
+- **`not drained before the STOP`** — a STOP stopped the drain first; the same resume owes it,
+  unless the line names the mark instead.
+
+`failed` means the build or the pipeline exited
 non-zero for that video, other than exit 3 (a child that honored a STOP: that video stays pending
 and the drain stops); the reason is on the line, and it is an ordinary per-video failure, not a
 batch one.
