@@ -62,6 +62,23 @@ def test_labels_appear_only_when_several_people_talk() -> None:
     assert "Speaker" not in one and "speakers" not in one
 
 
+def test_the_header_counts_participants_not_inserts() -> None:
+    # shares are of WORDS: the insert below is one sentence of three, and 2 words of 102
+    host = _s(0, 0.0, 20.0, " ".join(["word"] * 50), 0)
+    guest = _s(1, 20.0, 40.0, " ".join(["word"] * 50), 1)
+    clip = _s(2, 40.0, 41.0, "Breaking news.", 2)
+    md = render_transcript([host, guest, clip], title="T", duration=125.0)
+    assert "Duration: 2:05 · 2 speakers" in md, md
+    assert "**Speaker 2** [0:40]" in md                   # the insert keeps its label in the body
+
+    third = _s(2, 40.0, 45.0, "I am here as well.", 2)    # 5 words of 105: a participant
+    assert "· 3 speakers" in render_transcript([host, guest, third], title="T", duration=125.0)
+
+    monologue = _s(0, 0.0, 40.0, " ".join(["word"] * 100), 0)
+    solo = render_transcript([monologue, clip], title="T", duration=125.0)
+    assert "speakers" not in solo and "**Speaker 2**" in solo
+
+
 def test_a_long_monologue_gets_periodic_timecodes() -> None:
     sents = [_s(i, i * 100.0, i * 100.0 + 50.0, f"Line {i}.", 0) for i in range(4)]
     md = render_transcript(sents, title="T", duration=None)

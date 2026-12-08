@@ -28,7 +28,9 @@ video has none), then `## Transcript` with the paragraphs. The video's chapters,
 are `### title [t]` headings inside the transcript. A paragraph breaks on a
 pause of 1 s or more, on 900 characters, and always on a change of speaker. With several speakers
 each change opens with `**Speaker N** [t]`; with one speaker there are no labels and a `**[t]**`
-timecode appears every two minutes. `N` is the diarization id (from 0), not a name.
+timecode appears every two minutes. `N` is the diarization id (from 0), not a name. The header's
+count is of participants: a speaker under `MAIN_SHARE` of the words (`overdub/stages/diarize.py`;
+a news clip, a quoted guest) keeps its label in the body and is not counted.
 
 Next to it: `sentences.json` (every sentence with `speaker`, `start`, `end`), `diar.json` (raw
 speaker segments) and `source.wav`. A video that already has a translation and more than one

@@ -155,6 +155,19 @@ def _chapters(info: dict) -> list[tuple[float, str]]:
     return sorted(out, key=lambda c: c[0])
 
 
+def _participants(sentences: list[dict]) -> int:
+    """Speakers holding at least MAIN_SHARE of the words. An insert (a news clip, a quoted guest)
+    keeps its label in the body and is not counted, the same line the diarize stage draws when it
+    marks a speaker as main."""
+    from .stages.diarize import MAIN_SHARE      # local: route E imports this module for its
+                                                # paragraphs alone and has no use for the stages
+    words: dict = {}
+    for s in sentences:
+        words[s.get("speaker")] = words.get(s.get("speaker"), 0) + len(s["text"].split())
+    total = sum(words.values()) or 1
+    return sum(1 for spk, n in words.items() if spk is not None and n / total >= MAIN_SHARE)
+
+
 def render_transcript(sentences: list[dict], *, title: str, duration: float | None,
                       info: dict | None = None) -> str:
     """sentences.json -> the `--transcribe-only` deliverable. Pure: no I/O.
@@ -165,7 +178,7 @@ def render_transcript(sentences: list[dict], *, title: str, duration: float | No
     own heading, so a reader can tell the uploader's words from the transcript.
     """
     info = info if isinstance(info, dict) else {}
-    n_speakers = len({s.get("speaker") for s in sentences if s.get("speaker") is not None})
+    n_speakers = _participants(sentences)
     meta = [f"Duration: {stamp(duration).strip('[]')}"] if duration else []
     if n_speakers > 1:
         meta.append(f"{n_speakers} speakers")
