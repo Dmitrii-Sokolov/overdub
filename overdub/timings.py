@@ -220,6 +220,10 @@ def record_run(work_root, ids, *, started, finished, order, config_key) -> None:
     the numbers it moved — the trap run.json is already in (no engine field in any of them). The
     caller supplies the string; this module imports nothing and cannot build one.
 
+    `ids` are the videos the invocation WORKED on. The caller leaves out a video it skipped as
+    already shipped: its audio is on disk, nothing was done to it, and counted here it would be
+    audio that no part of the elapsed window produced.
+
     `audio_s` sums only the videos that HAVE a duration on disk and `audio_n` says how many that
     was, so a partial sum can never be read as the queue's total — the ratio this file exists to
     support is audio ÷ elapsed, and an unqualified numerator would overstate it silently.

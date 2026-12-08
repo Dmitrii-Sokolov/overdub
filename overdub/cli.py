@@ -139,14 +139,14 @@ def main(argv: list[str] | None = None) -> None:
     if urls is not None:
         run = _run_batch_video_major if args.video_major else _run_batch_stage_major
         order = "video-major" if args.video_major else "stage-major"
-        with _run_window(cfg, [video_id(u) for u in urls], order):
+        with _run_window(cfg, [video_id(u) for u in urls], order) as skipped:
             code = run(urls, cfg, force=args.force, only=only,
-                       transcribe_only=args.transcribe_only)
+                       transcribe_only=args.transcribe_only, skipped=skipped)
         sys.exit(code)
-    with _run_window(cfg, [video_id(args.url)], "single"):
+    with _run_window(cfg, [video_id(args.url)], "single") as skipped:
         try:
             _run_one(args.url, cfg, force=args.force, only=only,
-                     transcribe_only=args.transcribe_only)
+                     transcribe_only=args.transcribe_only, skipped=skipped)
         except StopRequested as e:
             print(f"[stop] STOP file honored — halted {e}; re-run the same command to resume")
             sys.exit(3)
@@ -199,13 +199,22 @@ def _run_window(cfg, ids, order):
     The row is written on the way out whatever happened — a STOP, a crash, an --only sweep that
     did almost nothing. A halted run still consumed the wall clock it consumed, and writing only
     the clean ones would bias the series toward them while looking complete.
+
+    One kind of video is left out of it: the one skipped as already shipped. Yields the set the
+    drivers put those ids into. Nothing ran for them, so their audio in the row would be minutes
+    of video against the seconds the skip took — a point of throughput that never happened, in
+    the one series kept for audio ÷ elapsed. An invocation that skipped EVERY video writes no
+    row at all, like any other mode that produced no video.
     """
     started = timings.now_iso()
+    skipped: set[str] = set()
     try:
-        yield
+        yield skipped
     finally:
-        timings.record_run(cfg.work_root, ids, started=started, finished=timings.now_iso(),
-                           order=order, config_key=_config_key(cfg))
+        ran = [vid for vid in ids if vid not in skipped]
+        if ran or not skipped:
+            timings.record_run(cfg.work_root, ran, started=started, finished=timings.now_iso(),
+                               order=order, config_key=_config_key(cfg))
 
 
 def _shipped_skip(work: WorkDir, *, force: bool, only: set[str] | None,
@@ -229,13 +238,18 @@ def _finish_shipped(ctx: Context, export) -> str:
 
 
 def _run_one(url: str, cfg: Config, *, force: bool, only: set[str] | None,
-             transcribe_only: bool = False) -> str | None:
+             transcribe_only: bool = False, skipped: set[str] | None = None) -> str | None:
+    """Run one video. `skipped` receives its id when it is skipped as already shipped: the
+    return value alone does not tell a skip from a run, and the run window and the batch sweep
+    both leave such a video out."""
     work = WorkDir.for_url(url, cfg.work_root)
     ctx = Context(url=url, cfg=cfg, work=work)
     skip = _shipped_skip(work, force=force, only=only, transcribe_only=transcribe_only)
     if skip:
         # the one line this run prints for the video: no stage is asked, no rollup is rebuilt
         print(f"[skip] {work.root.name}  {skip}")
+        if skipped is not None:
+            skipped.add(work.root.name)
         return _finish_shipped(ctx, _export_output)
     print(f"overdub: {url}")
     print(f"work dir: {work.root}")
@@ -588,7 +602,8 @@ def _finalize_transcript(ctx: Context) -> str:
 
 
 def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
-                           only: set[str] | None, transcribe_only: bool = False) -> int:
+                           only: set[str] | None, transcribe_only: bool = False,
+                           skipped: set[str] | None = None) -> int:
     """Videos outer, stages inner — the pre-2026-07-19 order, kept behind --video-major.
 
     Every video reloads every model, which is why it is no longer the default. (The ~72 s/video
@@ -597,11 +612,14 @@ def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
     It stays reachable as the escape hatch that shares
     run_pipeline, _export_output and _summarize with the stage-major driver, so a bug in
     the stage contract shows up in BOTH orders and only an ordering bug shows up in one.
+
+    `skipped` is the run window's set of videos skipped as already shipped; this driver fills it.
     """
     results: list[tuple[str, str, str]] = []        # (vid, status, detail)
     halted: str | None = None
     not_run: list[str] = []
     refused: set[str] = set()
+    skipped = set() if skipped is None else skipped
     for i, url in enumerate(urls, 1):
         vid = video_id(url)
         # no pre-video checkpoint: run_pipeline's "before stage 'download'" check fires
@@ -609,7 +627,8 @@ def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
         # for THIS order only — stage-major has no mux→download gap to cover.
         print(f"\n=== [{i}/{len(urls)}] {vid}  {url}")
         try:
-            name = _run_one(url, cfg, force=force, only=only, transcribe_only=transcribe_only)
+            name = _run_one(url, cfg, force=force, only=only, transcribe_only=transcribe_only,
+                            skipped=skipped)
             results.append((vid, "ok  ", name or "(no output.mkv)"))
         except StopRequested as e:                  # from run_pipeline, between stages —
             results.append((vid, "stop", str(e)))   # MUST precede `except Exception`
@@ -626,7 +645,8 @@ def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
         except Exception as e:                      # KeyboardInterrupt passes through
             traceback.print_exc()
             results.append((vid, "FAIL", f"{type(e).__name__}: {e}"))
-    return _summarize(results, not_run, halted, cfg, order="video-major", refused=refused)
+    return _summarize(results, not_run, halted, cfg, order="video-major", refused=refused,
+                      skipped=skipped)
 
 
 def _prefetch_downloads(jobs, stage, cfg, *, force: bool, only: set[str] | None) -> None:
@@ -792,7 +812,7 @@ def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool, only: se
 
 def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
                            only: set[str] | None, transcribe_only: bool = False,
-                           stages=None, finalize=None) -> int:
+                           stages=None, finalize=None, skipped: set[str] | None = None) -> int:
     """Stages outer, videos inner — the default. Each model loads ONCE PER BATCH instead
     of once per video, because a model's lifetime is one stage sweep (pipeline.Session).
 
@@ -800,7 +820,10 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
     finish sweep are testable without a GPU, ffmpeg or yt-dlp. `stages` is also how
     --transcribe-only truncates the pipeline (cli.main); an explicit injection outranks it, so
     the tests keep driving both modes through the same seam.
+
+    `skipped` is the run window's set of videos skipped as already shipped; this driver fills it.
     """
+    skipped = set() if skipped is None else skipped
     stages = ((transcribe_only_stages(cfg) if transcribe_only else all_stages(cfg))
               if stages is None else stages)
     finalize = ((_finalize_transcript if transcribe_only else _export_output)
@@ -817,6 +840,7 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
         if skip:                                     # out of every sweep, the prefetch included:
             print(f"[skip] {j.vid}  {skip}")         # its download gate reads as not done
             j.status = "skip"
+            skipped.add(j.vid)
             continue
         print(f"overdub: {j.url}")
         print(f"work dir: {j.ctx.work.root}")
@@ -922,17 +946,22 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
             j.status, j.detail = "FAIL", f"export: {type(e).__name__}: {e}"
 
     return _summarize([(j.vid, j.status, j.detail) for j in jobs], [], halted, cfg,
-                      order="stage-major", refused=refused)
+                      order="stage-major", refused=refused, skipped=skipped)
 
 
 def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: str | None,
                cfg: Config, *, order: str,
-               refused: frozenset[str] | set[str] = frozenset()) -> int:
+               refused: frozenset[str] | set[str] = frozenset(),
+               skipped: frozenset[str] | set[str] = frozenset()) -> int:
     """Batch summary + run.json sweep + exit code. Shared by both orders.
 
     `refused` names the videos whose FAIL is a refused forced transcript pass. They count as
     failed and keep the exit code at 1, but the retry advice is printed only when some other
-    video failed: the same command would refuse them again."""
+    video failed: the same command would refuse them again.
+
+    `skipped` names the videos skipped as already shipped. They are ok in the summary and absent
+    from the sweep below: the run.json of such a video is the record of the run that built it,
+    and its stage walls, its audio and its needs_triage are not this run's work."""
     print("\n── batch summary " + "─" * 30)
     for vid, status, detail in results:
         print(f"[{status}] {vid}  {detail}")
@@ -960,6 +989,8 @@ def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: 
     # first in that stage.
     runs = []
     for vid, _status, _detail in results:
+        if vid in skipped:
+            continue
         r = _load_json(cfg.work_root / vid / "run.json")
         if r is not None:
             runs.append(r)

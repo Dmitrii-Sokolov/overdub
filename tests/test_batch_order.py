@@ -776,7 +776,7 @@ def _ship(tmp: Path, vid: str):
     from overdub.workdir import WorkDir
     work = WorkDir.for_url(f"https://youtu.be/{vid}", tmp / "work")
     work.translation.write_text(json.dumps([{"id": 0, "text_tts": "Раз."}]), encoding="utf-8")
-    work.info_json.write_text(json.dumps({"title": "T"}), encoding="utf-8")
+    work.info_json.write_text(json.dumps({"title": "T", "duration": 600.0}), encoding="utf-8")
     work.output.write_bytes(b"mkv")
     work.report.write_text(json.dumps({"mux": {
         "tracks": {"dub": True, "en_srt": True, "ru_srt": True}, "cleaned": True,
@@ -874,6 +874,120 @@ def test_video_major_and_the_single_video_run_skip_a_shipped_video_too() -> None
             assert _touched(trace, VIDS[1]) == []
     finally:
         cli.all_stages, cli._export_output = real_all, real_export
+
+
+def _main(tmp: Path, cfg, *argv: str) -> tuple[int, str]:
+    """`-m overdub <argv>` against this config, output captured; (exit code, output)."""
+    toml = tmp / "overdub.toml"
+    toml.write_text(f'work_root = "{cfg.work_root.as_posix()}"\n'
+                    f'output_dir = "{cfg.output_dir.as_posix()}"\n', encoding="utf-8")
+    buf = io.StringIO()
+    code = 0
+    with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+        try:
+            cli.main([*argv, "--config", str(toml)])
+        except SystemExit as e:
+            code = e.code or 0
+    return code, buf.getvalue()
+
+
+def _window_rows(cfg) -> list[dict]:
+    path = cfg.work_root / "runs.jsonl"
+    return ([json.loads(ln) for ln in path.read_text(encoding="utf-8").splitlines()]
+            if path.exists() else [])
+
+
+def test_the_run_window_row_leaves_out_the_videos_skipped_as_shipped() -> None:
+    # runs.jsonl is the audio ÷ elapsed series. A shipped video's ten minutes against the
+    # seconds its skip took is a throughput that never happened.
+    trace: list = []
+    stages = [FakeStage(n, trace) for n in _STAGES]
+    real_all, real_export = cli.all_stages, cli._export_output
+    cli.all_stages = lambda cfg: stages
+    cli._export_output = lambda ctx: "out.mkv"
+    try:
+        for order in ((), ("--video-major",)):
+            with tempfile.TemporaryDirectory() as d:
+                cfg = _cfg(Path(d))
+                queue = Path(d) / "queue.txt"
+                queue.write_text("\n".join(URLS) + "\n", encoding="utf-8")
+                _ship(Path(d), VIDS[1])
+                code, out = _main(Path(d), cfg, "--batch", str(queue), *order)
+                assert code == 0 and "3 ok, 0 failed, 0 unfinished" in out, order
+                (row,) = _window_rows(cfg)
+                assert row["ids"] == [VIDS[0], VIDS[2]] and row["n"] == 2, order
+                assert row["audio_s"] == 0.0 and row["audio_n"] == 0   # the fakes fetch no sidecar
+
+                for vid in (VIDS[0], VIDS[2]):             # the queue run again, all of it shipped
+                    _ship(Path(d), vid)
+                code, out = _main(Path(d), cfg, "--batch", str(queue), *order)
+                assert code == 0 and "3 ok, 0 failed, 0 unfinished" in out, order
+                assert _window_rows(cfg) == [row]          # nothing ran: no window to record
+                code, _out = _main(Path(d), cfg, URLS[1])  # and the single-video run of one
+                assert code == 0 and _window_rows(cfg) == [row]
+
+                # asked for specific work, the same video is a run again, and so is its row
+                _main(Path(d), cfg, URLS[1], "--only", "download")
+                assert [r["ids"] for r in _window_rows(cfg)] == [row["ids"], [VIDS[1]]]
+                assert _window_rows(cfg)[1]["audio_s"] == 600.0
+    finally:
+        cli.all_stages, cli._export_output = real_all, real_export
+
+
+def test_the_batch_sweep_counts_only_the_videos_this_run_worked_on() -> None:
+    # a shipped video keeps the run.json of the run that built it: its stage walls, its audio
+    # and its needs_triage are that run's, and printed in this sweep they read as tonight's
+    def seed(cfg) -> None:
+        _seed_run_jsons(cfg)
+        (cfg.work_root / VIDS[1] / "run.json").write_text(json.dumps({
+            "video_id": VIDS[1], "needs_triage": True,
+            "timings": {"total_wall_s": 5000.0, "video_sec": 9000.0}}), encoding="utf-8")
+
+    def sweep(out: str) -> str:
+        return out[out.index("── batch sweep"):]
+
+    trace: list = []
+    stages = [FakeStage("s1", trace)]
+    real_all, real_export = cli.all_stages, cli._export_output
+    real_build = runreport.build_run_report
+    cli.all_stages = lambda cfg: stages
+    cli._export_output = lambda ctx: "out.mkv"
+    runreport.build_run_report = lambda work, cfg: None    # the real rollup deletes the seeds
+    try:
+        for order, run in (
+                ("stage-major", lambda cfg: cli._run_batch_stage_major(
+                    URLS, cfg, force=False, only=None, stages=stages,
+                    finalize=lambda ctx: "out.mkv")),
+                ("video-major", lambda cfg: cli._run_batch_video_major(
+                    URLS, cfg, force=False, only=None))):
+            with tempfile.TemporaryDirectory() as d:
+                cfg = _cfg(Path(d))
+                seed(cfg)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    run(cfg)
+                unshipped = sweep(buf.getvalue())          # the same queue with nothing shipped
+                assert unshipped.startswith(f"── batch sweep ({order})")
+                assert "3 run(s)" in unshipped and f"needs triage (1): {VIDS[1]}" in unshipped
+
+                _ship(Path(d), VIDS[1])
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    code = run(cfg)
+                out = buf.getvalue()
+                assert code == 0 and "3 ok, 0 failed, 0 unfinished" in out, order
+                assert "2 run(s)" in sweep(out) and "needs triage (0): none" in sweep(out), order
+                assert VIDS[1] not in sweep(out) and "5000" not in sweep(out), order
+
+                for vid in (VIDS[0], VIDS[2]):             # every video shipped: nothing to sweep
+                    _ship(Path(d), vid)
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                    code = run(cfg)
+                assert code == 0 and "batch sweep" not in buf.getvalue(), order
+    finally:
+        cli.all_stages, cli._export_output = real_all, real_export
+        runreport.build_run_report = real_build
 
 
 # --- summary ------------------------------------------------------------------------
