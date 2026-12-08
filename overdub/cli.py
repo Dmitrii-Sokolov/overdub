@@ -150,8 +150,9 @@ def main(argv: list[str] | None = None) -> None:
             print(f"[stop] STOP file honored — halted {e}; re-run the same command to resume")
             sys.exit(3)
         except RetranslatePending as e:
-            print(f"[hold] {video_id(args.url)}  {e}")
-            print(_HOLD_HINT)
+            # one line: a caller that shows only the last line of a failed child still sees
+            # which mark held the video
+            print(f"[hold] {video_id(args.url)}  {e} — {_HOLD_HINT}")
             sys.exit(1)                             # never 3: that code means a STOP was honored
 
 

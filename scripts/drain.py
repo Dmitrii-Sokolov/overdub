@@ -26,9 +26,10 @@ the ordinary resume would have run.
 
 WHAT IT DELIBERATELY DOES NOT DO. It never decides that a video is finished with, never writes a
 completion artifact, and never shortens the queue (queue-contract §3). A video whose agent failed
-simply never gets a usable draft, is reported as `pending` at the deadline, and is left for the
-ordinary step-3 resume — which is also what happens to a video on the CHUNKED path, whose draft is
-derived rather than written by one agent (§5) and whose build the orchestrator still owns.
+simply never gets a usable draft, is reported as `pending` at the deadline, and is left to the
+orchestrator: its `translate.pending` still stands, so the step-3 resume holds it until a build
+goes through. That is also what happens to a video on the CHUNKED path, whose draft is derived
+rather than written by one agent (§5) and whose build the orchestrator still owns.
 
 WHEN IT EXITS. When every video is drained or failed, or on one of two deadlines. `--idle-timeout`
 is the ordinary one: that long with no video becoming ready and nothing running — a tail or a
@@ -98,8 +99,8 @@ def draft_ready(work: WorkDir) -> bool:
     re-queues it, because from the drain's side a build failure is a real failure.
 
     A draft that never completes (the INCOMPLETE case the route-B skill documents) simply stays
-    unready until the deadline and is reported `pending`, which is the honest answer — the step-3
-    resume still owes it.
+    unready until the deadline and is reported `pending`, which is the honest answer — nothing
+    was built from it, and its translator has to be run again.
     """
     path = work.root / "translation.draft.json"
     if unsettled(path, work.translate_done) is not None:

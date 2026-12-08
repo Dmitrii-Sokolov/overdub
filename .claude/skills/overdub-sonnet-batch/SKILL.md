@@ -446,13 +446,15 @@ below would pass at once and `--join` would build `translation.json` from the ol
 
 ```powershell
 # per video $v: $respawn = the <from>-<to> names in THIS call's job list, e.g. '0-371','372-810'
-.venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$v" --respawn-chunks @respawn
+.venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$v" --respawn-chunks $respawn
 ```
 
 It creates `translate.pending`, deletes the `.done` of each named chunk and the `translate.done`
 an earlier per-video attempt may have left. A name that is not in the video's cut is refused with
 nothing written — pass the names `--plan` printed, and the same `--chunk N` if the plan was made
-with one. An empty list is a usage error, never a silent per-video `--respawn`.
+with one. An empty list is a usage error, never a silent per-video `--respawn`. Pass the variable
+as `$respawn`, not splatted as `@respawn`: PowerShell splats a one-name string character by
+character, and the command refuses the pieces.
 
 `translate.pending` is what holds the DRAIN and the step-3 resume back, exactly as on the
 per-video path: a video with a current `translation.json` and no mark goes to its tail, so a chunk
