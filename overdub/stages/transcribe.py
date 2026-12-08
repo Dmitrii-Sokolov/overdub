@@ -203,7 +203,7 @@ def _dehallucinate(flat: list[W]) -> list[W]:
 
 
 # ---- 1b. speaker names nobody said --------------------------------------------
-# Where the speaker changes the ASR sometimes writes the name of a host of some other podcast:
+# Where the speaker changes Parakeet sometimes writes the name of a host of some other podcast:
 # the name is in the text and nobody in the video said it. The list is fixed, each token as
 # norm_text leaves it; a name may carry a "Jr." tail ("Trevor Burrus, Jr.").
 PHANTOM_NAMES = (("aaron", "powell"), ("aaron", "ross", "powell"), ("trevor", "burrus"))
@@ -254,7 +254,11 @@ def drop_phantom_names(flat: list[W]) -> tuple[list[W], int]:
     average, not the longest word: an inserted name can hold one 0.16 s word.
 
     The sentence end a dropped name carried moves to the word before it, as an ellipsis where a
-    period would read as part of that word."""
+    period would read as part of that word.
+
+    For Parakeet's words only. The limit was read off its timestamps, and whisper stamps every
+    word of a collapsed alignment MIN_WORD_DUR long, so there a name somebody said is as short
+    as an inserted one."""
     out: list[W] = []
     dropped = 0
     i = 0
@@ -727,7 +731,7 @@ class TranscribeStage:
         # "returned the retry object" is exactly what _guard's own tests already pin
         # (`chosen is clean` / `chosen is collapsed`, tests/test_transcribe_guard.py).
         cond_used = bool(cfg.whisper_condition_on_previous) if kept is flat else False
-        flat, names_dropped = drop_phantom_names(kept)
+        flat = kept
 
         # raw words persisted so resegmentation can be re-tuned without re-running ASR
         ctx.work.words.write_text(
@@ -751,9 +755,7 @@ class TranscribeStage:
         # produced this transcript, and done() reads it back to refuse a mixed-provenance workdir.
         timings.record_stage_detail(ctx.work, "transcribe", work_sec=round(work_s, 3),
                                       asr_passes=passes, asr_key=asr_key(cfg, cond=cond_used),
-                                      asr_repair_windows=0,   # a fresh pass supersedes any
+                                      asr_repair_windows=0)   # a fresh pass supersedes any
                                                               # earlier --repair-asr splice
-                                      phantom_names_removed=names_dropped)
         print(f"       {len(flat)} words → {len(sentences)} sentences  "
-              f"({work_s:.1f}s excl. model load, {passes} ASR pass(es)"
-              f"{phantom_names_note(names_dropped)})")
+              f"({work_s:.1f}s excl. model load, {passes} ASR pass(es))")

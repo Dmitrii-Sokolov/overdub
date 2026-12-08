@@ -118,11 +118,12 @@ an ADDITIONAL seed source, present when `translation.json` already exists.
 
 At a speaker change the ASR text carries the names of the hosts of someone else's podcast:
 "Aaron Powell", "Aaron Ross Powell", "Trevor Burrus", each also with a "Jr." tail. Nobody in the
-video says them. `drop_phantom_names` (`overdub/stages/transcribe.py`) deletes them from the word
-stream; this block is the evidence its list and its threshold rest on.
+video says them. `drop_phantom_names` (`overdub/stages/transcribe.py`) deletes them from
+Parakeet's word stream; this block is the evidence its list and its threshold rest on.
 
 **Approach notes** (owner decisions 2026-12-08): a fixed list of names, no general detector; the
-removal is at word level, before sentences are built; the number removed is visible per video.
+removal is at word level, before sentences are built; the number removed is visible per video;
+only Parakeet's words are filtered, with `asr_engine = "whisper"` no word is removed.
 
 **Measured 2026-12-08 over `work/`** — 1000 workdirs with a transcript; 933 of their `words.json`
 hold words and 67 are empty.
@@ -167,19 +168,21 @@ and "us." as "U.S.". Such a word takes `...` instead, the form the decoders writ
 92 `words.json` end in three periods, 4 words in 3 files in `…`, 2026-12-08). An ellipsis ends a
 sentence only before a capitalised word or an opening quote or bracket, so after such a word a
 line that starts in lower case or with a digit still joins the one before it. In 3 (`48pxVdmkMIE`
-at 1542.16 s,
-`_9V_Hbe-N1A` at 4221.88 s, `kWcPg8t1kJ4` at 1362.88 s) the name carries a comma or nothing: the
-text around it was one sentence with the name in it and is one sentence without it, unless
-diarize finds a speaker change there.
+at 1542.16 s, `_9V_Hbe-N1A` at 4221.88 s, `kWcPg8t1kJ4` at 1362.88 s) the name carries a comma or
+nothing: the text around it was one sentence with the name in it and is one sentence without it,
+unless diarize finds a speaker change there.
 
 **Earlier readings, superseded by the block above:** 33 of 956 `sentences.json` carried "Aaron
 Powell" (2026-10-31); up to 26 names per video in Dwarkesh Patel and Lex Fridman transcripts
 (2026-11-09…11-11); `frYSOKvNiiE` had 21 `text_tts` records with a name.
 
 **Not measured.** The whisper fallback: all 35 transcripts are Parakeet's, and the threshold was
-read off its 80 ms timestamp grid. The Russian relative on `--transcribe-file` ("Редактор
-субтитров А.Семкин Корректор А.Егорова" over an outro) is a different mechanism and is not
-covered by the list.
+read off its 80 ms timestamp grid. That is why the filter leaves whisper's words alone, in the
+stage, in `--transcribe-file` and in the windows `--repair-asr` re-reads: `flatten` stamps every
+word of a collapsed whisper alignment 0.02 s (`MIN_WORD_DUR`), so a listed name somebody said in
+such a stretch would be under the threshold and deleted. The Russian relative on
+`--transcribe-file` ("Редактор субтитров А.Семкин Корректор А.Егорова" over an outro) is a
+different mechanism and is not covered by the list.
 
 **Fixture.** `fixtures/phantom-names/<video id>/words-<start>s.json` — five word windows of
 `-RXD4bTuFTo`, `48pxVdmkMIE`, `9V6tWC4CdFQ` and `PrSf7IOYu-I`, timestamps as decoded;

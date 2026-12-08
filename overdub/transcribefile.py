@@ -13,9 +13,9 @@ docstring); whisper is asked for `language=None`, i.e. its own detector, rather 
 cfg.source_lang — a config key that means "the language the dubbing pipeline expects" and would
 force English onto a file that is not.
 
-Everything below the word list is the pipeline's own: _dehallucinate, drop_phantom_names and
-resegment are imported from the transcribe stage, so a sentence here is a sentence THERE. A second
-definition of what a sentence is would drift within a month.
+Everything below the word list is the pipeline's own: _dehallucinate, drop_phantom_names (on
+Parakeet, as in the stage) and resegment are imported from the transcribe stage, so a sentence
+here is a sentence THERE. A second definition of what a sentence is would drift within a month.
 """
 
 from __future__ import annotations
@@ -133,7 +133,9 @@ def transcribe_file(src: Path, cfg: Config, *, out: Path | None = None,
             _extract_wav(src, wav)
         t0 = time.perf_counter()
         flat, meta = decode(wav)
-        flat, names_dropped = drop_phantom_names(flat)
+        names_dropped = 0
+        if cfg.asr_engine == "parakeet":         # as in the stage: whisper's words are not filtered
+            flat, names_dropped = drop_phantom_names(flat)
         sentences = resegment(flat)
         work_s = time.perf_counter() - t0
         audio_sec = _audio_sec(wav)

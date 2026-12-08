@@ -15,8 +15,10 @@ The failure classes this pins:
   * THE NAME TAKES A SENTENCE END WITH IT. When the only period between two speakers sits on the
     name, deleting the name alone makes one sentence out of two people's lines. So does handing
     that period to a word it reads as part of: "a." is an initial, "us." an abbreviation.
-  * THE NAME COMES BACK THROUGH A REPAIR. --repair-asr re-reads a window and writes sentences
-    without passing the transcribe stage.
+  * A WHISPER TRANSCRIPT LOSES A NAME SOMEBODY SAID. The limit was read off Parakeet's
+    timestamps. Whisper stamps every word of a collapsed alignment 0.02 s, so there a spoken name
+    is as short as an inserted one. Only Parakeet's words are filtered: the whisper fallback,
+    --transcribe-file on whisper and the windows --repair-asr re-reads keep every word.
 """
 
 from __future__ import annotations
@@ -35,7 +37,7 @@ sys.path.insert(0, str(_ROOT))
 
 from overdub import repair, transcribefile                       # noqa: E402
 from overdub.config import Config                                # noqa: E402
-from overdub.pipeline import Context                             # noqa: E402
+from overdub.pipeline import Context, Session                    # noqa: E402
 from overdub.stages import transcribe as tr                      # noqa: E402
 from overdub.stages.transcribe import TranscribeStage, W, norm_text  # noqa: E402
 from overdub.workdir import WorkDir                              # noqa: E402
@@ -133,15 +135,21 @@ def test_the_measure_is_the_average_over_the_name_not_its_longest_word() -> None
     assert detail["phantom_names_removed"] == 2, detail
 
 
+def _silent_wav(folder: Path) -> Path:
+    """One second of the 16 kHz mono wav --transcribe-file reads without an ffmpeg pass."""
+    src = folder / "clip.wav"
+    with wave.open(str(src), "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(16000)
+        w.writeframes(b"\x00\x00" * 16000)
+    return src
+
+
 def test_transcribe_file_drops_the_name_through_the_same_decode_path() -> None:
     window = _window("-RXD4bTuFTo", 484)
     with tempfile.TemporaryDirectory() as d:
-        src = Path(d) / "clip.wav"
-        with wave.open(str(src), "wb") as w:
-            w.setnchannels(1)
-            w.setsampwidth(2)
-            w.setframerate(16000)
-            w.writeframes(b"\x00\x00" * 16000)
+        src = _silent_wav(Path(d))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
             dst = transcribefile.transcribe_file(src, Config(asr_engine="parakeet"),
@@ -149,29 +157,6 @@ def test_transcribe_file_drops_the_name_through_the_same_decode_path() -> None:
         doc = dst.read_text(encoding="utf-8")
     assert "breakthroughs." in doc and "conjecture." in doc, doc
     assert "Aaron" not in doc and "Powell" not in doc, doc
-    assert "2 phantom speaker name(s) removed" in buf.getvalue(), buf.getvalue()
-
-
-def test_the_whisper_fallback_drops_the_name_too() -> None:
-    window = _window("-RXD4bTuFTo", 484)
-    segment = SimpleNamespace(words=[SimpleNamespace(word=w["text"], start=w["start"], end=w["end"])
-                                     for w in window])
-    model = SimpleNamespace(transcribe=lambda *a, **kw: ([segment], None))
-    with tempfile.TemporaryDirectory() as d:
-        cfg = Config(asr_engine="whisper")
-        cfg.work_root = Path(d)
-        cfg.transcribe_floor_run_max = 0.0          # the alignment guard is not under test
-        work = WorkDir(root=Path(d) / "vid")
-        work.root.mkdir(parents=True)
-        ctx = Context(url=URL, cfg=cfg, work=work)
-        ctx.session.whisper = lambda c, m, *, role: model      # type: ignore[method-assign]
-        buf = io.StringIO()
-        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            TranscribeStage().run(ctx)
-        words = json.loads(work.words.read_text(encoding="utf-8"))
-        detail = json.loads((work.root / "timings.json").read_text(encoding="utf-8"))["detail"]
-    assert [w["text"] for w in words] == [w["text"] for w in _without_names(window)], words
-    assert detail["transcribe"]["phantom_names_removed"] == 2, detail
     assert "2 phantom speaker name(s) removed" in buf.getvalue(), buf.getvalue()
 
 
@@ -303,9 +288,55 @@ def test_the_handed_over_end_cuts_after_a_word_a_period_would_not_end() -> None:
         assert [s["text"] for s in recut] == [s["text"] for s in sents], (word, recut)
 
 
-# --- 5. a repair window is a second way into sentences.json -------------------------------
+# --- 5. only Parakeet's words are filtered ------------------------------------------------
 
-def test_a_repair_window_does_not_bring_the_name_back() -> None:
+def _whisper_model(window: list[dict]) -> SimpleNamespace:
+    segment = SimpleNamespace(words=[SimpleNamespace(word=w["text"], start=w["start"], end=w["end"])
+                                     for w in window])
+    return SimpleNamespace(transcribe=lambda *a, **kw: ([segment], None))
+
+
+def test_the_whisper_fallback_keeps_the_name() -> None:
+    window = _window("-RXD4bTuFTo", 484)
+    model = _whisper_model(window)
+    with tempfile.TemporaryDirectory() as d:
+        cfg = Config(asr_engine="whisper")
+        cfg.work_root = Path(d)
+        cfg.transcribe_floor_run_max = 0.0          # the alignment guard is not under test
+        work = WorkDir(root=Path(d) / "vid")
+        work.root.mkdir(parents=True)
+        ctx = Context(url=URL, cfg=cfg, work=work)
+        ctx.session.whisper = lambda c, m, *, role: model      # type: ignore[method-assign]
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            TranscribeStage().run(ctx)
+        words = json.loads(work.words.read_text(encoding="utf-8"))
+        sents = json.loads(work.sentences.read_text(encoding="utf-8"))
+        detail = json.loads((work.root / "timings.json").read_text(encoding="utf-8"))["detail"]
+    assert [w["text"] for w in words] == [w["text"] for w in window], words
+    assert sum("Aaron Powell" in s["text"] for s in sents) == 2, sents
+    # no count either: a zero here would say the transcript was checked for names
+    assert "phantom_names_removed" not in detail["transcribe"], detail
+    assert "phantom" not in buf.getvalue(), buf.getvalue()
+
+
+def test_transcribe_file_on_whisper_keeps_the_name() -> None:
+    window = _window("-RXD4bTuFTo", 484)
+    model = _whisper_model(window)
+    session = Session()
+    session.whisper = lambda c, m, *, role: model              # type: ignore[method-assign]
+    with tempfile.TemporaryDirectory() as d:
+        src = _silent_wav(Path(d))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            dst = transcribefile.transcribe_file(src, Config(asr_engine="whisper"), session=session)
+        doc = dst.read_text(encoding="utf-8")
+    assert doc.count("Aaron Powell") == 2, doc
+    assert "phantom" not in buf.getvalue(), buf.getvalue()
+
+
+def test_a_repair_window_keeps_the_name_whisper_read() -> None:
+    # --repair-asr is a whisper-only mode: what its window reads is whisper's words.
     sents = [{"id": i, "text": f"Sentence number {i} of the transcript.", "start": i * 4.0,
               "end": i * 4.0 + 4.0} for i in range(4)]
     w = repair.Window(lo=1, hi=2, seeds=[1], reasons=["explicit"], t0=4.0, t1=12.0)
@@ -314,7 +345,7 @@ def test_a_repair_window_does_not_bring_the_name_back() -> None:
                + _ws("And another one follows it.", start=3.0, per_word=0.3))
     r = repair.repair_window(sents, w, window_asr=lambda t0, t1, cond: list(reading))
     assert r.accepted, r.reason
-    assert r.new_texts == ["One line is read here.", "And another one follows it."], r.new_texts
+    assert " ".join(r.new_texts) == " ".join(x.text for x in reading), r.new_texts
 
 
 if __name__ == "__main__":
