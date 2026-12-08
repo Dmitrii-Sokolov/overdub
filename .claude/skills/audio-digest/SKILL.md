@@ -18,10 +18,18 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
      does not say, and no idea of its list dropped. What is for the eye is left out: timecodes,
      links, source numbers, the «Опущено» line and a chronological outline with time ranges where
      an older digest has one.
-   - Open with what the talk is, its publication date and today's date. The digest's opening
-     points are told once, as the introduction; the list then develops them without saying them
-     again word for word. Bullets become sentences, a group becomes a paragraph that names its
-     theme in its first sentence, paragraphs are separated by a blank line.
+   - Open with what the talk is and the date the digest was assessed on: its checks and caveats
+     hold as of that date, not as of the day the narration is written. The date stands in the
+     header under the digest's title («оценка на …»; an older digest says «Оценка на …» or
+     «Выжимка на …», sometimes on the header's second line). A header with no assessment date,
+     or a digest with no header line: the date is the `<YYYY-MM-DD>` of the file name. It is
+     spoken as a date and never as «сегодня», because the listener hears it on another day. The
+     title and the publication date are spoken only when the digest itself has them; neither is
+     looked up or worked out from anything else.
+   - The digest's opening points are told once, as the introduction; the list then develops
+     them without saying them again word for word. Bullets become sentences, a group becomes a
+     paragraph that names its theme in its first sentence, paragraphs are separated by a blank
+     line.
    - What an idea rests on, the words in parentheses at the end of an item, is spoken only where
      it changes how far the listener should trust the claim: an opinion, a forecast, weak data,
      «общее место», or hard evidence worth naming («по его собственным данным за год»). «Опыт
