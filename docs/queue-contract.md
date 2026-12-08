@@ -225,6 +225,14 @@ previous attempt's, or the draft was written again after it; either way it does 
   reading. The rebuild is skipped only where it would be refused — a draft joined from chunks or
   written before the markers existed, and the no-speech `[]` — and those videos keep the
   `text_tts` of their last build.
+- A video whose dub already shipped is not dubbed again while its translation is unchanged. The
+  mux that ships a dub and cleans the workdir records a fingerprint of `translation.json`'s
+  content in its stamp in `report.json`; after the build above, the drain compares it with the
+  file on disk (`mux.shipped_unchanged`) and on a match starts neither the tail nor a mux,
+  prints `[skip] <id>` and counts the video drained. It decides after the build because the
+  build rewrites the file every time: same records, same fingerprint, whatever the mtime. A
+  planned pipeline run (no `--only`, no `--force`) applies the same rule before its first stage
+  and counts the video `ok`. `translate.pending` outranks it in both.
 - The pipeline reads the same mark (`pipeline.check_retranslate`): while it stands, `translate`,
   `synthesize`, `verify`, `assemble` and `mux` do not run for that video in any mode — single
   video, either batch order, `--only`, `--force` — and no `done()` is consulted, because a

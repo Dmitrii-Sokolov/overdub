@@ -274,9 +274,14 @@ watching, on either deadline — the agent did not cover every id, or never touc
 current `translation.json` waits the same way, from the moment `translate.pending` is created (the
 step above, and the per-job one for chunks) until a build removes it, and is never drained on the
 old text. A finished video with no mark is drained, whatever markers it has or lacks — one
-translated before the markers existed included; it is rebuilt first when its draft still carries a
-fresh `translate.done`, and goes to the tail on its existing `translation.json` when the build
-would refuse it (a joined draft, or one from before the markers). A `pending` video
+translated before the markers existed included; its `translation.json` is built again first when
+its draft still carries a fresh `translate.done`, and it goes to the tail on its existing
+`translation.json` when the build would refuse it (a joined draft, or one from before the
+markers). A video whose dub ALREADY SHIPPED gets no tail and no mux when the translation, after
+that build, still says what the shipped dub was built from: it is printed as `[skip] <id>` and
+counted `drained`. Only a changed text sends a shipped video through the tail again — a fetch of
+its source included. Step 3 skips the same videos by the same rule, so it runs unchanged after a
+drain and costs one line for each video the drain shipped. A `pending` video
 is not lost and not finished, and its line says which of three things it waits for:
 
 - **`translate.pending stands`** — the video was announced in step 2 and no build has gone through
@@ -567,7 +572,8 @@ whose rate is well measured; aidar, baya, kseniya and xenia carry one-video figu
 Then the full pipeline command (no `--only`). `TranslateStage.done()` is
 `translation.json exists`, so download/transcribe/translate fast-skip; synthesize → verify →
 assemble → separate → mux run as usual — except for a video whose `translate.pending` still
-stands, which is held (see the `[hold]` bullet below):
+stands, which is held, and one whose dub already shipped from this translation, which is skipped
+whole (see the `[hold]` and `[skip]` bullets below):
 
 ```powershell
 $t0 = Get-Date
@@ -588,10 +594,25 @@ $t0 = Get-Date
   is counted `unfinished`, not `failed`, the other videos go on, and the command exits 1. Re-running the command does not move it. Finish step 2
   for that video — the build removes the mark — then resume. Deleting the mark by hand is the
   operator's call for a re-translate that was called off (contract §7), never yours.
-- A video whose dub already shipped is NOT a skip (`clean_after_mux`, default on): its mux deleted
-  `source.mkv`, `source.wav`, the bed, `dub_ru.wav` and `segments/`, so step 1 fetches it again
-  and this command — or the drain — synthesizes, separates and muxes it again from its
-  `translation.json`. A queue that still lists finished videos pays that for each of them.
+- **`[skip] <id>  dub already shipped …`** — a video whose dub already shipped is skipped while
+  its `translation.json` says what it said when the dub was built (`clean_after_mux`, default
+  on). Its mux deleted `source.mkv`, `source.wav`, the bed, `dub_ru.wav` and `segments/` and
+  recorded a fingerprint of the translation's content in `report.json`; this command and the
+  drain compare it with the translation on disk before any stage. A match is one `[skip]` line:
+  no fetch, no synthesis, no mux, and the video counts as `ok` (in the drain: `drained`). So
+  step 3 after a drain that shipped the whole queue prints one `[skip]` per video and runs
+  nothing, and a queue that still lists finished videos costs a line for each. A file that was
+  only written again — every build rewrites it — is still a match. A video whose text changed
+  (step 2 built a different `translation.json`) is rebuilt: the source is fetched again and the
+  dub is synthesized, separated and muxed from the new text. A workdir shipped before the
+  fingerprint existed is skipped as well, and its line says the fingerprint was recorded now.
+  Three things the skip does not do:
+  - it does not reach step 1. `--only download transcribe diarize` leaves the stage gates as
+    they are, so that command fetches the source of every shipped video in the queue again, and
+    those files then stay in its workdir;
+  - it does not see a changed voice or mix setting — the fingerprint is the text alone.
+    Re-dubbing a shipped video after one is `--force`;
+  - it never applies under `translate.pending`: that video is held (the bullet above).
 - Morning triage: `work/<id>/report.json` — any `*_flag`, or `speed_factor > 1.8`. Translate
   flags also surface as `status:"failed"` lines in `translation.json`; `pronounce_audit.json`
   (the helper writes it, parity with the local route) lists what the pipeline invented for

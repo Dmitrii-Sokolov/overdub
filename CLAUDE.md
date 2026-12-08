@@ -169,11 +169,27 @@ diverge from it.
   `download`. The reason is that a container's duration is its longest track's and
   the dub can outlast the original, so a bed cut to `output.mkv` ends in silence;
   the price is that a video no longer on YouTube cannot be rebuilt and every
-  rebuild waits for the fetch. The stage gates were NOT taught that such a workdir
-  is finished: `download` and `synthesize` read as not done, so a plain run (no
-  `--only`) over it fetches the source again and rebuilds the dub from
-  `translation.json`, while `transcribe` and `translate` see their own files and
-  skip. An `--only` list that leaves `download` out cannot rebuild it. What is
+  rebuild waits for the fetch. **A planned run skips a shipped video whose
+  translation has not changed** (owner decision 2026-12-08). The mux that ships a
+  dub records in its stamp which text that dub speaks: `translation_sha256` in
+  `report.json`, beside `cleaned`, a hash of the PARSED `translation.json`
+  (`WorkDir.translation_fingerprint`) — not its mtime and not its bytes, because
+  `scripts/build_translation.py` rewrites the file on every build. A planned run
+  is `-m overdub <url>`, `--batch` or `scripts/drain.py`, with no `--only` and no
+  `--force`; before any stage it asks `mux.shipped_unchanged`, and a cleaned
+  workdir whose stamp matches the translation on disk gets one `[skip] <id>` line,
+  no stage, no fetch and no new `run.json`, and counts as `ok` (the drain:
+  `drained`, after its build and without a tail or a mux). `translate.pending`
+  outranks the skip. A stamp written before the fingerprint has no such key: that
+  workdir is skipped too, and the fingerprint of the translation it holds is
+  written into the stamp. The stage gates themselves were NOT taught that such a
+  workdir is finished: `download` and `synthesize` read as not done, so a planned
+  run over a CHANGED translation, and an `--only` list that names those stages,
+  fetch the source again and rebuild the dub from `translation.json`, while
+  `transcribe` and `translate` see their own files and skip; `--force` runs every
+  stage, as on any workdir. The fingerprint carries the text alone, so a new voice
+  or mix setting reaches a shipped video only through `--force`. An `--only` list
+  that leaves `download` out cannot rebuild it. What is
   still read from `output.mkv` is read for `run.json` alone, and only when the
   sidecar does not name it: the frame size (`WorkDir.source_size`) and the length
   of the ORIGINAL audio track, a:0, from that stream's `DURATION` tag

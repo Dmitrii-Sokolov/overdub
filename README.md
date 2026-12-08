@@ -97,13 +97,18 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   while the other videos go on. The build that writes the new `translation.json` removes the mark.
 - **A video whose dub shipped keeps its text and loses its binaries** (`clean_after_mux`, default
   on): the mux deletes `source.mkv`, `source.wav`, `source_bed.wav`, `dub_ru.wav` and `segments/`.
-  For such a video the resume above is not a skip — `download` and `synthesize` have nothing on
-  disk, so the same command fetches the source again and rebuilds the dub from `translation.json`;
-  the transcript and the translation are kept as they are. That fetch is the only way to rebuild
-  such a video: `separate` and `mux` take the picture and the original audio from `source.mkv`
-  alone, never from `output.mkv`, and without it they stop with an error that names `download`.
-  So an `--only` list without `download` does not rebuild it, and neither does anything once the
-  video is gone from YouTube. `clean_after_mux = false` keeps the binaries.
+  The resume above skips such a video while its `translation.json` says what it said when the dub
+  shipped: one `[skip] <id>` line, no stage, no fetch, and the video counts as `ok`. The mux
+  records a fingerprint of the translation's content in `report.json`, so a file that was only
+  saved again is still a skip. Once the text has changed, the same command fetches the source
+  again and rebuilds the dub from `translation.json`; the transcript and the translation are kept
+  as they are. `--force` rebuilds it whatever the text — the way to re-dub a shipped video after
+  a voice or mix setting changed, which the fingerprint does not see — and an `--only` list runs
+  its stages as on any workdir. The fetch is the only way to rebuild such a video: `separate` and
+  `mux` take the picture and the original audio from `source.mkv` alone, never from `output.mkv`,
+  and without it they stop with an error that names `download`. So an `--only` list without
+  `download` does not rebuild it, and neither does anything once the video is gone from YouTube.
+  `clean_after_mux = false` keeps the binaries.
 - **A batch runs stage-major**: every video through `download`, then every video through
   `transcribe`, and so on, so each model loads once per BATCH instead of once per video. The trade
   is that no MKV is finished until late in the run; a failed video drops out of the remaining
