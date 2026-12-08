@@ -356,6 +356,21 @@ class WorkDir:
     @property
     def translation(self) -> Path: return self.root / "translation.json"  # translate (final)
 
+    def translation_fingerprint(self) -> str | None:
+        """sha256 of what translation.json SAYS, not of its bytes or its mtime; None when the
+        file is missing or does not parse.
+
+        The parsed document is dumped in one canonical form first, so a file written again with
+        the same records keeps its fingerprint — scripts/build_translation.py rewrites the whole
+        file on every build — and so does one that was only re-indented. Any field of any record
+        that changes moves it."""
+        try:
+            doc = json.loads(self.translation.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        canon = json.dumps(doc, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(canon.encode("utf-8")).hexdigest()
+
     @property
     def translation_partial(self) -> Path: return self.root / "translation.jsonl"  # translate (append-only resume trail)
 

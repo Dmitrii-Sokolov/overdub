@@ -766,6 +766,116 @@ def test_video_major_and_the_single_video_run_hold_a_marked_video_too() -> None:
         cli.all_stages, cli._export_output = real_all, real_export
 
 
+# --- a video whose dub already shipped is finished -----------------------------------
+# After the post-mux cleanup download and synthesize find none of their files, so the stage gates
+# alone would fetch and rebuild every finished video of a queue that is run again.
+
+def _ship(tmp: Path, vid: str):
+    """A workdir whose dub shipped and was cleaned, as its mux stamp records it."""
+    from overdub.stages.mux import FINGERPRINT
+    from overdub.workdir import WorkDir
+    work = WorkDir.for_url(f"https://youtu.be/{vid}", tmp / "work")
+    work.translation.write_text(json.dumps([{"id": 0, "text_tts": "Раз."}]), encoding="utf-8")
+    work.info_json.write_text(json.dumps({"title": "T"}), encoding="utf-8")
+    work.output.write_bytes(b"mkv")
+    work.report.write_text(json.dumps({"mux": {
+        "tracks": {"dub": True, "en_srt": True, "ru_srt": True}, "cleaned": True,
+        FINGERPRINT: work.translation_fingerprint()}}), encoding="utf-8")
+    return work
+
+
+def _touched(trace, vid: str) -> list:
+    """Every done() probe and run() of any stage for `vid`, the prefetch's included."""
+    return [t for t in trace if t[-1] == vid]
+
+
+def test_a_shipped_video_is_out_of_every_sweep_and_counts_as_ok() -> None:
+    trace: list = []
+    exported: list[str] = []
+    rolled: list[str] = []
+    real_rollup = cli._rollup_and_print
+    cli._rollup_and_print = lambda work, cfg: rolled.append(work.root.name)
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            _ship(Path(d), VIDS[1])
+            code, out = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES],
+                               finalize=lambda ctx: exported.append(ctx.work.root.name) or "out.mkv")
+    finally:
+        cli._rollup_and_print = real_rollup
+    assert _touched(trace, VIDS[1]) == []                  # not run, not asked, not prefetched
+    for other in (VIDS[0], VIDS[2]):
+        assert _stages_run_for(trace, other) == list(_STAGES)
+    assert out.count(f"[skip] {VIDS[1]}  ") == 1 and "has not changed" in out
+    assert f"[ok  ] {VIDS[1]}  out.mkv  (already shipped" in out
+    assert "3 ok, 0 failed, 0 unfinished" in out and code == 0
+    assert exported == VIDS                                # its export is checked like any other
+    assert rolled == [VIDS[0], VIDS[2]]                    # its run.json is its last real run's
+
+
+def test_a_batch_of_shipped_videos_only_runs_nothing_at_all() -> None:
+    # step 3 after a drain that shipped the whole queue
+    trace: list = []
+    with tempfile.TemporaryDirectory() as d:
+        for vid in VIDS:
+            _ship(Path(d), vid)
+        code, out = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES])
+    assert trace == []
+    assert "3 ok, 0 failed, 0 unfinished" in out and code == 0
+
+
+def test_force_and_only_run_a_shipped_video_through_the_stage_gates_as_before() -> None:
+    for how, ran in (({"force": True}, list(_STAGES)), ({"only": {"download"}}, ["download"])):
+        trace: list = []
+        with tempfile.TemporaryDirectory() as d:
+            _ship(Path(d), VIDS[1])
+            _code, out = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES], **how)
+        assert _stages_run_for(trace, VIDS[1]) == ran, how
+        assert "[skip] " not in out, how
+
+
+def test_a_retranslate_mark_on_a_shipped_video_is_a_hold_not_a_skip() -> None:
+    trace: list = []
+    with tempfile.TemporaryDirectory() as d:
+        _ship(Path(d), VIDS[1]).translate_pending.touch()
+        code, out = _drive(Path(d), [FakeStage(n, trace) for n in _STAGES])
+    assert f"[skip] {VIDS[1]}" not in out
+    assert f"[hold] {VIDS[1]}  translate.pending stands" in out
+    assert "2 ok, 0 failed, 1 unfinished" in out and code == 1
+
+
+def test_video_major_and_the_single_video_run_skip_a_shipped_video_too() -> None:
+    trace: list = []
+    stages = [FakeStage(n, trace) for n in _STAGES]
+    real_all, real_export = cli.all_stages, cli._export_output
+    cli.all_stages = lambda cfg: stages
+    cli._export_output = lambda ctx: "out.mkv"
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            cfg = _cfg(Path(d))
+            _ship(Path(d), VIDS[1])
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                code = cli._run_batch_video_major(URLS, cfg, force=False, only=None)
+            out = buf.getvalue()
+            assert _touched(trace, VIDS[1]) == []
+            assert _stages_run_for(trace, VIDS[2]) == list(_STAGES)
+            assert out.count(f"[skip] {VIDS[1]}  ") == 1
+            assert f"[ok  ] {VIDS[1]}  out.mkv  (already shipped" in out
+            assert "3 ok, 0 failed, 0 unfinished" in out and code == 0
+
+            toml = Path(d) / "overdub.toml"
+            toml.write_text(f'work_root = "{cfg.work_root.as_posix()}"\n'
+                            f'output_dir = "{cfg.output_dir.as_posix()}"\n', encoding="utf-8")
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+                cli.main([URLS[1], "--config", str(toml)])     # returns: exit code 0
+            (line,) = buf.getvalue().splitlines()
+            assert line.startswith(f"[skip] {VIDS[1]}  ")
+            assert _touched(trace, VIDS[1]) == []
+    finally:
+        cli.all_stages, cli._export_output = real_all, real_export
+
+
 # --- summary ------------------------------------------------------------------------
 
 def test_summary_counts_and_exit_codes() -> None:

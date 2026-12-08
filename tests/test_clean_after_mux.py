@@ -18,11 +18,16 @@ source_bed.wav, dub_ru.wav and segments/. The failure classes this pins:
     workdir is a planned run that fetches the source again.
   A STAGE THAT CANNOT COPE — the transcript pass and the report both meet a workdir without its
     sources.
+  A FINISHED VIDEO REBUILT, OR A CHANGED ONE LEFT — download and synthesize read as not done on
+    a cleaned workdir, so a planned run would fetch and rebuild every shipped video. The mux
+    stamp records the fingerprint of the translation the dub was built from: unchanged text is a
+    skip with nothing run, changed text is a rebuild.
 """
 
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -43,7 +48,7 @@ from overdub.stages import download as download_mod                  # noqa: E40
 from overdub.stages import mux as mux_mod                            # noqa: E402
 from overdub.stages import separate as separate_mod                  # noqa: E402
 from overdub.stages.assemble import AssembleStage                    # noqa: E402
-from overdub.stages.mux import MuxStage                              # noqa: E402
+from overdub.stages.mux import FINGERPRINT, MuxStage                 # noqa: E402
 from overdub.stages.synthesize import SynthesizeStage                # noqa: E402
 from overdub.stages.transcribe import TranscribeStage                # noqa: E402
 from overdub.stages.translate import TranslateStage                  # noqa: E402
@@ -290,7 +295,17 @@ def test_a_cleaned_workdir_has_no_done_synthesis_and_a_planned_run_builds_a_real
         assert MuxStage().done(ctx) is False               # the rebuilt dub is newer: re-mux
 
 
-def test_a_planned_run_over_a_cleaned_workdir_fetches_the_source_and_rebuilds_the_dub(
+def _mux_stamp(work: WorkDir) -> dict:
+    return json.loads(work.report.read_text(encoding="utf-8"))["mux"]
+
+
+def _retext(work: WorkDir, tts: str) -> None:
+    """The translation with its first sentence reworded: a re-translate's result."""
+    changed = [dict(TRANS[0], text_ru=tts, text_tts=tts), TRANS[1]]
+    work.translation.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
+
+
+def test_a_planned_run_after_the_text_changed_fetches_the_source_and_rebuilds_the_dub(
         monkeypatch) -> None:
     def never(self, ctx):
         raise AssertionError(f"{self.name} ran over a workdir whose text is on disk")
@@ -298,6 +313,8 @@ def test_a_planned_run_over_a_cleaned_workdir_fetches_the_source_and_rebuilds_th
     with tempfile.TemporaryDirectory() as td:
         cfg = _cfg(td, atempo_floor=1.0, dub_lowpass_hz=0, demucs_python=Path(sys.executable))
         ctx, seen = _cleaned(td, monkeypatch, cfg)
+        shipped = _mux_stamp(ctx.work)[FINGERPRINT]
+        _retext(ctx.work, "Раз.")
         text = {n: (ctx.work.root / n).read_bytes()
                 for n in ("sentences.json", "translation.json")}
         gates = {st.name: st.done(ctx) for st in all_stages(cfg)}
@@ -314,17 +331,219 @@ def test_a_planned_run_over_a_cleaned_workdir_fetches_the_source_and_rebuilds_th
         cli._run_one(URL, cfg, force=False, only=None)     # `-m overdub <url>`, no --only
 
         assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
-        assert engine.calls == ["Один.", "Два."]
+        assert engine.calls == ["Раз.", "Два."]
         bed = next(c for c in calls if c[0] == "ffmpeg" and c[-1].endswith("source_full.wav"))
         assert bed[bed.index("-i") + 1] == str(ctx.work.source_video)
         argv = seen.encodes[-1]
         assert argv[argv.index("-i") + 1] == str(ctx.work.source_video)
         assert seen.extracted == ["dub_ru.wav", "source.mkv", "source_bed.wav"]
         assert ctx.work.output.read_bytes() == b"muxed 2"
-        stamp = json.loads(ctx.work.report.read_text(encoding="utf-8"))["mux"]
+        stamp = _mux_stamp(ctx.work)
         assert stamp["tracks"]["dub"] is True
+        assert stamp[FINGERPRINT] == ctx.work.translation_fingerprint() != shipped
         assert {n: (ctx.work.root / n).read_bytes() for n in text} == text
         assert _present(ctx.work) == []                    # and cleaned again
+        assert mux_mod.shipped_unchanged(ctx.work)         # the new dub is the finished one now
+
+
+# --- a shipped video is finished: a planned run leaves it alone -------------------------
+def test_the_fingerprint_follows_what_the_translation_says_not_its_bytes() -> None:
+    with tempfile.TemporaryDirectory() as td:
+        work = _ctx(td).work
+        assert work.translation_fingerprint() is None      # no file
+        work.translation.write_text(TEXT["translation.json"], encoding="utf-8")
+        first = work.translation_fingerprint()
+        assert len(first) == 64
+
+        # what a rebuild or an editor does to an unchanged translation: other bytes, a new mtime
+        saved_again = json.dumps([dict(reversed(list(rec.items()))) for rec in TRANS], indent=4)
+        assert saved_again.encode() != TEXT["translation.json"].encode()
+        work.translation.write_text(saved_again, encoding="utf-8")
+        assert work.translation_fingerprint() == first
+
+        for field, value in (("text_tts", "Раз."), ("text_ru", "Раз."), ("end", 1.5)):
+            changed = [dict(TRANS[0], **{field: value}), TRANS[1]]
+            work.translation.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
+            assert work.translation_fingerprint() not in (None, first), field
+        work.translation.write_text('[{"id": 0, "text_ru": "Оди', encoding="utf-8")
+        assert work.translation_fingerprint() is None      # torn: unknown, never "unchanged"
+
+
+def test_a_mux_that_shipped_the_dub_stamps_the_fingerprint_of_its_translation(monkeypatch) -> None:
+    for clean in (True, False):                            # the stamp does not depend on the cleanup
+        with tempfile.TemporaryDirectory() as td:
+            ctx, _seen = _cleaned(td, monkeypatch, _cfg(td, clean_after_mux=clean))
+            stamp = _mux_stamp(ctx.work)
+            assert stamp["cleaned"] is clean
+            assert stamp[FINGERPRINT] == ctx.work.translation_fingerprint()
+            assert len(stamp[FINGERPRINT]) == 64
+
+
+def test_a_mux_without_a_dub_stamps_no_fingerprint(monkeypatch) -> None:
+    _fake_media(monkeypatch)
+    with tempfile.TemporaryDirectory() as td:
+        ctx = _ctx(td)
+        ctx.work.source_video.write_bytes(b"video")
+        ctx.work.translation.write_text(TEXT["translation.json"], encoding="utf-8")
+        MuxStage().run(ctx)
+        stamp = _mux_stamp(ctx.work)
+        assert stamp["tracks"]["dub"] is False and stamp[FINGERPRINT] is None
+        assert mux_mod.shipped_unchanged(ctx.work) is None
+
+
+def _nothing_may_run(monkeypatch, cfg: Config) -> None:
+    """From here on a stage that is asked or run fails the test, and so does any child process:
+    yt-dlp, ffmpeg and ffprobe are every way this pipeline reaches the network or the media."""
+    def never(*args, **kw):
+        raise AssertionError(f"something ran over a shipped workdir: {args[:2]}")
+
+    for st in all_stages(cfg):
+        monkeypatch.setattr(type(st), "done", never)
+        monkeypatch.setattr(type(st), "run", never)
+    monkeypatch.setattr(subprocess, "run", never)
+    monkeypatch.setattr(subprocess, "Popen", never)
+
+
+def _files(work: WorkDir) -> dict[str, bytes]:
+    return {str(p.relative_to(work.root)): p.read_bytes()
+            for p in sorted(work.root.rglob("*")) if p.is_file()}
+
+
+def test_a_planned_run_over_a_shipped_workdir_runs_nothing_and_says_so_in_one_line(
+        monkeypatch, capsys) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        ctx, _seen = _cleaned(td, monkeypatch, cfg)
+        _nothing_may_run(monkeypatch, cfg)
+        before = _files(ctx.work)
+        capsys.readouterr()
+
+        detail = cli._run_one(URL, cfg, force=False, only=None)    # `-m overdub <url>`
+
+        printed = capsys.readouterr()
+        skip, out = printed.out.splitlines()               # the export was not in out/ yet
+        assert skip.startswith("[skip] aaaaaaaaaaa  ") and "has not changed" in skip
+        assert out.startswith("[out ] ") and printed.err == ""
+        assert "already shipped" in detail
+        assert (cfg.output_dir / "T [aaaaaaaaaaa].mkv").read_bytes() == b"muxed 1"
+        assert _files(ctx.work) == before                  # no report, rollup or timing rewritten
+
+        cli._run_one(URL, cfg, force=False, only=None)     # the ordinary case: the export is there
+        printed = capsys.readouterr()
+        assert printed.out.splitlines() == [skip] and printed.err == ""
+
+        # a transcript sweep with --only fetched the source again: still the same finished video
+        ctx.work.source_video.write_bytes(b"video")
+        ctx.work.source_audio.write_bytes(b"wav")
+        cli._run_one(URL, cfg, force=False, only=None)
+        assert capsys.readouterr().out.splitlines() == [skip]
+        assert {n: (ctx.work.root / n).read_bytes() for n in ("source.mkv", "source.wav")} == {
+            "source.mkv": b"video", "source.wav": b"wav"}
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+
+
+def test_a_shipped_video_with_no_title_on_disk_is_skipped_without_asking_for_one(
+        monkeypatch, capsys) -> None:
+    # the export is named by the title, and a sidecar without one is completed over the network
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        ctx, _seen = _cleaned(td, monkeypatch, cfg)
+        ctx.work.info_json.write_text(json.dumps({"duration": 6.0}), encoding="utf-8")
+        _nothing_may_run(monkeypatch, cfg)
+        capsys.readouterr()
+        cli._run_one(URL, cfg, force=False, only=None)
+        (line,) = capsys.readouterr().out.splitlines()
+        assert line.startswith("[skip] aaaaaaaaaaa  ")
+        assert not cfg.output_dir.exists()
+
+
+def test_a_translation_saved_again_with_the_same_content_is_still_skipped(
+        monkeypatch, capsys) -> None:
+    # scripts/build_translation.py rewrites the file on every build, so its mtime says nothing
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        ctx, _seen = _cleaned(td, monkeypatch, cfg)
+        _nothing_may_run(monkeypatch, cfg)
+        later = ctx.work.output.stat().st_mtime + 3600
+        ctx.work.translation.write_text(json.dumps(TRANS, indent=2), encoding="utf-8")
+        os.utime(ctx.work.translation, (later, later))
+        assert ctx.work.translation.read_text(encoding="utf-8") != TEXT["translation.json"]
+        capsys.readouterr()
+        cli._run_one(URL, cfg, force=False, only=None)
+        assert capsys.readouterr().out.startswith("[skip] aaaaaaaaaaa  ")
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+
+
+def test_a_shipped_workdir_stamped_before_the_fingerprint_is_skipped_and_gets_one(
+        monkeypatch, capsys) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        ctx, _seen = _cleaned(td, monkeypatch, cfg)
+        rep = json.loads(ctx.work.report.read_text(encoding="utf-8"))
+        current = rep["mux"].pop(FINGERPRINT)
+        ctx.work.report.write_text(json.dumps(rep), encoding="utf-8")
+        _nothing_may_run(monkeypatch, cfg)
+        capsys.readouterr()
+
+        cli._run_one(URL, cfg, force=False, only=None)
+
+        skip = capsys.readouterr().out.splitlines()[0]
+        assert skip.startswith("[skip] aaaaaaaaaaa  ") and "recorded" in skip
+        after = json.loads(ctx.work.report.read_text(encoding="utf-8"))
+        assert after["mux"].pop(FINGERPRINT) == current == ctx.work.translation_fingerprint()
+        assert after == rep                                # nothing else in the report moved
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+
+        # from now on the stamp answers for itself: a change of text is a rebuild
+        _retext(ctx.work, "Раз.")
+        assert mux_mod.shipped_unchanged(ctx.work) is None
+        assert _mux_stamp(ctx.work)[FINGERPRINT] == current
+
+
+def test_the_skip_is_a_planned_runs_and_only_over_a_cleaned_dub_with_its_text(monkeypatch) -> None:
+    def skipped(work: WorkDir, **how) -> bool:
+        how = {"force": False, "only": None, "transcribe_only": False, **how}
+        return cli._shipped_skip(work, **how) is not None
+
+    def restamp(work: WorkDir, **fields) -> None:
+        rep = json.loads(work.report.read_text(encoding="utf-8"))
+        rep["mux"].update(fields)
+        work.report.write_text(json.dumps(rep), encoding="utf-8")
+
+    with tempfile.TemporaryDirectory() as td:
+        ctx, _seen = _cleaned(td, monkeypatch)
+        work = ctx.work
+        good = work.report.read_bytes()
+        assert skipped(work)
+        # asked for specific work: the stage gates decide, as they did
+        assert not skipped(work, force=True)
+        assert not skipped(work, only={"synthesize", "verify", "assemble", "separate", "mux"})
+        assert not skipped(work, transcribe_only=True)
+
+        work.translate_pending.touch()                     # being translated again: not finished
+        assert not skipped(work)
+        assert work.report.read_bytes() == good
+        work.translate_pending.unlink()
+
+        restamp(work, **{FINGERPRINT: None})               # the mux could not read its translation
+        assert not skipped(work)
+        work.report.write_bytes(good)
+        restamp(work, cleaned=False)                       # the binaries are here: the gates know
+        assert not skipped(work)
+        work.report.write_bytes(good)
+        restamp(work, tracks={"dub": False, "en_srt": True, "ru_srt": True})
+        assert not skipped(work)
+
+        work.report.write_bytes(good)
+        work.translation.write_text("[", encoding="utf-8")  # unreadable: nothing to compare
+        assert not skipped(work)
+        work.translation.write_text(TEXT["translation.json"], encoding="utf-8")
+        assert skipped(work)
+        work.report.unlink()                               # no stamp, no claim
+        assert not skipped(work)
+        work.report.write_bytes(good)
+        work.output.unlink()                               # and no container, no finished video
+        assert not skipped(work)
 
 
 def test_assemble_alone_on_a_cleaned_workdir_is_skipped_not_degraded(monkeypatch) -> None:

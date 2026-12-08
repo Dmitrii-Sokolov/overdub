@@ -20,6 +20,7 @@ from .pipeline import (Context, RetranslatePending, STOP_NAME, Session, StopRequ
                        run_pipeline)
 from .stages import all_stages, transcribe_only_stages
 from .stages.download import _SINGLE_VIDEO_ARGV, _tool_exe
+from .stages.mux import shipped_unchanged
 from .transcript_md import write_transcript
 from .workdir import WorkDir, replace_retry, safe_filename, video_id
 
@@ -207,10 +208,35 @@ def _run_window(cfg, ids, order):
                            order=order, config_key=_config_key(cfg))
 
 
+def _shipped_skip(work: WorkDir, *, force: bool, only: set[str] | None,
+                  transcribe_only: bool) -> str | None:
+    """Why a PLANNED run leaves this video alone, or None when it runs. Planned is the whole
+    pipeline with nothing forced: --only, --force and the transcript pass each ask for specific
+    work and get the stage gates as they are."""
+    if force or only is not None or transcribe_only:
+        return None
+    return shipped_unchanged(work)
+
+
+def _finish_shipped(ctx: Context, export) -> str:
+    """The batch-summary detail of a video skipped as already shipped.
+
+    Its export is put back when it is gone from the output folder — a hardlink, silent when the
+    export is current — but only under a title the sidecar already holds: without one the
+    export would ask yt-dlp, and that would be the skipped video's only network call."""
+    name = export(ctx) if (ctx.work.info() or {}).get("title") else None
+    return f"{name or ctx.work.output.name}  (already shipped — nothing run)"
+
+
 def _run_one(url: str, cfg: Config, *, force: bool, only: set[str] | None,
              transcribe_only: bool = False) -> str | None:
     work = WorkDir.for_url(url, cfg.work_root)
     ctx = Context(url=url, cfg=cfg, work=work)
+    skip = _shipped_skip(work, force=force, only=only, transcribe_only=transcribe_only)
+    if skip:
+        # the one line this run prints for the video: no stage is asked, no rollup is rebuilt
+        print(f"[skip] {work.root.name}  {skip}")
+        return _finish_shipped(ctx, _export_output)
     print(f"overdub: {url}")
     print(f"work dir: {work.root}")
     refusal = _forced_transcript_refusal(work) if transcribe_only and force else None
@@ -670,6 +696,7 @@ class _Job:
     vid: str
     ctx: Context
     status: str = "run"          # run | ok   | FAIL | stop | hold  (4-char tags: summary alignment)
+                                 # | skip: already shipped, no stage runs; "ok  " after the finish sweep
     detail: str = ""
     n_done: int = 0              # (stage, video) pairs of THIS run that returned cleanly. Only
                                  # used to tell "already through every stage" from "genuinely
@@ -786,6 +813,11 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
             for u in urls]
     refused: set[str] = set()
     for j in jobs:
+        skip = _shipped_skip(j.ctx.work, force=force, only=only, transcribe_only=transcribe_only)
+        if skip:                                     # out of every sweep, the prefetch included:
+            print(f"[skip] {j.vid}  {skip}")         # its download gate reads as not done
+            j.status = "skip"
+            continue
         print(f"overdub: {j.url}")
         print(f"work dir: {j.ctx.work.root}")
         refusal = _forced_transcript_refusal(j.ctx.work) if transcribe_only and force else None
@@ -800,8 +832,9 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
     # outcomes settled like any other stage's: a failed prefetch must cost only a retry, so this
     # pass is best-effort by contract and reports nothing per video.
     dl = next((s for s in stages if s.name == "download"), None)
-    if dl is not None and len(jobs) > 1:
-        _prefetch_downloads(jobs, dl, cfg, force=force, only=only)
+    to_fetch = [j for j in jobs if j.status == "run"]
+    if dl is not None and len(to_fetch) > 1:
+        _prefetch_downloads(to_fetch, dl, cfg, force=force, only=only)
 
     def settle(j: _Job, st, failed: str | None, stopped: str | None,
                held: str | None) -> str | None:
@@ -874,11 +907,15 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
     # consumed and cannot re-fire). NOT hooked to the mux stage: `--only download transcribe`
     # filters mux out entirely, and that route still owes every video its run.json.
     for j in jobs:
-        _rollup_and_print(j.ctx.work, cfg)           # EVERY job, failed ones included: a
-        if j.status != "run":                        # skipped rollup leaves the batch sweep
-            continue                                 # reading YESTERDAY's run.json
+        shipped = j.status == "skip"
+        if not shipped:                              # a shipped video ran nothing: its run.json
+            _rollup_and_print(j.ctx.work, cfg)       # is still the record of its last real run.
+        if j.status not in ("run", "skip"):          # EVERY other job is rolled up, failed ones
+            continue                                 # included: without it the batch sweep reads
+                                                     # YESTERDAY's run.json
         try:
-            j.detail = finalize(j.ctx) or "(no output.mkv)"
+            j.detail = (_finish_shipped(j.ctx, finalize) if shipped
+                        else finalize(j.ctx) or "(no output.mkv)")
             j.status = "ok  "
         except Exception as e:                       # video-major catches an _export_output
             traceback.print_exc()                    # raise in its own except Exception —

@@ -24,6 +24,13 @@ and translate and runs exactly the tail. This script is therefore a scheduler an
 owns no artifact, enforces no contract, and every file it produces is produced by the same code
 the ordinary resume would have run.
 
+A VIDEO WHOSE DUB ALREADY SHIPPED gets no tail and no mux while its translation is unchanged.
+That is not the fast-skip above: the mux that shipped it deleted its sources and its synthesis,
+so the tail's stage gates would fetch the video again and rebuild the dub. The drain asks
+`mux.shipped_unchanged` instead — after the build, which rewrites translation.json whether or not
+the text moved — and a video whose text is still the one its dub was built from is printed as
+`[skip]` and counted drained.
+
 WHAT IT DELIBERATELY DOES NOT DO. It never decides that a video is finished with, never writes a
 completion artifact, and never shortens the queue (queue-contract §3). A video whose agent failed
 simply never gets a usable draft, is reported as `pending` at the deadline, and is left to the
@@ -207,6 +214,13 @@ def drain_one(url: str, work: WorkDir, tail_stages: list[str],
                           str(work.root), "--config", str(config)])
         if code != 0:
             return False, f"build failed: {_last_line(out)}"
+    # AFTER the build, which rewrites translation.json every time: what decides is whether the
+    # text it wrote is still the text the shipped dub speaks. The tail child cannot decide it —
+    # it runs with --only, and --only keeps the stage gates, which on a workdir cleaned after mux
+    # fetch the source again and rebuild the dub.
+    shipped = mux_stage.shipped_unchanged(work)
+    if shipped:
+        return True, shipped
     # the tail child removes a STOP it finds at startup as stale, so one written during the build
     # has to be seen here (work.root is <work_root>/<id>)
     if (work.root.parent / STOP_NAME).exists():
@@ -378,6 +392,11 @@ def main(argv: list[str] | None = None) -> int:
             if not ok:
                 failed[u] = detail
                 print(f"[FAIL] {vid}  {detail}")
+            elif mux_stage.shipped_unchanged(w):
+                # drain_one ran no tail for it, and there is no mux to start either: the dub in
+                # output.mkv is the dub of this translation. Counted as drained.
+                done[u] = detail
+                print(f"[skip] {vid}  {detail}")
             else:
                 need = mux_stage.ram_need(w)
                 while not muxes.fits(need):

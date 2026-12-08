@@ -532,6 +532,51 @@ def test_only_the_retranslate_mark_holds_a_finished_video_back_in_the_drain() ->
     assert "2 drained, 0 failed, 0 pending" in out and code == 0
 
 
+def _shipped(tmp: Path, vid: str, **state) -> WorkDir:
+    """_dubbed, and its dub shipped: output.mkv with the stamp of a mux that cleaned the workdir
+    and recorded the translation it was built from."""
+    w = _dubbed(tmp, vid, **state)
+    w.output.write_bytes(b"mkv")
+    w.report.write_text(json.dumps({"mux": {
+        "tracks": {"dub": True, "en_srt": True, "ru_srt": True}, "cleaned": True,
+        drain.mux_stage.FINGERPRINT: w.translation_fingerprint()}}), encoding="utf-8")
+    return w
+
+
+def test_a_shipped_video_whose_translation_did_not_change_gets_no_tail_and_no_mux() -> None:
+    # After the cleanup the tail's stage gates would fetch the source and rebuild the dub: the
+    # tail runs with --only, which leaves those gates as they are. So the drain decides, and it
+    # decides AFTER the build, which rewrites translation.json whether or not the text moved.
+    calls: list = []
+
+    def run(argv):
+        line = " ".join(argv)
+        vid = next(v for v in VIDS if v in line)
+        kind = "build" if "build_translation.py" in line else "tail"
+        calls.append((kind, vid))
+        if kind == "build":                                # the same records, written again
+            _work(Path(d), vid).translation.write_text("[ ]", encoding="utf-8")
+        return 0, ""
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        _shipped(tmp, VIDS[0], done_at=160.0)              # a fresh translate.done: it is rebuilt
+        retranslated = _shipped(tmp, VIDS[1])
+        retranslated.translation.write_text('[{"id": 0, "text_tts": "Снова."}]', encoding="utf-8")
+        real = drain._run
+        drain._run = run
+        try:
+            code, out = _run(q, c)
+        finally:
+            drain._run = real
+    assert calls == [("build", VIDS[0]), ("tail", VIDS[1])]
+    assert [u for u, _n in _FakeMuxes.started] == [URLS[1]]
+    assert out.count(f"[skip] {VIDS[0]}  ") == 1 and "has not changed" in out
+    assert f"[skip] {VIDS[1]}" not in out
+    assert "2 drained, 0 failed, 0 pending" in out and code == 0
+
+
 def test_the_summary_names_a_standing_retranslate_mark_and_not_a_missing_draft() -> None:
     # VIDS[0] has a current translation and a mark nobody is translating under: it is pending in
     # every drain, and "no usable draft — the resume still owes it" names neither the cause nor a
