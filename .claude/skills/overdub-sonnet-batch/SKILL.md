@@ -430,8 +430,8 @@ agents over those 933 transcripts instead of close to one per video, for a speed
 measured.
 
 **Why an `INCOMPLETE` agent stops is NOT established, and chunking does not depend on knowing.**
-Context window and a
-turn/tool-use budget both predict this shape, and INBOX raised the second on 2026-08-04 with the
+Context window and a turn/tool-use budget both predict this shape, and INBOX raised the second on
+2026-08-04 with the
 sharper evidence for it: on that batch the SECOND wave wrote its marker and then produced ZERO new
 records, leaving drafts byte-identical to wave 1. The 2026-08-05 retry did make progress
 (1200 → 1500), so the two runs do not even agree on the shape. Chunking cuts transcript size, output

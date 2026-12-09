@@ -424,31 +424,55 @@ nondeterminism are not separated.
 
 ### Chunked-translate threshold — `chunk-threshold-on-chars` (OVD-15)
 
-The route-B "send straight to the chunked translator" threshold is keyed on what actually binds
-the per-video agent — OUTPUT VOLUME in characters — instead of sentence count. **The current
-threshold is measured on the WRONG GRAIN (2026-08-05):** ~2000 SENTENCES, off a count over 227
-drafts. A transcript of long sentences hits the wall sooner than one of clipped speech at the
-same count, and the threshold as written cannot see the difference. It is also stale against
-the dual-form markup (DECISIONS 2026-08-11): the rule grows output volume, so the threshold
-moved with it.
+Route B decides two things by the size of a transcript — how a video is cut into chunks, and
+whether it is tried with one agent at all — and both are keyed on the volume of SOURCE TEXT in
+characters: the sum of `len(text)` over `sentences.json`, which
+`scripts/build_translation.py --volume` prints. Until the owner's decisions of 2026-12-08 both
+were in SENTENCES (400 per chunk, ~2000 for the line), a grain that cannot see what binds the
+agent, the volume it has to write back: a transcript of long sentences hits the wall sooner than
+one of clipped speech at the same count.
 
-**Approach notes.**
+**The rule, owner decisions 2026-12-08.**
 
-- Sum `len(text)` over `sentences.json` per video across the draft corpus, split by the same
-  outcome, and quote whichever grain separates the two classes better.
-- Decide what to do about the unmeasurable failure rate (see Findings) — either accept the
-  floor and say so, or persist the `INCOMPLETE` fraction somewhere first.
+- One agent per video stays the default. Cutting every video in advance was declined: 3427
+  agents over the 933 transcripts on disk instead of close to one per video, for a speed gain
+  nobody has measured.
+- A video goes to the chunked path on the FIRST of these, with no second wave by one agent: an
+  `INCOMPLETE`; an agent that ended with
+  `API Error: Claude's response exceeded the 64000 output token maximum` and left no draft.
+- At 190 000 characters or more the per-video attempt is skipped.
+- A chunk takes as many whole sentences as fit 10 000 characters (`--chunk-chars`,
+  `plan_by_chars`); a sentence longer than the budget is a chunk by itself. `--join` refuses a
+  folder that also holds chunk files or markers of another cut.
 
-The evidence behind the current ~2000: one partial in the corpus (`477qF6QNSvc`, 1550/2514),
-zero partial at or below 2004, two failures among the four videos above it. What must NOT be
-carried over is the 2-in-4 rate — it is a FLOOR, because a video that failed once and passed on
-a retry leaves a complete draft behind and reads as a clean success; recovering the real rate
-needs a record the pipeline does not keep today (the draft is overwritten).
+**Measured 2026-12-08 over the 933 `sentences.json` in `work/`:** the median video runs 93
+characters per sentence and 1014 characters per minute of video. The four videos that died on
+the output limit (2026-09-14, below) hold 23 039 to 32 732 characters, 20-28 minutes each. Size
+does not order that failure in sentences or in characters: 23 039 died, 38 071 (`vcgr6oXBihs`)
+passed, 239 013 (`cc5l66FwpQ4`) passed, and 101 videos of the corpus sit in the 20 000-35 000
+band. 10 000 is the only chunk size with a recorded full success: the chunks of 100 sentences
+those four were re-cut into, 8 000 to 11 000 characters each, 12 of 12 on one batch.
 
-**And 2000 is not a failure threshold** — the outcomes interleave (2259 failed, 2379 passed,
-2514 failed, 2829 passed) and the largest transcript in the corpus is a single-agent success. It
-is a "stop paying for the attempt" line resting on the clean lower half. Anything quoting it as
-"videos over 2000 sentences fail" is wrong.
+**Counted again 2026-12-09 with the shipped measure**, over the same folder: 1000
+`sentences.json`, 933 of them with speech; the 101 in the band reproduce, and so do the per-video
+figures (92.9 characters per sentence, 1015 per minute to the last sentence's end). The grain of
+the 93 matters: it is the median over VIDEOS of a video's mean, and the median over all sentences
+pooled is 74. 21 transcripts are at or above 190 000. The default cut makes 3440 chunks of the
+933, none over the budget, and no single sentence in the corpus is longer than 10 000.
+
+The only count of OUTCOMES by size is the one the old ~2000 sentences came from (2026-08-05,
+227 drafts, before the dual-form markup of DECISIONS 2026-08-11 grew the output): one partial in
+the corpus (`477qF6QNSvc`, 1550/2514), zero partial at or below 2004, two
+failures among the four videos above it. What must NOT be carried over is the 2-in-4 rate — it
+is a FLOOR, because a video that failed once and passed on a retry leaves a complete draft
+behind and reads as a clean success; recovering the real rate needs a record the pipeline does
+not keep (the draft is overwritten).
+
+**And the line is not a failure threshold** — the outcomes interleave in both grains (2259
+sentences / 214 207 characters failed, 2379 / 239 013 passed, 2514 / 267 032 failed, 2829 /
+199 312 passed; characters counted 2026-12-09) and the largest transcript of the 2026-08-05
+corpus by sentences is a single-agent success. It is a "stop paying for the attempt" line
+resting on the clean lower half. Anything quoting it as "videos over the line fail" is wrong.
 
 **The stall signature, 2026-08-04** (5-video WL batch): `7xTGNNLPyMI` (2258 sentences) stopped at
 1200 records and `477qF6QNSvc` (2514) at 1550 in BOTH waves; in wave 2 each wrote its
@@ -461,12 +485,12 @@ with completeness; `build_translation.py`'s hard exit is the guardrail and must 
 **A second failure signature, far below any threshold, 2026-09-14:** 4 of 38 videos failed with
 `API Error: Claude's response exceeded the 64000 output token maximum` and wrote NO draft —
 `Fp-4GmRpnDI` (375 sentences), `WFzoiq84AdY` (299), `lMjnjDiN3vE` (298), `ERg0j1fSyJE` (212). All
-under `DEFAULT_CHUNK` (400, `build_translation.py`), so `--plan` with no `--chunk` gives one chunk
-covering the whole video and fixes nothing. Not monotonic: `vcgr6oXBihs` (322) passed as a single
-agent. Likely carriers: verbose `src` anomaly notes on garbled ASR — output volume, not sentence
-count. Fixed ad hoc with `--chunk 100` on those four (12 chunks, all succeeded). The open choice:
-drop the `--plan` default well below 400, or make the chunked path the RETRY of a hard-errored
-single-agent attempt instead of a size guess made in advance.
+under the cut of that day, 400 sentences per chunk, so `--plan` gave one chunk covering the whole
+video and fixed nothing. Not monotonic: `vcgr6oXBihs` (322) passed as a single agent. Likely
+carriers: verbose `src` anomaly notes on garbled ASR — output volume, not sentence count. Fixed
+ad hoc by re-cutting those four at 100 sentences per chunk (12 chunks, all succeeded). The choice
+this left open — a smaller default cut, or the chunked path as the retry of a hard-errored
+single-agent attempt — was closed on 2026-12-08 by taking both (the rule above).
 
 ### Translation-layer audit, 2026-07-28 — `translation-audit-remainders` (OVD-29, OVD-30, OVD-31)
 
