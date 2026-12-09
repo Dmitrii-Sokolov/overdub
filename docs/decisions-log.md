@@ -35,6 +35,64 @@ so a held video would end the drain as if the operator had asked for it. `separa
 by the marker: it reads the source alone and runs beside the translate wave, when the marker
 stands on every video being translated.
 
+## 2026-12-08 — the translate chunk is sized in source CHARACTERS, and the cut is route B's own
+
+Owner decisions (OVD-15). On 2026-09-14 four videos of 38 ended with
+`API Error: Claude's response exceeded the 64000 output token maximum` and left no draft — 212 to
+375 sentences, 23 039 to 32 732 source characters — and a cut by 400 sentences handed each of
+them back whole. What an agent runs out of is the volume it writes back, and a sentence count
+does not see that. So:
+
+- **An agent dead on the output limit with no draft goes to the chunked path at once**, exactly
+  like an `INCOMPLETE` one: no second wave by one agent.
+- **A chunk is 10 000 source characters** (`DEFAULT_CHUNK_CHARS`, `--chunk-chars`): the one size
+  with a recorded full success — those four videos, cut by hand into chunks of 8 000 to 11 000
+  characters, 12 chunks of 12.
+- **At 190 000 source characters the per-video attempt is skipped** (`--volume` prints the
+  number). It replaces the ~2000-sentence line and is no more a failure threshold than that was:
+  the outcomes do not order by size in either measure.
+
+One agent per video stays the default. REJECTED: cutting every video in advance — 3427 agents
+over the 933 transcripts on disk (counted 2026-12-08) instead of close to one per video, for a
+speed gain nobody has measured.
+
+Accepted on 2026-12-09, with the card: the cut is `plan_by_chars` in
+`scripts/build_translation.py`, no longer `plan_chunks` shared with route E. That reverses
+"Rejected: a second chunking rule" of 2026-08-05. Route E's cut slides a boundary to the longest
+pause and absorbs a short tail, and both put a chunk over a character budget, so the translate
+cut does neither and its last chunk may be any length. What that entry feared — the planner and
+the join naming different files — is held by `--plan`, `--join` and `--respawn-chunks` all
+computing the cut through the one function.
+
+Accepted the same day: `--join` refuses over any chunk file or marker the current cut does not
+name, but a leftover of an older cut whose `<from>-<to>` range a new chunk also has is not told
+apart. REJECTED: a stamp of the cut in the workdir — new persistent state, for a file that
+translates exactly the sentences its name says; the price is a term that may differ from its
+neighbours'.
+
+## 2026-12-08 — phantom speaker names are deleted from the word stream, on Parakeet ONLY
+
+Owner decisions (OVD-4). At a speaker change Parakeet writes the names of another podcast's
+hosts — "Aaron Powell", "Aaron Ross Powell", "Trevor Burrus, Jr." — and they reached the
+subtitles and the dub. `drop_phantom_names` (`stages/transcribe.py`) deletes a name of a fixed
+list when it took under 0.15 s per word, at the word level, before sentences are built; the
+count per video goes to `timings.json`. The accepted price of the threshold: one inserted name
+of 508 stays, and a listed name spoken aloud faster than the threshold is deleted. The
+measurement is in `docs/measurements.md`, section `phantom-speaker-names`. REJECTED: a general
+detector of zero-length words — the list is all the filter knows.
+
+**The filter runs on Parakeet's words only.** With `asr_engine = "whisper"` no word is removed,
+in the stage, in `--transcribe-file` or in the `--repair-asr` windows, and
+`phantom_names_removed` is written as `null`. REJECTED: the filter on both engines. The
+threshold was measured on Parakeet alone; all 35 transcripts that carry a name were written
+since the switch to Parakeet (counted 2026-12-08); and whisper stamps every word of a collapsed
+alignment 0.02 s (`flatten`, `MIN_WORD_DUR`), so a listed name spoken aloud inside one would be
+deleted.
+
+Accepted as it is: the boundary between two speakers at a removed name is not always rebuilt.
+After an abbreviation, a single letter or a word that carries its own period, the line that
+follows the name can stay one sentence with the line before it.
+
 ## 2026-12-08 — a planned run SKIPS a shipped video whose translation has not changed
 
 Owner decision (OVD-60). New links appended to an old queue made every video the queue had
@@ -1064,6 +1122,10 @@ round-trip, and defaulting the other way would relabel the whole corpus as never
 the same rule `src` follows at the translate seam: not scanned is a different claim from clean.
 
 ## 2026-08-05 — route B gets a CHUNKED translator, as an escape hatch and not as the default
+
+> PARTLY SUPERSEDED 2026-12-08: the cut is route B's own and sized in source characters —
+> `plan_chunks` is no longer shared with route E and `DEFAULT_CHUNK = 400` is gone; an agent dead
+> on the output limit is a second trigger beside `INCOMPLETE` (see that entry).
 
 `7xTGNNLPyMI` (Karpathy, "Deep Dive into LLMs", 3.5 h, 2259 sentences) defeated the per-video
 translator twice: 1200/2258 on 08-04 and 1500/2259 on 08-05, the second through the workflow with

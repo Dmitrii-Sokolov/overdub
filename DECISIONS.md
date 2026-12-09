@@ -10,6 +10,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 2026-08-24, the split entry).
 
 **Translate**
+- `12-08` the chunk is sized in source CHARACTERS (10 000) and the cut is route B's own; an output-limit death goes to chunks at once
 - `08-20` the translator writes in one pass, and the marker names the TOOL — 43 of 47 paid a blocked retry
 - `08-11` the draft carries BOTH forms — subtitles get the spelling, the dub gets the reading
 - `08-05` route B gets a chunked translator, as an escape hatch (chained chunks, not parallel)
@@ -25,6 +26,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-15` day-1 bake-off: Chatterbox rejected, XTTS rejected untested, Silero adopted
 
 **ASR / transcribe**
+- `12-08` phantom speaker names are deleted from the word stream — a fixed list under 0.15 s per word, on Parakeet ONLY
 - `08-06` **Parakeet-TDT replaces whisper as the transcriber** — and what the switch costs
 - `07-24` `condition_on_previous` survives measurement
 - `07-24` transcribe-speed axis closed (fp16 large-v3 at its ceiling)
