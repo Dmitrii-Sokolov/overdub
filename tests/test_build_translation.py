@@ -623,6 +623,17 @@ def test_join_ignores_files_in_the_chunk_folder_that_are_not_chunks() -> None:
         assert _main(tmp, "--join", "--chunk-chars", "24") is None
 
 
+def test_volume_prints_the_source_characters_the_budget_counts_and_touches_nothing() -> None:
+    # The number the "straight to chunks" threshold is read against, so it is counted the way the
+    # cut counts: ten `line <i>` sentences, six characters each.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _chunked(tmp, {})
+        before = _tree(tmp)
+        assert _stdout(tmp, "--volume") == "60\n"
+        assert _tree(tmp) == before
+
+
 def test_a_successful_build_ends_the_announced_retranslate_and_a_refusal_does_not() -> None:
     # translate.pending is the orchestrator's "being translated again" mark, and the drain holds
     # the video back while it exists. It goes when translation.json carries the new text — on

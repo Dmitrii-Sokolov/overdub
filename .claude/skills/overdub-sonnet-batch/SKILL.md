@@ -169,6 +169,11 @@ derived-artifact rule, [`docs/queue-contract.md`](../../../docs/queue-contract.m
 video to `$todo` and re-translate it; do not reason your way out of the contradiction by opening
 the derived file.
 
+**Then take the videos that are too large for one agent out of `$todo`** — they skip the per-video
+translator and start on the chunked path. The size line and the two commands that apply it are
+under "When one agent cannot cover the video" below; run them here, before the announcement, so
+that such a video is neither announced for nor handed to the per-video translator.
+
 **Announce the re-translate for the videos about to be respawned** (contract §7) — one command
 per video, before the Workflow call and before any drain is started:
 
@@ -388,18 +393,44 @@ $again = @($ids | Where-Object { -not (Test-Path "work\$_\translation.json") -or
   (Get-Item "work\$_\sentences.json").LastWriteTime -gt (Get-Item "work\$_\translation.json").LastWriteTime })
 ```
 
-**A second wave is for a DROPPED or `CONTRACT-MISSING` agent, not for an `INCOMPLETE` one.** An
-`INCOMPLETE` video goes straight to the chunked path below — see the trigger there.
+**A second wave is for a DROPPED or `CONTRACT-MISSING` agent — not for an `INCOMPLETE` one, and
+not for one that ended on the output limit.** An `INCOMPLETE` video goes straight to the chunked
+path below, and so does a video whose agent ended with
+`API Error: Claude's response exceeded the 64000 output token maximum` and left no
+`work/<id>/translation.draft.json` — the two triggers there. Take both kinds out of `$again`
+before the re-run.
+
+The workflow's result does not name the second kind: it sorts ids by the status line an agent
+returned, and an agent that died on the limit returned none, so its id arrives in `failed` or
+`unclear` beside the dropped ones. What tells them apart is the error line itself, in that agent's
+output in the workflow run. So for every `failed` or `unclear` id with no
+`translation.draft.json`, read how its agent ended before it goes into a second wave.
 
 ### When one agent cannot cover the video (added 2026-08-05)
 
-**ONE `INCOMPLETE` on a video is the trigger. Do not re-run the per-video translator for it.**
+**Two triggers, each on its FIRST occurrence. Do not re-run the per-video translator for
+either.**
+
+**1. ONE `INCOMPLETE` on a video.**
 Measured on `7xTGNNLPyMI` (Karpathy, 3.5 h, 2259 sentences): 1200/2258, then 1500/2259 on the
 retry — an agent reading a 411 KB transcript and then emitting ~250 KB of JSON, stopping about two
 thirds through. That retry cost 29 minutes for information the first attempt had already given
 (2026-08-05); the rule used to ask for two rounds and it was wrong.
 
-**Why it stops is NOT established, and chunking does not depend on knowing.** Context window and a
+**2. The agent ended with `API Error: Claude's response exceeded the 64000 output token maximum`
+and left no `translation.draft.json`** (owner decision 2026-12-08). No second wave by one agent:
+the video goes to the chunked path at once, exactly like an `INCOMPLETE` one. On 2026-09-14 four
+videos of 38 ended this way and left nothing behind — 212 to 375 sentences, 23 039 to 32 732
+source characters, 20-28 minutes each — and the batch stayed without them until the chunked path
+was run by hand. No size predicts it, which is why this is a trigger after the fact and not a
+size rule: 23 039 characters died, while `vcgr6oXBihs` at 38 071 and `cc5l66FwpQ4` at 239 013
+passed as single agents, and 101 of the 933 transcripts on disk sit between 20 000 and 35 000
+characters (counted 2026-12-08). Cutting every video in advance was declined the same day: 3427
+agents over those 933 transcripts instead of close to one per video, for a speed gain nobody has
+measured.
+
+**Why an `INCOMPLETE` agent stops is NOT established, and chunking does not depend on knowing.**
+Context window and a
 turn/tool-use budget both predict this shape, and INBOX raised the second on 2026-08-04 with the
 sharper evidence for it: on that batch the SECOND wave wrote its marker and then produced ZERO new
 records, leaving drafts byte-identical to wave 1. The 2026-08-05 retry did make progress
@@ -407,34 +438,52 @@ records, leaving drafts byte-identical to wave 1. The 2026-08-05 retry did make 
 volume and turn count at once, which is why it works either way — but do not repeat the window
 explanation as fact, and do not design anything narrower on it without confirming the mechanism.
 
-**Above ~2000 sentences, skip the per-video attempt entirely and start here.** Corpus of 227
-route-B drafts, counted 2026-08-05: exactly one partial (`477qF6QNSvc`, 1550/2514). At or below
-2004 sentences — 223 drafts, zero partial. Above it, four videos, two of which failed:
+**At 190 000 source characters or more, skip the per-video attempt entirely and start here**
+(owner decision 2026-12-08). A video's volume is the English text of all its sentences, counted
+in characters — the measure the chunk budget uses — and this command prints it, the number alone:
 
-| sentences | video | outcome on the per-video translator |
-|---|---|---|
-| 2259 | `7xTGNNLPyMI` | INCOMPLETE twice (1200, then 1500) |
-| 2379 | `cc5l66FwpQ4` | complete |
-| 2514 | `477qF6QNSvc` | INCOMPLETE (1550) |
-| 2829 | `kfM-yu0iQBk` | returned `OK` one id SHORT (2828/2829); completed after a re-run |
+```powershell
+.venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\<id>" --volume
+```
+
+Over a queue, in step 2 before the `--respawn` loop:
+
+```powershell
+$big  = @($todo | Where-Object {
+  [int](.venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$_" --volume) -ge 190000 })
+$todo = @($todo | Where-Object { $_ -notin $big })
+"straight to chunks: $($big -join ' ')"
+```
+
+`$big` goes through the chunked path below; `$todo` goes to the per-video translator as before.
+
+The line was ~2000 sentences until that decision, and the evidence under it is still the one
+count it was drawn from. Corpus of 227 route-B drafts, counted 2026-08-05: exactly one partial
+(`477qF6QNSvc`, 1550/2514). At or below 2004 sentences — 223 drafts, zero partial. Above it, four
+videos, two of which failed (characters counted 2026-12-09 off the same transcripts):
+
+| sentences | source characters | video | outcome on the per-video translator |
+|---|---|---|---|
+| 2259 | 214 207 | `7xTGNNLPyMI` | INCOMPLETE twice (1200, then 1500) |
+| 2379 | 239 013 | `cc5l66FwpQ4` | complete |
+| 2514 | 267 032 | `477qF6QNSvc` | INCOMPLETE (1550) |
+| 2829 | 199 312 | `kfM-yu0iQBk` | returned `OK` one id SHORT (2828/2829); completed after a re-run |
 
 **So this is not a failure threshold and must not be quoted as one** — the outcomes do not order by
-size: 2379 sailed through while both 2259 and 2514 stalled. 2000 is where the odds stop paying for
-the attempt, resting on the clean lower half (0 of 223), not on any claim that a bigger video will
-fail. INBOX said "do NOT site a size threshold on this sample" on 2026-08-04 and that warning is
-about a FAILURE threshold; this is not one, and the disclaimer above is the whole reason it may be
-written down at all.
+size in either measure: 239 013 characters sailed through while both 214 207 and 267 032 stalled.
+The line is where the odds stop paying for the attempt, resting on the clean lower half (0 of 223
+at or below 2004 sentences), not on any claim that a bigger video will fail. INBOX said "do NOT
+site a size threshold on this sample" on 2026-08-04 and that warning is about a FAILURE threshold;
+this is not one, and the disclaimer above is the whole reason it may be written down at all.
 
 Note what the 2829 row actually shows, because it is the more useful lesson: **an agent's own
 completeness status is uncorrelated with completeness.** It said `OK` and was short, and
 `build_translation.py`'s hard exit was the only thing between that and a dub missing a sentence.
 That is the guardrail earning its keep, and the argument against ever relaxing it.
 
-Two things make the rate above 2004 a FLOOR, both worth knowing before the number is trusted
-further: a video that failed once and passed on a retry is indistinguishable from a clean success
-afterwards (the draft is overwritten), and **sentence count is a proxy for what actually binds,
-which is output VOLUME in characters** — `docs/measurements.md` ("Chunked-translate threshold")
-carries the evidence.
+The 2-in-4 rate above the line is a FLOOR: a video that failed once and passed on a retry is
+indistinguishable from a clean success afterwards (the draft is overwritten).
+`docs/measurements.md` ("Chunked-translate threshold") carries the evidence.
 
 Switch that video to one agent per CHUNK. The seam does not move: each agent writes the ordinary
 draft record shape into `work/<id>/translate/<from>-<to>.json`, and `--join` concatenates them into

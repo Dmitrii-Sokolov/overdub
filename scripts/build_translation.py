@@ -48,7 +48,10 @@ CHUNKED variant, for a transcript one sub-agent cannot cover in a single window:
     ... build_translation.py work\\<id> --join          # chunk drafts -> draft -> translation.json
 
 The cut goes by a budget of source characters per chunk (--chunk-chars), the same value on every
-call that names chunks.
+call that names chunks. The same count over the whole transcript is the video's volume, which the
+orchestrator reads to decide whether a video goes to one agent at all:
+
+    ... build_translation.py work\\<id> --volume        # the number alone
 
 Same seam, same contract, one extra hop: each agent writes work/<id>/translate/<from>-<to>.json
 in the ordinary draft record shape, --join concatenates them into translation.draft.json and the
@@ -208,6 +211,12 @@ def wave_wall_s(work: WorkDir, chunk_paths: list[Path] | None = None) -> float |
     return None if win is None else round(win[1] - win[0], 3)
 
 
+def source_chars(sentences: list[dict]) -> int:
+    """Characters of source text in these sentences: the one measure the chunk budget and the
+    video's volume (--volume) are both counted in."""
+    return sum(len(s["text"]) for s in sentences)
+
+
 def plan_by_chars(sentences: list[dict], budget: int = DEFAULT_CHUNK_CHARS) -> list[dict]:
     """Cut the transcript into {from, to} id ranges, each as long as `budget` source characters
     allow.
@@ -223,7 +232,7 @@ def plan_by_chars(sentences: list[dict], budget: int = DEFAULT_CHUNK_CHARS) -> l
     chunks: list[dict] = []
     start = size = 0
     for i, s in enumerate(sentences):
-        chars = len(s["text"])
+        chars = source_chars([s])
         if i > start and size + chars > budget:
             chunks.append({"from": sentences[start]["id"], "to": sentences[i - 1]["id"]})
             start, size = i, 0
@@ -483,6 +492,9 @@ def main(argv: list[str] | None = None) -> None:
                    help="print the chunk cut as JSON and stop (chunked path, long transcripts)")
     p.add_argument("--join", action="store_true",
                    help="assemble the draft from <workdir>/translate/*.json first, then build")
+    p.add_argument("--volume", action="store_true",
+                   help="print the transcript's volume in source characters, the number alone, "
+                        "and stop")
     p.add_argument("--chunk-chars", type=int, default=DEFAULT_CHUNK_CHARS, metavar="N",
                    help=f"source characters per chunk (default {DEFAULT_CHUNK_CHARS}). The SAME "
                         f"value must be used for --plan, --join and --respawn-chunks, or the chunk "
@@ -503,9 +515,9 @@ def main(argv: list[str] | None = None) -> None:
         if args.respawn and args.respawn_chunks:
             p.error("--respawn is the per-video translator, --respawn-chunks the chunk jobs: "
                     "give one of them")
-        if args.plan or args.join or args.draft:
+        if args.plan or args.join or args.draft or args.volume:
             p.error("--respawn and --respawn-chunks announce a re-translate and build nothing: "
-                    "they do not combine with --plan, --join or --draft")
+                    "they do not combine with --plan, --join, --draft or --volume")
 
     work = WorkDir(args.workdir)
     if not work.sentences.exists():
@@ -527,6 +539,9 @@ def main(argv: list[str] | None = None) -> None:
         removed = announce_respawn(work, args.respawn_chunks)
         print(f"[ok] {work.root.name}: {work.translate_pending.name} set, "
               f"removed {', '.join(removed) if removed else 'no stale marker'}")
+        return
+    if args.volume:
+        print(source_chars(sentences))
         return
     if args.plan:
         # Printed as one JSON line so the orchestrator can hand it to the workflow verbatim
