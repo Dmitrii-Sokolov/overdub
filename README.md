@@ -109,6 +109,13 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   `mux` take the picture and the original audio from `source.mkv` alone, never from `output.mkv`,
   and without it they stop with an error that names `download`. So an `--only` list without
   `download` does not rebuild it, and neither does anything once the video is gone from YouTube.
+  The list that rebuilds the dub and keeps the transcript and the translation is
+  `--only download synthesize verify assemble separate mux`. `verify` and `mux` name it when they
+  refuse on such a workdir: `verify` alone has no unit wavs to read, they exist only between
+  `synthesize` and `mux` of a rebuild (inside one it is skipped over units that come out as it
+  last judged them, unless `--force` is added), and `mux` without a `dub_ru.wav` would replace
+  the only copy of the dub. On the queue page a flagged unit of such a video has no player: the
+  card says from which time to listen to it in `output.mkv`.
   `clean_after_mux = false` keeps the binaries.
 - **A batch runs stage-major**: every video through `download`, then every video through
   `transcribe`, and so on, so each model loads once per BATCH instead of once per video. The trade
