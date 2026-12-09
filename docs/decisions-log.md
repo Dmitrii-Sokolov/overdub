@@ -83,11 +83,15 @@ detector of zero-length words — the list is all the filter knows.
 
 **The filter runs on Parakeet's words only.** With `asr_engine = "whisper"` no word is removed,
 in the stage, in `--transcribe-file` or in the `--repair-asr` windows, and
-`phantom_names_removed` is written as `null`. REJECTED: the filter on both engines. The
-threshold was measured on Parakeet alone; all 35 transcripts that carry a name were written
-since the switch to Parakeet (counted 2026-12-08); and whisper stamps every word of a collapsed
-alignment 0.02 s (`flatten`, `MIN_WORD_DUR`), so a listed name spoken aloud inside one would be
-deleted.
+`phantom_names_removed` is written as `null`. The owner's reason: on this host Parakeet beats
+whisper on the sum of its parameters, and on another host the whole pipeline would have to be
+checked again anyway, so whisper support matters little for now and the filter is not carried
+to it.
+
+REJECTED: the filter on both engines. What the review found against it: the threshold was
+measured on Parakeet alone; all 35 transcripts that carry a name were written since the switch
+to Parakeet (counted 2026-12-08); and whisper stamps every word of a collapsed alignment 0.02 s
+(`flatten`, `MIN_WORD_DUR`), so a listed name spoken aloud inside one would be deleted.
 
 Accepted as it is: the boundary between two speakers at a removed name is not always rebuilt.
 After an abbreviation, a single letter or a word that carries its own period, the line that
