@@ -47,6 +47,9 @@ CHUNKED variant, for a transcript one sub-agent cannot cover in a single window:
     ... build_translation.py work\\<id> --plan          # the cut, as JSON, for the workflow
     ... build_translation.py work\\<id> --join          # chunk drafts -> draft -> translation.json
 
+The cut goes by a budget of source characters per chunk (--chunk-chars), the same value on every
+call that names chunks.
+
 Same seam, same contract, one extra hop: each agent writes work/<id>/translate/<from>-<to>.json
 in the ordinary draft record shape, --join concatenates them into translation.draft.json and the
 build below proceeds unchanged. On THIS path the chunk files are the evidence a human checks and
@@ -94,19 +97,13 @@ from overdub.timings import (                            # noqa: E402
 from overdub.stages.translate import _is_bad            # noqa: E402
 from overdub.workdir import WorkDir, unsettled           # noqa: E402
 
-# Route E's cut, reused rather than re-derived. "Break the range on the longest pause, absorb a
-# stub tail" is the same problem here as there, and the one thing worse than a cross-route import
-# between two sibling helpers is two copies of a boundary rule that must agree with itself: the
-# planner and the join BOTH compute the cut, so a drift would name chunk files nobody wrote.
-from build_clean import plan_chunks                      # noqa: E402
-
-# Sentences per chunk. A HYPOTHESIS off one measurement, not a measured constant, and labelled as
-# such deliberately: on 2026-08-05 a 2259-sentence transcript (Karpathy, 3.5 h) defeated the
-# single-agent route twice, at 1200 and at 1500 records written -- both while ALSO reading the
-# whole 411 KB transcript. A chunk agent reads only its own slice, so 400 sits ~4x under the
-# observed ceiling with the read cost removed too. Re-site it once a wave of long videos exists;
-# smaller is always safe and costs one more spawn.
-DEFAULT_CHUNK = 400
+# Source characters per chunk: the sum of len(text) over the chunk's sentences. Characters, not
+# sentences, because what an agent runs out of is the volume it has to write back, and a sentence
+# count cannot see that: on 2026-09-14 four videos of 212-375 sentences (23 039-32 732 characters)
+# died on the 64000-token output limit with no draft, and a cut by 400 sentences handed each of
+# them back whole. 10 000 is the one size with a recorded full success -- those four, re-cut by
+# hand into chunks of 8 000-11 000 characters, 12 chunks of 12 (owner decision 2026-12-08).
+DEFAULT_CHUNK_CHARS = 10_000
 
 # Closed source-anomaly vocabulary. Mirrored in runreport._SOURCE_KINDS, which adds
 # the "unknown" bucket this file clamps into -- keep the two in sync, one is the writer and the
@@ -209,6 +206,31 @@ def wave_wall_s(work: WorkDir, chunk_paths: list[Path] | None = None) -> float |
     return None if win is None else round(win[1] - win[0], 3)
 
 
+def plan_by_chars(sentences: list[dict], budget: int = DEFAULT_CHUNK_CHARS) -> list[dict]:
+    """Cut the transcript into {from, to} id ranges, each as long as `budget` source characters
+    allow.
+
+    Ranges are inclusive on both ends, in order, and cover every sentence exactly once. No chunk
+    is longer than the budget except one holding a single sentence that is longer by itself: a
+    sentence is the translation unit and is never split. The last chunk is whatever is left,
+    however short -- merging it into its neighbour would put that one over the budget.
+
+    Pure and deterministic, which the chunked path rests on: --plan, --join and --respawn-chunks
+    each compute the cut, and the chunk file names are derived from it.
+    """
+    chunks: list[dict] = []
+    start = size = 0
+    for i, s in enumerate(sentences):
+        chars = len(s["text"])
+        if i > start and size + chars > budget:
+            chunks.append({"from": sentences[start]["id"], "to": sentences[i - 1]["id"]})
+            start, size = i, 0
+        size += chars
+    if sentences:
+        chunks.append({"from": sentences[start]["id"], "to": sentences[-1]["id"]})
+    return chunks
+
+
 def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str, int]]]:
     """Concatenate work/<id>/translate/<from>-<to>.json into translation.draft.json.
 
@@ -266,7 +288,7 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
         merged.update(part)
         rows.append((name, len(expected)))
 
-    # No "is every sentence in some chunk" check here, deliberately: plan_chunks covers 0..n-1 by
+    # No "is every sentence in some chunk" check here, deliberately: plan_by_chars covers 0..n-1 by
     # construction (tests/test_build_translation.py asserts it), each chunk is verified against its
     # own declared range just above, and build() below re-checks the assembled draft against
     # sentences.json anyway. A fourth net over the same hole is code that cannot run.
@@ -425,8 +447,10 @@ def build(work: WorkDir, draft_path: Path, cfg: Config
 
 
 def main(argv: list[str] | None = None) -> None:
+    # No abbreviations: --chunk, which used to count sentences, would otherwise be read as
+    # --chunk-chars, and `--chunk 100` would cut a chunk per sentence instead of failing.
     p = argparse.ArgumentParser(
-        prog="build_translation",
+        prog="build_translation", allow_abbrev=False,
         description="Assemble translation.json from a {id,text_ru} draft (route B / Sonnet).")
     p.add_argument("workdir", type=Path, help="per-video work dir, e.g. work/<id>")
     p.add_argument("--draft", type=Path, default=None,
@@ -437,16 +461,18 @@ def main(argv: list[str] | None = None) -> None:
                    help="print the chunk cut as JSON and stop (chunked path, long transcripts)")
     p.add_argument("--join", action="store_true",
                    help="assemble the draft from <workdir>/translate/*.json first, then build")
-    p.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, metavar="N",
-                   help=f"sentences per chunk (default {DEFAULT_CHUNK}). The SAME value must be "
-                        f"used for --plan and for --join, or the chunk file names will not match.")
+    p.add_argument("--chunk-chars", type=int, default=DEFAULT_CHUNK_CHARS, metavar="N",
+                   help=f"source characters per chunk (default {DEFAULT_CHUNK_CHARS}). The SAME "
+                        f"value must be used for --plan, --join and --respawn-chunks, or the chunk "
+                        f"file names will not match.")
     p.add_argument("--respawn", action="store_true",
                    help="announce a re-translate by the per-video translator and stop: create "
                         "translate.pending, delete translate.started and translate.done")
     p.add_argument("--respawn-chunks", nargs="+", metavar="FROM-TO",
                    help="announce a re-translate of these chunks -- the job list of the chunk "
                         "call -- and stop: create translate.pending, delete each named chunk's "
-                        ".done and translate.done. Needs the --chunk the cut was planned with.")
+                        ".done and translate.done. Needs the --chunk-chars the cut was planned "
+                        "with.")
     args = p.parse_args(argv)
     if args.respawn or args.respawn_chunks:
         # Two spellings on purpose: with one flag taking an optional list, an EMPTY job list would
@@ -468,12 +494,14 @@ def main(argv: list[str] | None = None) -> None:
         if args.respawn_chunks:
             # A name outside the cut is a chunk the join will never read, so its agent's work is
             # lost -- and the chunk that WAS meant keeps its old marker and reads as finished.
-            cut = [f"{c['from']}-{c['to']}" for c in plan_chunks(sentences, args.chunk)]
+            cut = [f"{c['from']}-{c['to']}"
+                   for c in plan_by_chars(sentences, args.chunk_chars)]
             unknown = [n for n in args.respawn_chunks if n not in cut]
             if unknown:
-                sys.exit(f"[FAIL] not in this video's cut at --chunk {args.chunk}: "
+                sys.exit(f"[FAIL] not in this video's cut at --chunk-chars {args.chunk_chars}: "
                          f"{', '.join(unknown)} -- the cut is {', '.join(cut)}; pass the names "
-                         f"--plan printed, with the --chunk it was run with. Nothing written.")
+                         f"--plan printed, with the --chunk-chars it was run with. Nothing "
+                         f"written.")
         removed = announce_respawn(work, args.respawn_chunks)
         print(f"[ok] {work.root.name}: {work.translate_pending.name} set, "
               f"removed {', '.join(removed) if removed else 'no stale marker'}")
@@ -481,14 +509,14 @@ def main(argv: list[str] | None = None) -> None:
     if args.plan:
         # Printed as one JSON line so the orchestrator can hand it to the workflow verbatim
         # instead of retyping ranges -- the same handoff route E's --plan uses.
-        print(json.dumps(plan_chunks(sentences, args.chunk), ensure_ascii=False))
+        print(json.dumps(plan_by_chars(sentences, args.chunk_chars), ensure_ascii=False))
         return
 
     chunk_paths: list[Path] = []
     if args.join:
         if args.draft:
             sys.exit("[FAIL] --join builds the draft from the chunk files; --draft contradicts it")
-        plan = plan_chunks(sentences, args.chunk)
+        plan = plan_by_chars(sentences, args.chunk_chars)
         draft_path, rows = join_chunks(work, plan)
         chunk_paths = [work.translate_dir / f"{c['from']}-{c['to']}.json" for c in plan]
         print(f"[ok] joined {len(rows)} chunk(s) -> {draft_path}")

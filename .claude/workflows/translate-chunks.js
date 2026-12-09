@@ -37,8 +37,8 @@ export const meta = {
 // file exists from the agent's first batch and can be rewritten after it already covers its range,
 // so --join builds only from chunks whose marker is not older than the file.
 //
-// THE CHUNK BOUNDARIES ARE NOT DECIDED HERE. build_translation.py --plan cuts on the longest pause
-// near the target and the same function re-derives the cut at --join time, so the planner and the
+// THE CHUNK BOUNDARIES ARE NOT DECIDED HERE. build_translation.py --plan cuts by a budget of source
+// characters and the same function re-derives the cut at --join time, so the planner and the
 // assembler cannot disagree about what a chunk was.
 //
 // Sonnet, set explicitly: the route was verified on Sonnet (DECISIONS 07-18/19), and an inherited

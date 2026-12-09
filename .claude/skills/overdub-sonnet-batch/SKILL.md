@@ -444,6 +444,11 @@ draft record shape into `work/<id>/translate/<from>-<to>.json`, and `--join` con
 .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\<id>" --plan
 ```
 
+The cut goes by source characters, not sentences: each chunk takes as many sentences as fit
+10 000 characters of English text (`--chunk-chars N` to change it), and a sentence is never split,
+so a single sentence longer than the budget is a chunk by itself. The last chunk is whatever is
+left, however short.
+
 **Before the call, announce the re-translate and delete the `.done` of every chunk in its job
 list** (contract §7) — a whole chain or one re-run link alike. A chunk left by a previous attempt,
 file and marker both, reads as finished until the new agent's first write lands, so the join loop
@@ -456,10 +461,10 @@ below would pass at once and `--join` would build `translation.json` from the ol
 
 It creates `translate.pending`, deletes the `.done` of each named chunk and the `translate.done`
 an earlier per-video attempt may have left. A name that is not in the video's cut is refused with
-nothing written — pass the names `--plan` printed, and the same `--chunk N` if the plan was made
-with one. An empty list is a usage error, never a silent per-video `--respawn`. Pass the variable
-as `$respawn`, not splatted as `@respawn`: PowerShell splats a one-name string character by
-character, and the command refuses the pieces.
+nothing written — pass the names `--plan` printed, and the same `--chunk-chars N` if the plan was
+made with one. An empty list is a usage error, never a silent per-video `--respawn`. Pass the
+variable as `$respawn`, not splatted as `@respawn`: PowerShell splats a one-name string character
+by character, and the command refuses the pieces.
 
 `translate.pending` is what holds the DRAIN and the step-3 resume back, exactly as on the
 per-video path: a video with a current `translation.json` and no mark goes to its tail, so a chunk
@@ -513,8 +518,10 @@ if ($have.Count -eq $cut.Count) {
 
 Three things that bite:
 
-- **`--chunk N` must match between `--plan` and `--join`**, or the join looks for file names nobody
-  wrote. Pass it to neither and both use the same default.
+- **`--chunk-chars N` must match between `--plan`, `--respawn-chunks` and `--join`**, or the join
+  looks for file names nobody wrote. Pass it to none of them and all use the same default,
+  10 000 source characters per chunk. The old `--chunk N`, which counted sentences, is gone and is
+  a usage error.
 - **A `--repair-asr` pass renumbers every id, so the cut moves and the chunk files on disk go
   stale.** `invalidate_downstream` deletes them for you; the join's missing-file message names this
   as one of its two causes.

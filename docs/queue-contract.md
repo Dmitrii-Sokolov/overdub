@@ -368,8 +368,8 @@ the mark first and then exactly the deletions above, and nothing is typed by han
 `--respawn-chunks` deletes the `.done` of the named chunks and `translate.done`, leaves the
 markers of every other chunk and leaves `translate.started`, which only the first chunk of a
 chain touches. It refuses, writing nothing, a name that is not in the video's cut — the cut
-`--plan` prints, at the same `--chunk` — and an empty list is a usage error, so a job list that
-came out empty can never pass for the per-video form.
+`--plan` prints, at the same `--chunk-chars` — and an empty list is a usage error, so a job list
+that came out empty can never pass for the per-video form.
 
 The mark is an empty file the ORCHESTRATOR sets through that command, never the agent, and it
 means "this video is being translated again". Deleting

@@ -308,23 +308,24 @@ def _chunk_files(work: WorkDir, chunk_files: dict[str, list[dict]],
             _stamp(path.with_suffix(".done"), at)
 
 
-def _join(sentences: list[dict], chunk_files: dict[str, list[dict]], chunk: int):
+def _join(sentences: list[dict], chunk_files: dict[str, list[dict]], budget: int):
     """Write sentences + the given translate/<name> chunk files, run join_chunks(), return the
     assembled draft as a list. `chunk_files` is keyed by file name so a test can name a range the
-    planner did NOT ask for (the stale-plan case)."""
+    planner did NOT ask for (the stale-plan case). The tests below write `line <i>` sentences, six
+    characters each, so a budget of 24 is four sentences to a chunk."""
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         work = WorkDir(root=tmp)
         work.sentences.write_text(json.dumps(sentences, ensure_ascii=False), encoding="utf-8")
         _chunk_files(work, chunk_files)
-        plan = build_translation.plan_chunks(sentences, chunk)
+        plan = build_translation.plan_by_chars(sentences, budget)
         build_translation.join_chunks(work, plan)
         return json.loads((tmp / "translation.draft.json").read_text(encoding="utf-8"))
 
 
-def _join_exits(sentences, chunk_files, chunk) -> bool:
+def _join_exits(sentences, chunk_files, budget) -> bool:
     try:
-        _join(sentences, chunk_files, chunk)
+        _join(sentences, chunk_files, budget)
         return False
     except SystemExit:
         return True
@@ -334,18 +335,47 @@ def _ru(lo, hi):
     return [{"id": i, "text_ru": f"строка {i}", "src": "ok"} for i in range(lo, hi + 1)]
 
 
+def _chars(sentences: list[dict], chunk: dict) -> int:
+    return sum(len(s["text"]) for s in sentences if chunk["from"] <= s["id"] <= chunk["to"])
+
+
 def test_plan_covers_every_id_exactly_once() -> None:
     sents = [_sent(i, f"line {i}") for i in range(10)]
-    plan = build_translation.plan_chunks(sents, 4)
+    plan = build_translation.plan_by_chars(sents, 24)
     covered = [i for ch in plan for i in range(ch["from"], ch["to"] + 1)]
     assert covered == list(range(10))          # contiguous, no overlap, nothing dropped
 
 
+def test_plan_cuts_a_23000_char_transcript_into_three_chunks_at_the_default_budget() -> None:
+    # The size of the smallest video that died on the output limit with no draft: one chunk for
+    # the whole of it, the cut by 400 sentences, is the same request that failed.
+    sents = [_sent(i, "x" * (70, 130, 100)[i % 3]) for i in range(230)]
+    assert sum(len(s["text"]) for s in sents) == 23_000
+    plan = build_translation.plan_by_chars(sents)
+    assert len(plan) == 3
+    assert [i for ch in plan for i in range(ch["from"], ch["to"] + 1)] == list(range(230))
+    assert all(_chars(sents, ch) <= 10_000 for ch in plan)
+    # as full as the budget allows: no chunk could have taken the next one's first sentence
+    assert all(_chars(sents, ch) + len(sents[ch["to"] + 1]["text"]) > 10_000 for ch in plan[:-1])
+
+
+def test_plan_keeps_a_sentence_longer_than_the_budget_whole_and_alone() -> None:
+    # A sentence is the translation unit and is never split: one longer than the budget is the
+    # only chunk allowed over it, and it takes no neighbour along.
+    sents = [_sent(0, "x" * 50), _sent(1, "x" * 15_000), _sent(2, "x" * 50)]
+    assert build_translation.plan_by_chars(sents) == [
+        {"from": 0, "to": 0}, {"from": 1, "to": 1}, {"from": 2, "to": 2}]
+
+
+def test_plan_of_an_empty_transcript_is_empty() -> None:
+    assert build_translation.plan_by_chars([]) == []
+
+
 def test_join_concatenates_chunks_in_id_order() -> None:
     sents = [_sent(i, f"line {i}") for i in range(10)]
-    plan = build_translation.plan_chunks(sents, 4)
+    plan = build_translation.plan_by_chars(sents, 24)
     files = {f"{ch['from']}-{ch['to']}.json": _ru(ch["from"], ch["to"]) for ch in plan}
-    draft = _join(sents, files, 4)
+    draft = _join(sents, files, 24)
     assert [r["id"] for r in draft] == list(range(10))
     assert draft[7]["text_ru"] == "строка 7"
 
@@ -364,9 +394,9 @@ def test_join_keeps_src_and_src_note() -> None:
 
 def test_join_exits_on_missing_chunk_file() -> None:
     sents = [_sent(i, f"line {i}") for i in range(10)]
-    plan = build_translation.plan_chunks(sents, 4)
+    plan = build_translation.plan_by_chars(sents, 24)
     files = {f"{ch['from']}-{ch['to']}.json": _ru(ch["from"], ch["to"]) for ch in plan[:-1]}
-    assert _join_exits(sents, files, 4)        # the last agent never finished
+    assert _join_exits(sents, files, 24)        # the last agent never finished
 
 
 def test_join_exits_on_id_missing_inside_a_chunk() -> None:
@@ -378,11 +408,11 @@ def test_join_exits_on_id_missing_inside_a_chunk() -> None:
 
 def test_join_exits_on_id_outside_the_chunk_range() -> None:
     sents = [_sent(i, f"line {i}") for i in range(8)]
-    plan = build_translation.plan_chunks(sents, 4)
+    plan = build_translation.plan_by_chars(sents, 24)
     files = {f"{ch['from']}-{ch['to']}.json": _ru(ch["from"], ch["to"]) for ch in plan}
     first = f"{plan[0]['from']}-{plan[0]['to']}.json"
     files[first] = files[first] + [{"id": 7, "text_ru": "чужая", "src": "ok"}]
-    assert _join_exits(sents, files, 4)        # two agents writing one sentence
+    assert _join_exits(sents, files, 24)        # two agents writing one sentence
 
 
 def test_join_exits_when_a_stale_plan_names_chunks_that_are_not_on_disk() -> None:
@@ -390,7 +420,7 @@ def test_join_exits_when_a_stale_plan_names_chunks_that_are_not_on_disk() -> Non
     # named for ranges nobody asks for any more. That surfaces as a MISSING chunk file — which is
     # the same signal an agent that never finished gives, and the message names both causes.
     sents = [_sent(i, f"line {i}") for i in range(12)]
-    assert _join_exits(sents, {"0-3.json": _ru(0, 3), "4-7.json": _ru(4, 7)}, 4)
+    assert _join_exits(sents, {"0-3.json": _ru(0, 3), "4-7.json": _ru(4, 7)}, 24)
 
 
 # --- the settle gate: a draft is built only once its agent has marked it finished --------------
@@ -456,12 +486,12 @@ def test_main_builds_a_draft_whose_done_marker_is_not_older() -> None:
 
 
 def _chunked(tmp: Path, done: dict[int, float | None]) -> tuple[WorkDir, list[str]]:
-    """Ten sentences cut into chunks of ~4, every chunk file complete. `done` is _chunk_files'
+    """Ten sentences cut into chunks of four, every chunk file complete. `done` is _chunk_files'
     override, keyed by the chunk's position in the plan."""
     sents = [_sent(i, f"line {i}") for i in range(10)]
     work = WorkDir(root=tmp)
     work.sentences.write_text(json.dumps(sents), encoding="utf-8")
-    plan = build_translation.plan_chunks(sents, 4)
+    plan = build_translation.plan_by_chars(sents, 24)
     names = [f"{ch['from']}-{ch['to']}.json" for ch in plan]
     assert len(names) >= 3
     _chunk_files(work, {n: _ru(ch["from"], ch["to"]) for n, ch in zip(names, plan)},
@@ -476,7 +506,7 @@ def test_join_refuses_and_names_every_chunk_without_a_fresh_done_marker() -> Non
         tmp = Path(d)
         _, names = _chunked(tmp, {0: None, 2: 40})
         before = _tree(tmp)
-        why = _main(tmp, "--join", "--chunk", "4")
+        why = _main(tmp, "--join", "--chunk-chars", "24")
         assert why is not None and ".done" in why
         assert names[0] in why and names[2] in why and names[1] not in why
         assert "stale plan" not in why         # every file is there: nothing suggests a moved cut
@@ -492,7 +522,7 @@ def test_join_names_every_open_chunk_of_a_chain_in_flight_including_one_with_no_
         work, names = _chunked(tmp, {1: None, 2: None})
         (work.translate_dir / names[2]).unlink()
         before = _tree(tmp)
-        why = _main(tmp, "--join", "--chunk", "4")
+        why = _main(tmp, "--join", "--chunk-chars", "24")
         assert why is not None
         assert f"{Path(names[1]).stem}.done is missing" in why      # written, not marked
         assert f"{names[2]} is missing" in why                      # not started
@@ -507,9 +537,51 @@ def test_join_builds_from_finished_chunks_and_asks_for_no_translate_done() -> No
     with tempfile.TemporaryDirectory() as d:
         tmp = Path(d)
         work, _ = _chunked(tmp, {})
-        assert _main(tmp, "--join", "--chunk", "4") is None
+        assert _main(tmp, "--join", "--chunk-chars", "24") is None
         assert not work.translate_done.exists()
         assert len(json.loads(work.translation.read_text(encoding="utf-8"))) == 10
+
+
+def _stdout(tmp: Path, *argv: str) -> str:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        build_translation.main([str(tmp), "--config", str(tmp / "absent.toml"), *argv])
+    return out.getvalue()
+
+
+def test_join_reads_the_chunk_files_plan_names_at_the_same_budget() -> None:
+    # The chunk file names ARE the cut, and the planner and the join each compute it: the agents
+    # write what --plan printed, and --join must look for exactly those names.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work = WorkDir(root=tmp)
+        work.sentences.write_text(json.dumps([_sent(i, f"line {i}") for i in range(10)]),
+                                  encoding="utf-8")
+        plan = json.loads(_stdout(tmp, "--plan", "--chunk-chars", "24"))
+        assert len(plan) == 3
+        _chunk_files(work, {f"{ch['from']}-{ch['to']}.json": _ru(ch["from"], ch["to"])
+                            for ch in plan})
+        assert _main(tmp, "--join", "--chunk-chars", "12") is not None     # another budget
+        assert _main(tmp, "--join", "--chunk-chars", "24") is None
+        assert len(json.loads(work.translation.read_text(encoding="utf-8"))) == 10
+
+
+def test_the_budget_flag_is_not_the_old_sentence_count_under_its_old_name() -> None:
+    # `--chunk 100` used to mean a hundred sentences. Read as a budget it would cut one sentence
+    # per chunk, so the old spelling is a usage error, and no abbreviation reaches the new flag.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _chunked(tmp, {})
+        before = _tree(tmp)
+        for argv in (["--plan", "--chunk", "100"], ["--join", "--chunk", "100"]):
+            try:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    build_translation.main([str(tmp), *argv])
+            except SystemExit as e:
+                assert e.code == 2, argv
+            else:
+                raise AssertionError(f"{argv} was accepted")
+        assert _tree(tmp) == before
 
 
 def test_a_successful_build_ends_the_announced_retranslate_and_a_refusal_does_not() -> None:
@@ -528,9 +600,10 @@ def test_a_successful_build_ends_the_announced_retranslate_and_a_refusal_does_no
         tmp = Path(d)
         work, names = _chunked(tmp, {1: None})
         _stamp(work.translate_pending, 50)
-        assert _main(tmp, "--join", "--chunk", "4") is not None and work.translate_pending.exists()
+        join = ("--join", "--chunk-chars", "24")
+        assert _main(tmp, *join) is not None and work.translate_pending.exists()
         _stamp((work.translate_dir / names[1]).with_suffix(".done"), 200)
-        assert _main(tmp, "--join", "--chunk", "4") is None and not work.translate_pending.exists()
+        assert _main(tmp, *join) is None and not work.translate_pending.exists()
 
 
 # --- announcing a re-translate (--respawn / --respawn-chunks) ----------------------------------
@@ -574,7 +647,7 @@ def test_respawn_chunks_deletes_the_markers_of_its_job_list_and_no_other() -> No
         tmp = Path(d)
         _, stems = _translated_from_chunks(tmp)
         before = _tree(tmp)
-        assert _main(tmp, "--respawn-chunks", stems[1], "--chunk", "4") is None
+        assert _main(tmp, "--respawn-chunks", stems[1], "--chunk-chars", "24") is None
         assert _changed(tmp, before) == ({"translate.pending"},
                                          {f"translate/{stems[1]}.done", "translate.done"})
 
@@ -597,9 +670,9 @@ def test_respawn_chunks_refuses_a_name_outside_the_cut_and_an_empty_job_list() -
         tmp = Path(d)
         _, stems = _translated_from_chunks(tmp)
         before = _tree(tmp)
-        why = _main(tmp, "--respawn-chunks", stems[0], "0-99", "--chunk", "4")
+        why = _main(tmp, "--respawn-chunks", stems[0], "0-99", "--chunk-chars", "24")
         assert why is not None and "0-99" in why and "Nothing written" in why
-        assert _main(tmp, "--respawn-chunks", stems[0]) is not None    # planned at 4, asked at 400
+        assert _main(tmp, "--respawn-chunks", stems[0]) is not None    # planned at 24, asked at the default
         for usage in (["--respawn-chunks"], ["--respawn", "--respawn-chunks", stems[0]],
                       ["--respawn", "--join"]):
             try:
