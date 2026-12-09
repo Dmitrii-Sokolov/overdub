@@ -1050,6 +1050,81 @@ def test_triage_nav_links_flagged_videos_and_is_absent_when_clean() -> None:
     assert "Требуют прослушивания" not in page2
 
 
+def _silent(root: Path, vid: str, *, title="Silent Clip") -> Path:
+    """The workdir of a video with no speech, as the pipeline leaves it: an empty transcript, an
+    empty translation, assemble's `no_transcript` stamp and a container with no optional track."""
+    d = root / vid
+    (d / "segments").mkdir(parents=True, exist_ok=True)
+    (d / "sentences.json").write_text("[]", encoding="utf-8")
+    (d / "translation.json").write_text("[]", encoding="utf-8")
+    (d / "report.json").write_text(json.dumps({
+        "assemble": {"degraded": "no_transcript", "wrote": []},
+        "mux": {"tracks": {"dub": False, "en_srt": False, "ru_srt": False}}}), encoding="utf-8")
+    (d / "source.info.json").write_text(json.dumps({"title": title, "duration": 40.0}),
+                                        encoding="utf-8")
+    (d / "timings.json").write_text(json.dumps({
+        "stages": {"download": 5.0},
+        "detail": {"transcribe": {"holes_unrecovered": 0, "hole_sec_unrecovered": 0.0}}}),
+        encoding="utf-8")
+    return d
+
+
+def test_videos_without_speech_get_their_own_line_outside_the_listen_list() -> None:
+    # A video with no speech shipped without a dub on purpose: it is not a video to listen to,
+    # and «чисто» would call a dub clean that does not exist. Both surfaces count it apart.
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        _dubbed(root, "vidFLAGGED0")
+        _dubbed(root, "vidCLEAN000", verify_flags=(None, None))
+        _silent(root, "vidSILENT00")
+        q = _queue(root, ["vidFLAGGED0", "vidCLEAN000", "vidSILENT00"])
+        cfgp = _cfg(root)
+        out = root / "r.html"
+        _report(["--queue", str(q), "--config", str(cfgp), "--out", str(out)])
+        page = out.read_text(encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            assert run_report.main(["--queue", str(q), "--config", str(cfgp)]) == 0
+        digest = buf.getvalue()
+
+    # the page: three states that add up to the three dubs, each video in exactly one
+    assert "слушать: 1 · чисто: 1 · без речи: 1" in page
+    assert "1 требуют прослушивания" in page
+    listen, silent = (block.split("</div>", 1)[0]
+                      for block in page.split('<div class="nav">')[1:3])
+    assert "Требуют прослушивания:" in listen and 'href="#v1"' in listen
+    assert 'href="#v3"' not in listen
+    assert "Без речи (1):" in silent and 'href="#v3"' in silent and "Silent Clip" in silent
+    head = _card_of(page, 3).split("</div>", 1)[0]
+    assert '<span class="chip v-none">без речи</span>' in head
+    assert "чисто" not in head and "слушать" not in head
+    row = re.search(r'<td><a class="jump" href="#v3">[^<]*</a></td>(.*?)</tr>', page, re.S).group(1)
+    assert '<td class="v-none">без речи</td>' in row
+
+    # the digest: its own line with the count and the id, the triage count without it
+    assert "без речи (1): vidSILENT00" in digest.splitlines()
+    assert "· 1 need triage" in digest
+    assert "### vidSILENT00 — Silent Clip  [no speech]" in digest
+
+
+def test_a_batch_where_every_video_spoke_has_no_line_about_speech() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        _dubbed(root, "vidFLAGGED0")
+        _dubbed(root, "vidCLEAN000", verify_flags=(None, None))
+        q = _queue(root, ["vidFLAGGED0", "vidCLEAN000"])
+        cfgp = _cfg(root)
+        out = root / "r.html"
+        _report(["--queue", str(q), "--config", str(cfgp), "--out", str(out)])
+        page = out.read_text(encoding="utf-8")
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            run_report.main(["--queue", str(q), "--config", str(cfgp)])
+    assert "слушать: 1 · чисто: 1" in page
+    assert "без речи" not in page.lower()
+    assert "без речи" not in buf.getvalue()
+
+
 # --- cross-surface divergence (the acceptance test for the queue-page merge) -------
 
 def test_the_two_surfaces_print_identical_batch_cells() -> None:

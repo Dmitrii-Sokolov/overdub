@@ -58,6 +58,11 @@ _VERIFY_FLAGS = ("empty_ref", "missing_wav", "unreadable_wav", "empty_hyp", "low
 _BROKEN = 1.8   # combined compression factor at/above which a unit is "candidate broken"
                 # (mirrors assemble._BROKEN — the same triage bar, one number to keep in sync)
 _MIN_LONG_SIDE, _MIN_SHORT_SIDE = 1280, 720     # the 720p class a source.mkv is held to
+# Seconds of unrecovered speech, summed over a video, from which the holes decide needs_triage.
+# Owner decision 2026-12-08, off the 559 run.json that carried hole data that day: 71 videos had
+# a hole, the median sum was 7 s per video, 67 summed under 30 s and the other four reached 40,
+# 43, 263 and 1201 s. A count above zero was the rule until then and flagged all 71.
+_HOLE_TRIAGE_SEC = 30.0
 # Completeness flags that are informational only: they are counted and printed but never decide
 # needs_triage. See completeness.py — length_short is the deliberately coarse weak signal.
 # dup_adjacent and rate_implausible joined 2026-07-25: both read the EN SOURCE, so they
@@ -553,11 +558,23 @@ def _build_run_report(work, cfg):
     # Unrecovered speech is ACTIONABLE and joins needs_triage directly, unlike every advisory flag
     # above. The distinction those make is "can a human do anything about it" — here they can and
     # must: the VAD heard speech, two independent decodes produced no words for it, so that
-    # stretch of the finished MKV plays with no dub under it and nothing else in the report says
-    # so. It is also RARE by construction (every hole measured 2026-08-06 was recovered on the
-    # second read), so it cannot flood the flag the way entity_loss did at 11 of 12.
+    # stretch of the finished MKV plays with no dub under it. It decides the flag by its SUM per
+    # video, from _HOLE_TRIAGE_SEC up; a shorter sum stays in the `gap` column and the digest's
+    # timecode line.
     n_unrecovered = int(asr_block.get("holes_unrecovered") or 0)
-    needs_triage = flags_actionable > 0 or n_over > 0 or bool(degraded) or n_unrecovered > 0
+    hole_sec_unrecovered = float(asr_block.get("hole_sec_unrecovered") or 0.0)
+    # A video with no speech ships without a dub by design, and opening it tells a human nothing.
+    # It is the one degradation that does not set the flag, and it is proven, never assumed: the
+    # transcript is on disk and EMPTY (an absent or torn one shows nothing about the video),
+    # every reason listed is the empty transcript or a track mux left out because of it, and the
+    # VAD left no speech unread — a hole of any length under an empty transcript is speech the
+    # ASR lost, which is the opposite case.
+    no_speech_reasons = {"no_transcript"} | {f"no_{name}" for name in (mux_tracks or {})}
+    no_speech = (_load_json(work.sentences) == [] and n_unrecovered == 0
+                 and bool(degraded) and set(degraded) <= no_speech_reasons)
+    needs_triage = (flags_actionable > 0 or n_over > 0
+                    or (bool(degraded) and not no_speech)
+                    or hole_sec_unrecovered >= _HOLE_TRIAGE_SEC)
 
     # None = not diarized (switch off, or a workdir from before the stage), never "one speaker".
     # merges are the cross-window identity links: [label, label it joined, centroid cosine].
@@ -677,6 +694,10 @@ def _build_run_report(work, cfg):
             "orig_passthrough_spans": mr.get("orig_passthrough_spans"),
         },
         "degraded": degraded,
+        # True only for a video shown to have no speech; such a run keeps its `degraded` reasons
+        # and stays out of needs_triage. Absent on a run.json written before 2026-12-09, which
+        # reads as "not shown", never as "has speech".
+        "no_speech": no_speech,
         "flags_total": flags_total,
         "flags_actionable": flags_actionable,
         "flags_advisory": max(flags_total - flags_actionable, 0),

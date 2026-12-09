@@ -1010,6 +1010,9 @@ def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: 
             print("stages: " + " · ".join(
                 f"{name} {queueview.format_dur(sec)} {pct}%" for name, sec, pct in tot["stages"]))
         print(f"needs triage ({len(triage)}): {', '.join(triage) if triage else 'none'}")
+        no_speech = queueview.no_speech_line(runs)
+        if no_speech:
+            print(no_speech)
     # A held video outranks a stop for the reason a FAIL does: 3 means "nothing needs eyes, resume
     # later", and a re-run alone does not move a held video.
     return 1 if fails or held else (3 if halted else 0)

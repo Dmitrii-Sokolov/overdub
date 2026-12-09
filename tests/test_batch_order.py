@@ -1019,6 +1019,27 @@ def _seed_run_jsons(cfg) -> None:
             encoding="utf-8")
 
 
+def test_the_batch_sweep_names_the_videos_without_speech_apart_from_triage() -> None:
+    def sweep(cfg) -> str:
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            cli._summarize([(v, "ok  ", "") for v in VIDS], [], None, cfg, order="stage-major")
+        return buf.getvalue()
+
+    with tempfile.TemporaryDirectory() as d:
+        cfg = _cfg(Path(d))
+        _seed_run_jsons(cfg)
+        assert "без речи" not in sweep(cfg)                # every video spoke: no line
+        for vid, verdict in ((VIDS[0], {"needs_triage": True}),
+                             (VIDS[1], {"needs_triage": False, "no_speech": True})):
+            (cfg.work_root / vid / "run.json").write_text(json.dumps({
+                "video_id": vid, "timings": {"total_wall_s": 1.0, "video_sec": 2.0},
+                **verdict}), encoding="utf-8")
+        lines = sweep(cfg).splitlines()
+    assert f"needs triage (1): {VIDS[0]}" in lines
+    assert f"без речи (1): {VIDS[1]}" in lines
+
+
 def test_summary_stamps_the_order_it_ran() -> None:
     """Two batches in one work_root are only comparable WITHIN an order: under stage-major a
     model's load time lands on whichever video went first in that stage, so the per-video RTF

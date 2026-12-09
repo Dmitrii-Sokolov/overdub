@@ -152,14 +152,17 @@ def dub_table(dubs: list[dict]) -> str:
             ("title", html.escape((row["title"] or "")[:40])),
         ]
         cells += row["cells"]
-        cells.append(("triage", "слушать" if needs else "чисто"))
+        # a video with no speech is neither verdict: it has no dub to listen to or to call clean
+        verdict, cls = (("слушать", "t-triage") if needs
+                        else ("без речи", "v-none") if row["no_speech"] else ("чисто", "t-clean"))
+        cells.append(("triage", verdict))
         tds = []
         for key, val in cells:
             if key == "triage":
                 # coloured via a class keyed BY COLUMN KEY, never by cell index: the retired
                 # page hard-coded the triage cell's index and the src column landed on it
                 # silently — adding a column here cannot mis-colour anything
-                tds.append(f'<td class="{"t-triage" if needs else "t-clean"}">{val}</td>')
+                tds.append(f'<td class="{cls}">{val}</td>')
             elif key in ("video", "title"):
                 tds.append(f"<td>{val}</td>")
             else:

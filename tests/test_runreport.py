@@ -1170,8 +1170,8 @@ def test_a_run_without_stamped_spans_says_so_instead_of_showing_none() -> None:
     assert "hole_spans_unrecovered" not in run["asr"], run["asr"]
     block = queueview.render_run_report(run, [])
     assert "timings not recorded" in block, block
-    # ...and the video still says it needs an ear, on the count alone.
-    assert run["needs_triage"] is True, run
+    # ...and the line is all these 20.1 s earn: the flag goes by the sum, not by the count.
+    assert run["needs_triage"] is False, run
 
 
 def test_a_clean_video_prints_no_uncovered_speech_line() -> None:
@@ -1205,6 +1205,131 @@ def test_a_repaired_hole_alone_does_not_force_triage() -> None:
         run = runreport._build_run_report(work, Config())
     assert run["asr"]["holes"] == 1 and run["asr"]["holes_unrecovered"] == 0
     assert run["needs_triage"] is False, run
+
+
+def _holes_run(tmp, hole_sec: float) -> dict:
+    """A clean dubbed video whose only signal is `hole_sec` of unrecovered speech in 3 spans."""
+    work = _mkwork(tmp, report=_clean_report(),
+                   translation=[{"id": i, "status": "ok"} for i in range(4)],
+                   timings={"stages": {"transcribe": 10.0},
+                            "detail": {"transcribe": {
+                                "asr_repair_windows": 3, "hole_sec": hole_sec,
+                                "hole_words_recovered": 0,
+                                "holes_unrecovered": 3, "hole_sec_unrecovered": hole_sec}}})
+    return runreport.build_run_report(work, _CFG)
+
+
+def test_holes_send_a_video_to_triage_from_thirty_seconds_in_total() -> None:
+    # The sum per video decides, not the count: a few seconds lost in a video hours long are
+    # named by the digest's timecode line and need nobody to open the video.
+    with tempfile.TemporaryDirectory() as d:
+        under = _holes_run(d, 29.0)
+    with tempfile.TemporaryDirectory() as d:
+        at = _holes_run(d, 30.0)
+    assert under["asr"]["holes_unrecovered"] == 3 and under["needs_triage"] is False, under
+    assert at["needs_triage"] is True, at
+    assert at["flags_actionable"] == 0 and at["degraded"] == []     # the holes alone decided
+
+
+# --- needs_triage: a video with no speech ---------------------------------------
+_NO_SPEECH_REASONS = ["no_transcript", "no_dub", "no_en_srt", "no_ru_srt"]
+
+
+def _dubless_run(tmp, *, sentences=(), holes=(0, 0.0), info=None,
+                 reason="no_transcript") -> dict:
+    """build_run_report over a video that shipped with no dub and no subtitles: assemble
+    stamped `reason`, mux left all three optional tracks out. `sentences=None` writes no
+    sentences.json at all; the default is the empty transcript of a video with no speech.
+    `info` adds sidecar keys and puts a source.mkv beside them, which is what makes the
+    report read the frame size."""
+    extra = {} if sentences is None else {"sentences": list(sentences)}
+    work = _mkwork(tmp,
+                   report={"assemble": {"degraded": reason, "wrote": []},
+                           "mux": {"tracks": {"dub": False, "en_srt": False, "ru_srt": False}}},
+                   translation=[],
+                   timings={"stages": {"transcribe": 10.0},
+                            "detail": {"transcribe": {"holes_unrecovered": holes[0],
+                                                      "hole_sec_unrecovered": holes[1]}}},
+                   info={"title": "Silent", "duration": 100.0, **(info or {})}, **extra)
+    if info:
+        work.source_video.write_bytes(b"not a real container")
+    return runreport.build_run_report(work, _CFG)
+
+
+def test_a_video_with_no_speech_is_not_sent_to_triage() -> None:
+    # It ships without a dub by design. The reasons stay listed; only the flag is withheld.
+    with tempfile.TemporaryDirectory() as d:
+        run = _dubless_run(d)
+    assert run["degraded"] == _NO_SPEECH_REASONS, run["degraded"]
+    assert run["no_speech"] is True
+    assert run["needs_triage"] is False, run
+
+
+def test_no_speech_with_one_more_reason_still_goes_to_triage() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        run = _dubless_run(d, info={"width": 640, "height": 360})
+    assert run["degraded"] == _NO_SPEECH_REASONS + ["low_resolution_360p"], run["degraded"]
+    assert run["no_speech"] is False and run["needs_triage"] is True, run
+
+
+def test_an_empty_transcript_with_any_unrecovered_hole_still_goes_to_triage() -> None:
+    # 4 s is far under the threshold a dubbed video is held to. Under an EMPTY transcript it is
+    # speech the VAD heard and the ASR lost — the video was not shown to have no speech.
+    with tempfile.TemporaryDirectory() as d:
+        run = _dubless_run(d, holes=(1, 4.0))
+    assert run["degraded"] == _NO_SPEECH_REASONS, run["degraded"]
+    assert run["no_speech"] is False and run["needs_triage"] is True, run
+
+
+def test_a_missing_transcript_is_not_a_video_with_no_speech() -> None:
+    # assemble stamps the same `no_transcript` when sentences.json is absent. That says the
+    # transcript is missing, not that the video is silent.
+    with tempfile.TemporaryDirectory() as d:
+        run = _dubless_run(d, sentences=None)
+    assert run["degraded"] == _NO_SPEECH_REASONS, run["degraded"]
+    assert run["no_speech"] is False and run["needs_triage"] is True, run
+
+
+def test_a_dubless_video_that_has_a_transcript_is_not_a_video_with_no_speech() -> None:
+    for reason, sentences in (("no_translation", [{"id": 0, "text": "Hi.", "start": 0.0,
+                                                   "end": 1.0}]),
+                              ("no_synthesis", [])):       # the reason alone must rule it out
+        with tempfile.TemporaryDirectory() as d:
+            run = _dubless_run(d, reason=reason, sentences=sentences)
+        assert run["degraded"][0] == reason, run["degraded"]
+        assert run["no_speech"] is False and run["needs_triage"] is True, reason
+
+
+def test_a_dubbed_run_is_never_marked_as_no_speech() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        work = _mkwork(d, report=_clean_report(),
+                       translation=[{"id": i, "status": "ok"} for i in range(4)])
+        run = runreport.build_run_report(work, _CFG)
+    assert run["no_speech"] is False and run["needs_triage"] is False
+
+
+def test_the_digest_keeps_a_video_with_no_speech_apart_from_triage_and_clean() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        silent = _dubless_run(d)
+    vid = silent["video_id"]
+    runs = [silent,
+            {"video_id": "vidTRIAGE00", "needs_triage": True, "no_speech": False},
+            {"video_id": "vidCLEAN000", "needs_triage": False, "no_speech": False},
+            {"video_id": "vidOLDRUN00", "needs_triage": False}]     # run.json without the key
+    assert queueview.no_speech_line(runs) == f"без речи (1): {vid}"
+    assert queueview.batch_totals(runs)["n_triage"] == 1    # the triage count leaves it out
+    assert queueview.batch_row(silent)["no_speech"] is True
+    assert queueview.render_run_report(silent, []).splitlines()[0].endswith("[no speech]")
+    # and a batch where every video spoke gets no such line
+    assert queueview.no_speech_line(runs[1:]) is None
+
+
+def test_a_run_that_needs_triage_is_listed_there_and_not_as_no_speech() -> None:
+    # A stale mark beside a raised flag: the video is opened, so it is counted once, as triage.
+    run = {"video_id": "vid00000001", "needs_triage": True, "no_speech": True}
+    assert queueview.no_speech(run) is False
+    assert queueview.no_speech_line([run]) is None
+    assert queueview.render_run_report(run, []).splitlines()[0].endswith("[TRIAGE]")
 
 
 def test_a_whisper_workdir_has_no_hole_keys_at_all() -> None:

@@ -223,8 +223,23 @@ BATCH_COLUMNS = (
 )
 
 
+def no_speech(run) -> bool:
+    """A video shown to have no speech and with nothing else to open it for: a state of its own
+    on every surface, neither "triage" nor "clean" — it shipped without a dub and there is
+    nothing to listen to. A run.json from before the key existed reads False."""
+    return bool(run.get("no_speech")) and not run.get("needs_triage")
+
+
+def no_speech_line(runs) -> str | None:
+    """The batch summary's line for the videos without speech, or None when there are none:
+    their count and ids, apart from the triage list."""
+    ids = [str(r.get("video_id")) for r in runs if no_speech(r)]
+    return f"без речи ({len(ids)}): {', '.join(ids)}" if ids else None
+
+
 def batch_row(run) -> dict:
-    """One batch-table row from a run.json dict: {video_id, title, needs_triage, cells}.
+    """One batch-table row from a run.json dict: {video_id, title, needs_triage, no_speech,
+    cells}.
 
     `cells` is the ten DATA columns (wall_s .. n_over) as (key, text) pairs, formatted here
     once — these exact strings are the cross-surface contract, printed verbatim by both the
@@ -277,7 +292,8 @@ def batch_row(run) -> dict:
         ("n_over", str(sp.get("n_over_1_8", 0))),
     ]
     return {"video_id": str(run.get("video_id")), "title": run.get("title"),
-            "needs_triage": bool(run.get("needs_triage")), "cells": cells}
+            "needs_triage": bool(run.get("needs_triage")), "no_speech": no_speech(run),
+            "cells": cells}
 
 
 # Longest MIN_WORD_DUR chain at/above which the digest names an alignment collapse. A REPORTING
@@ -419,7 +435,8 @@ def render_run_report(run, offenders):
     an offenders bullet list only when non-empty. Pure, no I/O."""
     vid = run.get("video_id")
     title = run.get("title")
-    marker = "TRIAGE" if run.get("needs_triage") else "clean"
+    marker = ("TRIAGE" if run.get("needs_triage")
+              else "no speech" if no_speech(run) else "clean")
     head = f"### {vid}" + (f" — {title}" if title else "") + f"  [{marker}]"
 
     t = run.get("timings", {}) or {}
@@ -469,9 +486,9 @@ def render_run_report(run, offenders):
                 if fr is not None else "- asr: no words.json")
 
     # Uncovered speech, printed only when a span survived the second read. This is the ONE
-    # actionable ASR line — it sets needs_triage by itself — and until the timings reached here it
-    # named no position, so acting on it meant scrubbing a 20-minute video by ear. `gap` in the
-    # batch table carries the total; this carries where to listen.
+    # actionable ASR line — a long enough total sets needs_triage by itself — and until the
+    # timings reached here it named no position, so acting on it meant scrubbing a 20-minute video
+    # by ear. `gap` in the batch table carries the total; this carries where to listen.
     n_unrec = a.get("holes_unrecovered") or 0
     spans = a.get("hole_spans_unrecovered")
     gap_line = None

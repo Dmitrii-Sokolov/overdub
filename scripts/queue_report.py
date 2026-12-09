@@ -89,6 +89,9 @@ _NO_ROLLUP = {"label": "без свода", "cls": "v-none",
 # all; details live in the dub table and on the card.
 _DUB_TRIAGE = {"label": "слушать", "cls": "t-triage"}
 _DUB_CLEAN = {"label": "чисто", "cls": "t-clean"}
+# A video with no speech shipped without a dub: nothing to listen to, and not a clean dub either.
+# It borrows the neutral palette of the pipeline states, so green keeps meaning "dubbed, clean".
+_DUB_NO_SPEECH = {"label": "без речи", "cls": "v-none"}
 
 
 def _load_json(path: Path):
@@ -450,9 +453,12 @@ def render(entries: list[dict], queue_name: str | None, stamp: str,
         tally_bits.append(f'{_PENDING["label"]}: {n_pending}')
     dubs = [e for e in entries if e["kind"] == "run" and e["run"] is not None]
     n_triage = sum(1 for e in dubs if e["run"].get("needs_triage"))
+    silent = [e for e in dubs if queueview.no_speech(e["run"])]
     if dubs:
         tally_bits.append(f'слушать: {n_triage}')
-        tally_bits.append(f'чисто: {len(dubs) - n_triage}')
+        tally_bits.append(f'чисто: {len(dubs) - n_triage - len(silent)}')
+        if silent:
+            tally_bits.append(f'без речи: {len(silent)}')
     tally = " · ".join(tally_bits)
 
     # the per-video preview rules ride right behind the static sheet: they are generated CSS, and
@@ -500,6 +506,14 @@ def render(entries: list[dict], queue_name: str | None, stamp: str,
             for e in dubs if e["run"].get("needs_triage"))
         out.append(f'<div class="nav"><span class="lbl">Требуют прослушивания:</span> '
                    f'{links}</div>')
+    if silent:
+        # Their own line, apart from the listen list: these shipped without a dub because the
+        # video has no speech, and the operator may still want to see which ones they were.
+        links = " · ".join(
+            f'<a href="#v{e["n"]}">{e["n"]} — {html.escape((e["title"] or e["vid"])[:40])}</a>'
+            for e in silent)
+        out.append(f'<div class="nav"><span class="lbl">Без речи ({len(silent)}):</span> '
+                   f'{links}</div>')
 
     if dubs:
         out.append('<section class="sec"><div class="sechead"><h2>Дубляж</h2>'
@@ -538,7 +552,8 @@ def _views(entries: list[dict]) -> list[dict]:
         work, kind, run = e["work"], e["kind"], e["run"]
         dub = None
         if kind == "run" and run is not None:
-            dub = _DUB_TRIAGE if run.get("needs_triage") else _DUB_CLEAN
+            dub = (_DUB_TRIAGE if run.get("needs_triage")
+                   else _DUB_NO_SPEECH if queueview.no_speech(run) else _DUB_CLEAN)
         if kind == "run" and run is None:
             v = _NO_ROLLUP
         elif dub:

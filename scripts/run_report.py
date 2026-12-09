@@ -126,6 +126,9 @@ def main(argv: list[str] | None = None) -> int:
         print(f"totals: pipeline work {tot['wall_dur']} ({tot['total_wall']}s of stage walls "
               f"over {len(runs)} videos, translate excluded, mux as clock time; not batch "
               f"elapsed) · throughput {tot['throughput']} · {tot['n_triage']} need triage")
+        no_speech = queueview.no_speech_line(runs)
+        if no_speech:
+            print(no_speech)
         # The batch-level stage split — the number an optimisation decision needs. Per-video shares
         # cannot answer it: one long video's synthesize share says nothing about where the night
         # went. Same order as the per-video `- stages:` line above, but not the same sums: no
