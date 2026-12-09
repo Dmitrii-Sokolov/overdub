@@ -1005,8 +1005,6 @@ lands within 0.5 s of the sidecar's whole-second `duration` in 11 of 11.
 
 **Approach notes.**
 
-- A `no_transcript` degraded run leaves the triage flag and gets its own row in the digest
-  and the queue page — "no speech" is not "listen to this".
 - Site `holes_unrecovered` by ear: listen to ~10 unrecovered spans across videos, decide
   whether it needs a minimum span length or stays as is.
 - Re-score the corpus after each step and record the before/after rate in DECISIONS.
@@ -1049,6 +1047,33 @@ line), so on an interview queue the marker carries no information.
 speech unrecovered after the hole re-read, against 0-7 s on the other 18 videos of the queue,
 and 18.1 min of it plays the original. A non-English stretch and a recovery failure on English
 look the same in the artifacts; the cause is not established.
+
+**Re-scored 2026-12-09, before and after the no-speech exemption and the 30-second hole
+threshold** (owner decisions 2026-12-08). Population: every `work/<id>` holding a `run.json`,
+928 workdirs. Each was rolled up again from its artifacts by `runreport._build_run_report`
+with the `run.json` write stubbed out, and one rebuilt record scored both rules. The stored
+`needs_triage` values are not a baseline: 783 of the 928 files still carry `degraded` as a
+bool and 127 carry none, so they were written under several older rules. The population is
+also not the 198 of 2026-10-27, which was cut by mtime.
+
+| rule | `needs_triage` true |
+|---|---|
+| before: any degradation, any unrecovered hole | **241 of 928 (26%)** |
+| after: no speech exempt, holes from 30 s in total | **154 of 928 (17%)** |
+
+The 87 videos that left the flag: 44 with no speech and 43 whose holes sum to under 30 s. All
+44 `no_transcript` runs on disk met the exemption (empty `sentences.json`, no reason beyond
+the missing tracks, no unrecovered span); none had an absent transcript. What sets the flag
+after the change: actionable flags or units sped up ×1.8 or more on 141 videos, a
+low-resolution source with neither on 11, holes of 30 s or more with nothing else on 2.
+
+Holes over the same 928 (900 carry hole data): 71 videos have an unrecovered span, the median
+sum is 7.0 s, and four reach the threshold — 39.5, 43.1, 263.0 and 1201.2 s. No run has a hole
+count above zero with a zero sum, so judging by the sum loses no video the count would name.
+
+What it ruled out: the count as the trigger. It flagged 71 videos, 67 of them for under 30 s
+in total, and the "RARE by construction" comment that justified it is gone from
+`runreport.py` — the threshold and these figures stand in its place.
 
 ### Low-resolution sources — `download-client-sabr` (OVD-2)
 

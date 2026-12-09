@@ -99,6 +99,11 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
 - **`run.json.degraded` is a LIST of reasons** (`runreport._build_run_report`): assemble's own
   reason, `no_<track>` per track mux shipped without, `low_resolution_<h>p`. Empty means not
   degraded. A `run.json` written before 2026-11-24 carries a bool there — read it by truthiness.
+  `run.json.no_speech` beside it is true when the list holds only what an empty transcript
+  causes (`no_transcript` and the `no_<track>` entries), `sentences.json` is an empty list and
+  no speech span stayed unrecovered; that run is degraded and not in `needs_triage`. A
+  `run.json` written before 2026-12-09 has no such key, and a reader takes absence as false
+  (`queueview.no_speech`).
 - **Phantom speaker names are deleted from Parakeet's word stream before sentences are built.**
   At a speaker change Parakeet writes the literals "Aaron Powell" / "Aaron Ross Powell" / "Trevor
   Burrus", with or without a "Jr." tail — hosts of a Cato Institute podcast, and no such person

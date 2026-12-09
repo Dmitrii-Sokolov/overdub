@@ -229,8 +229,19 @@ diverge from it.
   video ships without a dub — so a queue converges, every URL in yielding a
   container out. A transcript that is ABSENT rather than empty still raises: that
   video has not been shown to have no speech. Both announce it loudly and stamp it (`assemble.degraded`, `mux.tracks`,
-  `run.json.degraded`, `needs_triage` true) — the export FILENAME is unchanged, so
-  the report is the only record. Artifacts that DISAGREE (non-contiguous ids, units
+  `run.json.degraded`) — the export FILENAME is unchanged, so
+  the report is the only record. A degraded run sets `needs_triage`, with one
+  exception (owner decision 2026-12-08): a video SHOWN to have no speech. That is
+  a run whose `sentences.json` is on disk and empty, whose `degraded` lists
+  nothing but `no_transcript` and the `no_<track>` of each track mux left out,
+  and which has no unrecovered speech span. It keeps its `degraded` list, gets
+  `no_speech: true` and `needs_triage: false`, and the batch summary and the
+  queue page count it in a line of its own, «без речи», outside the triage list.
+  One more reason (`low_resolution_360p`), a hole of any length or an absent
+  transcript keeps the flag. The same decision put a threshold on unrecovered
+  speech: holes set `needs_triage` from 30 s summed over the video
+  (`runreport._HOLE_TRIAGE_SEC`); a shorter sum stays in the `gap` column and
+  the digest's timecode line. Artifacts that DISAGREE (non-contiguous ids, units
   not covering the ids, a dub with no manifest, `bed` with no bed) still raise: a
   lost track is reportable, a confidently wrong dub is not.
 - Translation unit is the sentence (rebuilt from word timestamps), never the

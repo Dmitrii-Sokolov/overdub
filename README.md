@@ -124,8 +124,9 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   transcript is neither — a video with no speech gets `translation.json` as `[]` from the pipeline
   itself and ships without a dub, so a queue always converges. Artifacts that DISAGREE still raise:
   a lost track is reportable, a confidently wrong dub is not. Every degrade is stamped
-  (`assemble.degraded`, `mux.tracks`, `run.json.degraded`, `needs_triage`) — the export filename is
-  unchanged, so the report is the only record.
+  (`assemble.degraded`, `mux.tracks`, `run.json.degraded`) — the export filename is
+  unchanged, so the report is the only record — and sets `needs_triage`, except on a video shown
+  to have no speech: that one gets `no_speech` and its own «без речи» line in the reports.
 
 ### Reports and triage
 
