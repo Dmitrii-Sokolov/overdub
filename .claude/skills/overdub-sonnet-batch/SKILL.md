@@ -516,12 +516,22 @@ if ($have.Count -eq $cut.Count) {
 }
 ```
 
-Three things that bite:
+Four things that bite:
 
 - **`--chunk-chars N` must match between `--plan`, `--respawn-chunks` and `--join`**, or the join
   looks for file names nobody wrote. Pass it to none of them and all use the same default,
   10 000 source characters per chunk. The old `--chunk N`, which counted sentences, is gone and is
   a usage error.
+- **Chunk files of another cut refuse the join.** A workdir chunked while the cut went by
+  sentences, or planned at another `--chunk-chars`, holds `translate\<from>-<to>.json` and
+  `.done` files under names the current cut does not have.
+  `--join` then exits non-zero before it reads anything, names the video and those files, and
+  writes nothing: a translation is never joined from a mix of cuts. If the join was merely given
+  another `--chunk-chars` than its `--plan`, repeat it with the right one. Otherwise delete exactly
+  the files the message names — superseded drafts under `work/`, not the wholesale marker sweep
+  forbidden above — then run `--plan`, announce and translate the chunks of that cut that are not
+  on disk, and join again. A name both cuts share is not listed and stays: it is the same id
+  range of the same transcript.
 - **A `--repair-asr` pass renumbers every id, so the cut moves and the chunk files on disk go
   stale.** `invalidate_downstream` deletes them for you; the join's missing-file message names this
   as one of its two causes.

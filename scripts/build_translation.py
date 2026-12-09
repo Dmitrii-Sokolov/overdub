@@ -116,6 +116,8 @@ _DUAL_COUNT = re.compile(r"\[\[[^\[\]|]*\|[^\[\]|]*\]\]")
 # still voices it, so this counts how often the translator left the reading to the rule
 # fallback -- the class that invents pronunciations -- not how often the dub broke.
 _UNMARKED = re.compile(r"[A-Za-z0-9]")
+# A chunk draft or its last-action marker in work/<id>/translate/, whatever cut named it.
+_CHUNK_FILE = re.compile(r"\d+-\d+\.(json|done)")
 
 
 def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str]]:
@@ -247,6 +249,11 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
     every chunk still open, and the draft is never written from a mix of finished and unfinished
     chunks.
 
+    Nor from a mix of cuts: a chunk file or marker in translate/ whose name is not in `chunks` was
+    written for another plan -- by sentence count, or at another budget -- and refuses the join
+    before anything else is looked at, the video named. A name the two cuts share passes: it is
+    the same id range of the same transcript.
+
     Returns (draft_path, rows) where rows are (chunk name, record count) for the operator print.
     """
     sentences = json.loads(work.sentences.read_text(encoding="utf-8"))
@@ -255,6 +262,21 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
     sent_ids = {s["id"] for s in sentences}
 
     paths = [work.translate_dir / f"{ch['from']}-{ch['to']}.json" for ch in chunks]
+    # Checked before the markers: with another cut on disk the chunks of this one are usually
+    # open too, and "not finished" would send the operator to wait for agents instead.
+    cut = {p.stem for p in paths}
+    foreign = sorted(p.name for p in work.translate_dir.glob("*")
+                     if _CHUNK_FILE.fullmatch(p.name) and p.stem not in cut)
+    if foreign:
+        sys.exit(f"[FAIL] {work.root.name}: translate/ holds {len(foreign)} chunk file(s) or "
+                 f"marker(s) of another cut: {', '.join(foreign[:20])}"
+                 f"{' ...' if len(foreign) > 20 else ''} -- names that are not in the cut "
+                 f"--plan prints for this video at this --chunk-chars. They were written for a "
+                 f"plan made by sentence count or at another --chunk-chars, and a translation is "
+                 f"never joined from a mix of cuts. If this --join was given another "
+                 f"--chunk-chars than its --plan, repeat it with that value; otherwise delete "
+                 f"the named files, run --plan and translate the chunks of that cut that are "
+                 f"not on disk yet. Nothing written.")
     open_chunks = [(p, why) for p in paths
                    if (why := unsettled(p, p.with_suffix(".done"))) is not None]
     if open_chunks:

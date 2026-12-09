@@ -584,6 +584,45 @@ def test_the_budget_flag_is_not_the_old_sentence_count_under_its_old_name() -> N
         assert _tree(tmp) == before
 
 
+def test_join_refuses_a_folder_that_also_holds_another_cut() -> None:
+    # A video cut by sentences once and by characters now: every chunk of the new cut is finished,
+    # so nothing but the leftovers says two cuts met. A marker alone counts: the join reads names,
+    # and a name outside the cut is a chunk some agent wrote for another plan.
+    for leftover in (["0-9.json", "0-9.done"], ["0-4.json"], ["5-9.done"]):
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            work, names = _chunked(tmp, {})
+            for name in leftover:
+                _stamp(work.translate_dir / name, 100, "[]")
+            before = _tree(tmp)
+            why = _main(tmp, "--join", "--chunk-chars", "24")
+            assert why is not None, leftover
+            assert tmp.name in why and "--plan" in why           # which video, and what to re-run
+            assert all(name in why for name in leftover)
+            assert not any(name in why for name in names)        # the current cut is not accused
+            assert _tree(tmp) == before                          # no draft, no translation.json
+
+
+def test_join_names_the_other_cut_before_the_chunks_it_is_still_waiting_for() -> None:
+    # The old cut is on disk and the new one is not translated yet: every chunk of the plan is
+    # open as well, and "not finished" alone would send the operator to wait for agents that were
+    # never the problem.
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _, names = _chunked(tmp, {})
+        why = _main(tmp, "--join", "--chunk-chars", "12")     # two sentences to a chunk
+        assert why is not None and tmp.name in why and "--plan" in why
+        assert names[0] in why and names[1] in why            # 0-3 and 4-7: in no cut by twos
+
+
+def test_join_ignores_files_in_the_chunk_folder_that_are_not_chunks() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        work, _ = _chunked(tmp, {})
+        _stamp(work.translate_dir / "notes.txt", 100)
+        assert _main(tmp, "--join", "--chunk-chars", "24") is None
+
+
 def test_a_successful_build_ends_the_announced_retranslate_and_a_refusal_does_not() -> None:
     # translate.pending is the orchestrator's "being translated again" mark, and the drain holds
     # the video back while it exists. It goes when translation.json carries the new text — on
