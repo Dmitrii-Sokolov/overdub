@@ -389,9 +389,16 @@ into the resume with nothing to dub from).
 per video, so the re-run is too:
 
 ```powershell
-$again = @($ids | Where-Object { -not (Test-Path "work\$_\translation.json") -or
+$again = @($todo | Where-Object { -not (Test-Path "work\$_\translation.json") -or
   (Get-Item "work\$_\sentences.json").LastWriteTime -gt (Get-Item "work\$_\translation.json").LastWriteTime })
 ```
+
+**It is cut from `$todo`, never from `$ids`.** `$todo` is the list that went to the per-video
+translator: the size filter below has already taken `$big` out of it, and the no-speech filter
+the videos with nothing to translate. Neither kind has a `translation.json` at this point — a
+`$big` video gets one only when its chunks are joined — so a filter over `$ids` would put each of
+them into the second wave and hand a video of 190 000 characters or more to one agent after all,
+the attempt the size line exists to skip.
 
 **A second wave is for a DROPPED or `CONTRACT-MISSING` agent — not for an `INCOMPLETE` one, and
 not for one that ended on the output limit.** An `INCOMPLETE` video goes straight to the chunked
