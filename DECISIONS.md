@@ -26,6 +26,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-15` day-1 bake-off: Chatterbox rejected, XTTS rejected untested, Silero adopted
 
 **ASR / transcribe**
+- `12-09` findings on the whisper transcribe path are NOT fixed while the host stays the same — Parakeet is the engine here
 - `12-08` phantom speaker names are deleted from the word stream — a fixed list under 0.15 s per word, on Parakeet ONLY
 - `08-06` **Parakeet-TDT replaces whisper as the transcriber** — and what the switch costs
 - `07-24` `condition_on_previous` survives measurement

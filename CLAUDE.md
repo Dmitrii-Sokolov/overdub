@@ -86,7 +86,11 @@ measurements (2026-08-07, 2026-08-11, `docs/measurements.md`) got differing word
 mode stays refused until the rate is measured — do not re-enable it, and do not restate
 determinism as settled anywhere.
 faster-whisper stays installed in `.venv-asr`: it is the verify round-trip's engine either way, and
-`asr_engine = "whisper"` remains a supported fallback. That fallback is why the whisper-only
+`asr_engine = "whisper"` remains a supported fallback. Supported means the code stays and its
+tests pass, not that the path is kept up: a finding that needs `asr_engine = "whisper"` to fire is
+named and left while the host stays the same (owner decision 2026-12-09) — on this host Parakeet
+wins, and another host means checking the whole pipeline again, the engine included. The verify
+round-trip is not that path and is held to the usual standard. That fallback is why the whisper-only
 machinery still exists — but none of it runs on the Parakeet path, and that must stay explicit
 rather than accidental: `_guard`/`floor_run_ratio` cannot fire on an 80 ms timestamp grid (measured
 0.0 on all 145 videos), so the stage does not call them there instead of leaving a detector that

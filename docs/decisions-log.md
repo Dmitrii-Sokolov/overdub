@@ -23,6 +23,21 @@ divider. Look things up through the index, not by scrolling.
 
 ---
 
+## 2026-12-09 — findings on the whisper transcribe path are NOT fixed while the host stays the same
+
+Owner decision. On this host Parakeet beats whisper on the sum of its parameters (the
+2026-08-06 entry), and a move to other hardware means checking the whole pipeline again, the
+engine choice included. Until then `asr_engine = "whisper"` is a fallback of little relevance,
+so a finding that needs it to fire — in the transcribe stage, in `--transcribe-file`, in
+`--repair-asr`, or in what a folder holds after whisper re-reads one Parakeet transcribed — is
+named in the report and left. It is not a rework remark and does not hold a card. The first
+case was the phantom-name filter of 2026-12-08, kept off whisper rather than tuned for it.
+
+What this does not cover. Nothing is removed on this decision: the whisper code stays and its
+tests stay green. The verify round-trip runs whisper-small on either engine; it is not the
+fallback path and is held to the usual standard. And a change that damages the Parakeet path
+through code the two engines share is a defect like any other.
+
 ## 2026-12-09 — exit code 1 also means a video was HELD by `translate.pending`
 
 Owner decision, confirmed after OVD-62 landed. While `work/<id>/translate.pending` stands, no
