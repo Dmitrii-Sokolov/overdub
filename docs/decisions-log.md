@@ -23,6 +23,64 @@ divider. Look things up through the index, not by scrolling.
 
 ---
 
+## 2026-12-09 — exit code 1 also means a video was HELD by `translate.pending`
+
+Owner decision, confirmed after OVD-62 landed. While `work/<id>/translate.pending` stands, no
+run dubs that video from the text already on disk: it gets a `[hold]` line, counts as
+`unfinished`, and the run exits 1. The batch API of 2026-07-17 now reads 0 ok / 1 any fail or
+any video held / 2 usage / 3 stop-halt, and a held video outranks STOP the way a FAIL does.
+
+REJECTED: exit 3 for a hold. `scripts/drain.py` reads 3 from its child as a STOP it accepted,
+so a held video would end the drain as if the operator had asked for it. `separate` is not held
+by the marker: it reads the source alone and runs beside the translate wave, when the marker
+stands on every video being translated.
+
+## 2026-12-08 — a planned run SKIPS a shipped video whose translation has not changed
+
+Owner decision (OVD-60). New links appended to an old queue made every video the queue had
+already shipped and cleaned download and rebuild again. The mux that ships a dub now records in
+its stamp which text that dub speaks, a hash of the parsed `translation.json`
+(`translation_sha256` in `report.json`). A planned run — no `--only`, no `--force` — over a
+cleaned workdir whose stamp matches the translation on disk prints one `[skip]` line and runs no
+stage; a changed text rebuilds the video. `--force` and `--only` behave as before, and a new
+voice or mix setting reaches a shipped video only through `--force`: the fingerprint carries the
+text alone.
+
+A stamp written before the fingerprint existed is taken on trust: the workdir is skipped and the
+fingerprint of the translation it holds is written in. The accepted price is that such a workdir
+translated again BEFORE that first skip keeps the old dub under the new text's fingerprint until
+`--force`. REJECTED: comparing mtimes — `scripts/build_translation.py` rewrites the file on
+every build, so a time says nothing about the text.
+
+## 2026-12-08 — a cleaned video is rebuilt through a NEW DOWNLOAD, never out of `output.mkv`
+
+Owner decision (OVD-63). `mux` and `separate` read the picture and the original audio from
+`source.mkv` only; without it they raise before writing and name `download`. REJECTED: reading
+the source back out of the shipped container, which is what the code did. A container's duration
+is its longest track's, and the dub can outlast the original, so a bed cut out of `output.mkv`
+ends in silence (measured 2026-12-08: `docs/measurements.md`, the OVD-63 section).
+
+The accepted price: a video no longer on YouTube cannot be rebuilt, and every rebuild waits for
+the fetch. Accepted with it on 2026-12-09: a re-download that comes back at 640x360 replaces a
+larger picture, and `low_resolution_360p` in `run.json` is the only trace.
+
+## 2026-12-08 — `needs_triage` leaves out a video with no speech and holes under 30 s in total
+
+Owner decision (OVD-6). `needs_triage` answers one question: is this video worth opening. Two
+changes to the 2026-07-28 rule under which every degrade set it:
+
+- **A video shown to have no speech does not set the flag.** Its `sentences.json` is on disk and
+  empty, `degraded` lists nothing but `no_transcript` and the `no_<track>` entries, and no
+  unrecovered hole is recorded. It ships without a dub legitimately, keeps its `degraded` list,
+  gets `no_speech: true`, and the reports count it in a line of its own.
+- **Unrecovered holes set the flag from 30 s summed over the video.** A shorter sum stays in the
+  `gap` column and the timecode line.
+
+Why: the flag stood on 48 of 198 videos on 2026-10-27, 32 of them for holes and 9 for an empty
+transcript, and a typical hole is seconds long in a video of hours. The measurement behind the
+threshold and the rate before and after are in `docs/measurements.md`, section
+`needs-triage-recalibration`.
+
 ## 2026-11-24 — open work moves to the Deck board; BACKLOG, INBOX and tasks/ leave
 
 Owner decision. The 49 open `BACKLOG.md` lines became cards OVD-2…OVD-50 in Deck project `OVD`,
@@ -1186,6 +1244,9 @@ lesson is why it earns an entry at all: **a cap that protects context must not a
 window.** Truncation is a storage decision; classification has to read what actually arrived.
 
 ## 2026-07-28 — the tail degrades instead of failing: a missing translation or dub costs a TRACK, not the artifact
+
+> PARTLY SUPERSEDED 2026-12-08: a degrade no longer always sets `needs_triage` — a video shown
+> to have no speech is exempt (see that entry).
 
 `mux` used to require four inputs (`source.mkv`, `dub_ru.wav`, `en.srt`, `ru.srt`) and raise
 `mux input missing` on any of them; `assemble` read `translation.json` unguarded and raised on a
@@ -2740,6 +2801,9 @@ the lower-similarity engine path (Silero's per-sentence sample min was 0.875 —
 fallback then and is the only engine now) — flags are warnings, the pipeline never blocks.
 
 ## 2026-07-17 — Batch queue + stop switch (BUILD)
+
+> PARTLY SUPERSEDED 2026-12-09: exit code 1 also means a video held by `translate.pending`
+> (see that entry).
 
 Settled by a 2-bias design panel (minimal-diff / overnight-operability) + judge, then 4-lens
 adversarial review with 2-skeptic per-finding verification (13 findings, 11 confirmed, all

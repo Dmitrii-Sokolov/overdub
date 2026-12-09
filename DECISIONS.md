@@ -52,6 +52,10 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-16` dead-air elimination BUILD †
 
 **Pipeline, batch, artifacts**
+- `12-09` exit code 1 also means a video HELD by `translate.pending`; 3 stays the accepted STOP
+- `12-08` a planned run SKIPS a shipped video whose translation has not changed — the mux stamp carries the text's fingerprint
+- `12-08` a cleaned video is rebuilt through a NEW DOWNLOAD, never out of `output.mkv` — the dub can outlast the original
+- `12-08` `needs_triage` leaves out a no-speech video and holes under 30 s in total
 - `11-24` open work moves to the Deck board (project `OVD`); `BACKLOG.md`, `INBOX.md`, `tasks/` and `/triage` leave
 - `11-24` digests live in root `digests/` (gitignored, outside `work/`): a dated digest cannot be regenerated → .claude/skills/digest/SKILL.md
 - `11-07` `AGENTS.md` is a POINTER to `CLAUDE.md`, never a copy — the copy drifted in three places at birth
