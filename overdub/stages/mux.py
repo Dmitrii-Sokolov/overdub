@@ -330,6 +330,13 @@ def rebuild_command(url: str) -> str:
     return f"-m overdub {url} --only {' '.join(REBUILD_STAGES)}"
 
 
+def dubless_command(url: str) -> str:
+    """The arguments of the run that ships a video without a dub once its output.mkv has been
+    deleted, as mux's refusal prints them: the fetch of the source and the mux, with none of
+    the stages that would build a dub from the translation in between."""
+    return f"-m overdub {url} --only download mux"
+
+
 def shipped_tracks(work) -> dict | None:
     """The `tracks` stamp of the mux that wrote output.mkv: which optional tracks that container
     carries. None when there is no output.mkv or its report holds no stamp (written before
@@ -512,8 +519,10 @@ class MuxStage:
                     f"rebuild it: `{rebuild_command(ctx.url)}` (download fetches "
                     f"{w.source_video.name} again when it is gone, and the stages from "
                     f"synthesize to mux build the new dub). To ship the video without a dub, "
-                    f"delete {w.output.name}: the next run then ships it with the tracks the "
-                    f"workdir has, and that is without a dub unless that run builds one")
+                    f"delete {w.output.name} and run `{dubless_command(ctx.url)}`: no stage of "
+                    f"that run builds a dub, and mux ships the tracks the workdir has. A run "
+                    f"without --only is not that run: where {w.translation.name} still has "
+                    f"text, it builds a new dub")
         if not video.exists():
             # the ONE hard input: without a video stream there is no container to degrade into.
             # output.mkv does not stand in for it, whatever it carries.

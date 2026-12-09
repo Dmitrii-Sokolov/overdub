@@ -788,30 +788,60 @@ def test_an_export_whose_stamp_is_lost_is_not_replaced_by_a_dubless_one(monkeypa
         assert _scratch(ctx.work) == []
 
 
+def _commands_named(refusal: str) -> list[list[str]]:
+    """The arguments of each command a refusal prints, taken from between its backticks."""
+    return [command.split() for command in re.findall(r"`([^`]+)`", refusal)]
+
+
 def _rebuild_named(refusal: str) -> list[str]:
-    """The arguments of the one command a refusal prints, taken from between its backticks."""
-    (command,) = re.findall(r"`([^`]+)`", refusal)
-    return command.split()
+    """The rebuild command of a refusal: the first one it prints."""
+    return _commands_named(refusal)[0]
 
 
-def test_the_refusal_on_a_cleaned_workdir_names_the_rebuild_and_the_delete(monkeypatch) -> None:
+def test_the_refusal_on_a_cleaned_workdir_names_the_rebuild_and_the_dubless_run(
+        monkeypatch, capsys) -> None:
     # neither source.mkv nor the dub is here, and a run without --only skips this video as
     # shipped: the way to a new dub is a stage list that starts at the fetch. The other way out
-    # is for a video that is to ship without a dub.
+    # is for a video that is to ship without a dub, and it names its run too: with output.mkv
+    # gone a run without --only is no longer a skip, it synthesizes the translation again.
+    def never(self, ctx):
+        raise AssertionError(f"{self.name} ran in the run that ships no dub")
+
     with tempfile.TemporaryDirectory() as td:
-        ctx, seen = _cleaned(td, monkeypatch)
+        cfg = _cfg(td)
+        ctx, seen = _cleaned(td, monkeypatch, cfg)
         with pytest.raises(RuntimeError) as refusal:
             MuxStage().run(ctx)
         text = str(refusal.value)
-        assert _rebuild_named(text) == mux_mod.rebuild_command(URL).split()
-        assert "without --only" not in text and "\n" not in text
-        assert "delete output.mkv" in text and "without a dub" in text
+        rebuild, dubless = _commands_named(text)
+        assert rebuild == mux_mod.rebuild_command(URL).split()
+        assert "\n" not in text and "delete output.mkv and run" in text
         assert len(seen.encodes) == 1 and ctx.work.output.read_bytes() == b"muxed 1"
 
+        assert dubless[:4] == ["-m", "overdub", URL, "--only"] and "--force" not in dubless
+        only = set(dubless[4:])
+        assert only <= {st.name for st in all_stages(cfg)}
         ctx.work.output.unlink()                           # the second way out, taken
-        ctx.work.source_video.write_bytes(b"video")        # what the next run's download leaves
-        MuxStage().run(ctx)
-        assert _mux_stamp(ctx.work)["tracks"]["dub"] is False
+        # what the message says of a run without --only: not skipped, and synthesize is due
+        assert cli._shipped_skip(ctx.work, force=False, only=None, transcribe_only=False) is None
+        assert TranslateStage().done(ctx) is True and SynthesizeStage().done(ctx) is False
+
+        calls = _fake_tools(monkeypatch)
+        for stage in (TranscribeStage, TranslateStage, SynthesizeStage, AssembleStage):
+            monkeypatch.setattr(stage, "run", never)
+        capsys.readouterr()
+
+        cli._run_one(URL, cfg, force=False, only=only)     # the run the message names
+
+        ran = re.findall(r"^\[run \] (\w+)$", capsys.readouterr().out, flags=re.MULTILINE)
+        assert ran == ["download", "mux"]
+        assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+        assert ctx.work.output.read_bytes() == b"muxed 2"
+        argv = seen.encodes[-1]
+        assert not any(a.endswith("_mix_ru.wav") for a in argv)    # no dub went into it
+        stamp = _mux_stamp(ctx.work)
+        assert stamp["tracks"] == {"dub": False, "en_srt": True, "ru_srt": True}
+        assert stamp["cleaned"] is False
 
 
 def test_verify_alone_on_a_cleaned_workdir_names_it_cleaned_and_the_rebuild(monkeypatch) -> None:
