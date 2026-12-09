@@ -316,6 +316,20 @@ def shipped_stamp(work) -> dict:
     return stamp if isinstance(stamp, dict) else {}
 
 
+REBUILD_STAGES = ("download", "synthesize", "verify", "assemble", "separate", "mux")
+"""The stages that rebuild the dub of a workdir cleaned after mux, in pipeline order: the fetch of
+the source the cleanup deleted, then everything from the unit wavs to the container. transcribe
+and translate are left out, their text is still on disk."""
+
+
+def rebuild_command(url: str) -> str:
+    """The arguments of the run that rebuilds a cleaned workdir's dub, as a refusal prints them.
+
+    An --only list and not a plain run: a planned run skips a shipped video whose translation
+    has not changed, and that is the workdir these refusals are raised on."""
+    return f"-m overdub {url} --only {' '.join(REBUILD_STAGES)}"
+
+
 def shipped_tracks(work) -> dict | None:
     """The `tracks` stamp of the mux that wrote output.mkv: which optional tracks that container
     carries. None when there is no output.mkv or its report holds no stamp (written before
@@ -494,10 +508,12 @@ class MuxStage:
                     f"dub_ru.wav is missing while {w.output.name} is the only copy of the dub "
                     f"(the workdir was cleaned after mux, or its mux stamp does not say the "
                     f"export shipped without one) — a re-mux now would replace it with a "
-                    f"dub-less container. {w.output.name} is left as it was; rebuild the dub "
-                    f"with a run without --only: download fetches {w.source_video.name} again "
-                    f"when it is gone, and the stages from synthesize to mux build the new dub. "
-                    f"If {w.output.name} carries no dub, delete it and mux again")
+                    f"dub-less container. {w.output.name} is left as it was. To keep a dub, "
+                    f"rebuild it: `{rebuild_command(ctx.url)}` (download fetches "
+                    f"{w.source_video.name} again when it is gone, and the stages from "
+                    f"synthesize to mux build the new dub). To ship the video without a dub, "
+                    f"delete {w.output.name}: the next run then ships it with the tracks the "
+                    f"workdir has, and that is without a dub unless that run builds one")
         if not video.exists():
             # the ONE hard input: without a video stream there is no container to degrade into.
             # output.mkv does not stand in for it, whatever it carries.

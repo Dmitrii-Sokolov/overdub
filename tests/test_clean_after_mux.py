@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -787,17 +788,122 @@ def test_an_export_whose_stamp_is_lost_is_not_replaced_by_a_dubless_one(monkeypa
         assert _scratch(ctx.work) == []
 
 
-def test_the_refusal_on_a_cleaned_workdir_sends_the_rebuild_through_a_planned_run(
-        monkeypatch) -> None:
-    # neither source.mkv nor the dub is here, and one message has to cover both: the fetch comes
-    # first, and a stage list that leaves it out cannot rebuild this dub
+def _rebuild_named(refusal: str) -> list[str]:
+    """The arguments of the one command a refusal prints, taken from between its backticks."""
+    (command,) = re.findall(r"`([^`]+)`", refusal)
+    return command.split()
+
+
+def test_the_refusal_on_a_cleaned_workdir_names_the_rebuild_and_the_delete(monkeypatch) -> None:
+    # neither source.mkv nor the dub is here, and a run without --only skips this video as
+    # shipped: the way to a new dub is a stage list that starts at the fetch. The other way out
+    # is for a video that is to ship without a dub.
     with tempfile.TemporaryDirectory() as td:
-        ctx, _seen = _cleaned(td, monkeypatch)
+        ctx, seen = _cleaned(td, monkeypatch)
         with pytest.raises(RuntimeError) as refusal:
             MuxStage().run(ctx)
         text = str(refusal.value)
-        assert "download" in text and "without --only" in text
-        assert "--only synthesize" not in text
+        assert _rebuild_named(text) == mux_mod.rebuild_command(URL).split()
+        assert "without --only" not in text and "\n" not in text
+        assert "delete output.mkv" in text and "without a dub" in text
+        assert len(seen.encodes) == 1 and ctx.work.output.read_bytes() == b"muxed 1"
+
+        ctx.work.output.unlink()                           # the second way out, taken
+        ctx.work.source_video.write_bytes(b"video")        # what the next run's download leaves
+        MuxStage().run(ctx)
+        assert _mux_stamp(ctx.work)["tracks"]["dub"] is False
+
+
+def test_verify_alone_on_a_cleaned_workdir_names_it_cleaned_and_the_rebuild(monkeypatch) -> None:
+    # `run synthesize before verify` would be advice that cannot work: the unit wavs it renders
+    # are deleted again by the mux that follows
+    with tempfile.TemporaryDirectory() as td:
+        ctx, _seen = _cleaned(td, monkeypatch)
+        before = _files(ctx.work)
+        assert VerifyStage().done(ctx) is False            # `--only verify` gets as far as run()
+        with pytest.raises(RuntimeError) as refusal:
+            VerifyStage().run(ctx)
+        text = str(refusal.value)
+        assert "cleaned after mux" in text and "\n" not in text
+        named = _rebuild_named(text)
+        assert named == mux_mod.rebuild_command(URL).split()
+        assert "verify" in named[named.index("--only"):]
+        assert "--force" in text and "--force" not in named
+        assert _files(ctx.work) == before
+
+
+OLD_VERIFY_REFUSAL = "segments/manifest.json missing — run synthesize before verify"
+
+
+def test_verify_without_a_manifest_where_no_cleanup_ran_still_names_synthesize(
+        monkeypatch) -> None:
+    with tempfile.TemporaryDirectory() as td:              # translated, never synthesized
+        ctx = _ctx(td)
+        ctx.work.translation.write_text(TEXT["translation.json"], encoding="utf-8")
+        with pytest.raises(RuntimeError) as refusal:
+            VerifyStage().run(ctx)
+        assert str(refusal.value) == OLD_VERIFY_REFUSAL
+    with tempfile.TemporaryDirectory() as td:              # shipped, the binaries kept
+        ctx, _seen = _cleaned(td, monkeypatch, _cfg(td, clean_after_mux=False))
+        ctx.work.seg_manifest.unlink()
+        with pytest.raises(RuntimeError) as refusal:
+            VerifyStage().run(ctx)
+        assert str(refusal.value) == OLD_VERIFY_REFUSAL
+
+
+def test_the_rebuild_both_refusals_name_ships_a_new_dub_through_the_stage_gates(
+        monkeypatch, capsys) -> None:
+    def never(self, ctx):
+        raise AssertionError(f"{self.name} ran over a workdir whose text is on disk")
+
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td, atempo_floor=1.0, dub_lowpass_hz=0, demucs_python=Path(sys.executable))
+        ctx, seen = _cleaned(td, monkeypatch, cfg)
+        named = []
+        for stage in (VerifyStage(), MuxStage()):
+            with pytest.raises(RuntimeError) as refusal:
+                stage.run(ctx)
+            named.append(_rebuild_named(str(refusal.value)))
+        assert named[0] == named[1]                        # one command in both messages
+        assert named[0][:4] == ["-m", "overdub", URL, "--only"]
+        only = set(named[0][4:])
+        assert only <= {st.name for st in all_stages(cfg)}
+        # the text has not changed, so the same video without --only is a skip, not a rebuild
+        assert mux_mod.shipped_unchanged(ctx.work)
+        text = {n: (ctx.work.root / n).read_bytes()
+                for n in ("sentences.json", "translation.json")}
+
+        calls = _fake_tools(monkeypatch)
+        engine = _Engine(cfg.tts_sample_rate)
+        monkeypatch.setattr(Session, "tts_engine", lambda self, _cfg: engine)
+        monkeypatch.setattr(TranscribeStage, "run", never)
+        monkeypatch.setattr(TranslateStage, "run", never)
+        seen.extracted.clear()
+        capsys.readouterr()
+
+        cli._run_one(URL, cfg, force=False, only=only)     # no --force: every gate is asked
+
+        ran = re.findall(r"^\[run \] (\w+)$", capsys.readouterr().out, flags=re.MULTILINE)
+        assert ran == ["download", "synthesize", "verify", "assemble", "separate", "mux"]
+        assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+        assert engine.calls == ["Один.", "Два."]
+        assert seen.extracted == ["dub_ru.wav", "source.mkv", "source_bed.wav"]
+        assert ctx.work.output.read_bytes() == b"muxed 2"
+        stamp = _mux_stamp(ctx.work)
+        assert stamp["tracks"]["dub"] is True and stamp["cleaned"] is True
+        assert stamp[FINGERPRINT] == ctx.work.translation_fingerprint()
+        assert {n: (ctx.work.root / n).read_bytes() for n in text} == text
+        assert _present(ctx.work) == []                    # cleaned again, as after any mux
+
+        # What verify's refusal says about --force. The report now holds verify's verdict on
+        # these units, as after any full run, and the same text rendered again carries their
+        # keys: the gate skips verify, and only --force has it judge them a second time.
+        cli._run_one(URL, cfg, force=False, only=only)
+        out = capsys.readouterr().out
+        assert "[skip] verify" in out and "[run ] verify" not in out
+        cli._run_one(URL, cfg, force=True, only=only)
+        assert "[run ] verify" in capsys.readouterr().out
+        assert ctx.work.output.read_bytes() == b"muxed 4"
 
 
 def test_a_refetched_source_mkv_does_not_reopen_the_dubless_remux(monkeypatch) -> None:

@@ -28,6 +28,7 @@ from .. import completeness, report, timings
 from ..asr import roundtrip_similarity
 from ..normalize import normalize_for_compare
 from ..pipeline import Context
+from .mux import rebuild_command, shipped_stamp
 from .synthesize import unit_sim_threshold, units_of
 
 
@@ -70,6 +71,19 @@ class VerifyStage:
         if [s["id"] for s in segs] != list(range(len(segs))):
             raise RuntimeError("translation ids not contiguous (verify never-drop)")
         if not ctx.work.seg_manifest.exists():
+            if shipped_stamp(ctx.work).get("cleaned") is True:
+                # synthesize alone is no answer here: the unit wavs live from synthesize to mux,
+                # and the mux of a rebuild deletes them again, so verify runs only inside one.
+                # --force is named because done() above passes a rebuild whose units carry the
+                # keys of the ones this report already judged, which is what the same text
+                # rendered again produces.
+                raise RuntimeError(
+                    f"segments/manifest.json missing — the workdir was cleaned after mux: the "
+                    f"unit wavs verify reads were deleted when {ctx.work.output.name} shipped "
+                    f"the dub, and they exist again only between synthesize and mux of a "
+                    f"rebuild. Run verify as part of one: `{rebuild_command(ctx.url)}` (with "
+                    f"--force added when verify has to judge again units that come out the same "
+                    f"as the ones it last judged: without it that rebuild skips verify)")
             raise RuntimeError("segments/manifest.json missing — run synthesize before verify")
         man = json.loads(ctx.work.seg_manifest.read_text(encoding="utf-8"))
         units = units_of(man)
