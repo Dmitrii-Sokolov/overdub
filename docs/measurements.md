@@ -458,7 +458,10 @@ those four were re-cut into, 8 000 to 11 000 characters each, 12 of 12 on one ba
 figures (92.9 characters per sentence, 1015 per minute to the last sentence's end). The grain of
 the 93 matters: it is the median over VIDEOS of a video's mean, and the median over all sentences
 pooled is 74. 21 transcripts are at or above 190 000. The default cut makes 3440 chunks of the
-933, none over the budget, and no single sentence in the corpus is longer than 10 000.
+933, none over the budget, and no single sentence in the corpus is longer than 10 000. The 3427
+of the rule above is the same corpus counted as volume / 10 000 rounded up per video (it
+reproduces); the cut makes 13 more because a chunk holds whole sentences and closes short of
+the budget.
 
 The only count of OUTCOMES by size is the one the old ~2000 sentences came from (2026-08-05,
 227 drafts, before the dual-form markup of DECISIONS 2026-08-11 grew the output): one partial in

@@ -556,7 +556,9 @@ readiness test.** The agent writes incrementally, so the file exists from its fi
 may rewrite a file that already covers its range; each chunk agent touches
 `translate/<from>-<to>.done` as its last action. `--join` exits non-zero and writes nothing unless
 every chunk of the plan has a marker not older than its file — listing the chunks that lack one —
-which makes it safe to call on a loop and retry until it passes:
+which makes it safe to call on a loop and retry until it passes. One refusal no retry clears:
+the one that names chunk files of another cut (the second bullet below) stands until those files
+are gone.
 
 ```powershell
 $have = @($cut | Where-Object { Test-Path "work\$v\translate\$_.done" })   # $cut = the --plan names
