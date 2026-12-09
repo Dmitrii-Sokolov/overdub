@@ -566,9 +566,10 @@ def _build_run_report(work, cfg):
     # A video with no speech ships without a dub by design, and opening it tells a human nothing.
     # It is the one degradation that does not set the flag, and it is proven, never assumed: the
     # transcript is on disk and EMPTY (an absent or torn one shows nothing about the video),
-    # every reason listed is the empty transcript or a track mux left out because of it, and the
-    # VAD left no speech unread — a hole of any length under an empty transcript is speech the
-    # ASR lost, which is the opposite case.
+    # every reason listed is the empty transcript or a track mux left out because of it, and no
+    # unrecovered speech is recorded — a hole of any length under an empty transcript is speech
+    # the ASR lost, which is the opposite case. A run with no hole data at all (whisper stamps
+    # none) is judged on its transcript alone.
     no_speech_reasons = {"no_transcript"} | {f"no_{name}" for name in (mux_tracks or {})}
     no_speech = (_load_json(work.sentences) == [] and n_unrecovered == 0
                  and bool(degraded) and set(degraded) <= no_speech_reasons)

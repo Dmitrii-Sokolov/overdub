@@ -1241,15 +1241,15 @@ def _dubless_run(tmp, *, sentences=(), holes=(0, 0.0), info=None,
     stamped `reason`, mux left all three optional tracks out. `sentences=None` writes no
     sentences.json at all; the default is the empty transcript of a video with no speech.
     `info` adds sidecar keys and puts a source.mkv beside them, which is what makes the
-    report read the frame size."""
+    report read the frame size. `holes=None` is a transcribe pass that stamped no hole data."""
     extra = {} if sentences is None else {"sentences": list(sentences)}
+    tdetail = ({"asr_key": "large-v3|float16|beam=5"} if holes is None
+               else {"holes_unrecovered": holes[0], "hole_sec_unrecovered": holes[1]})
     work = _mkwork(tmp,
                    report={"assemble": {"degraded": reason, "wrote": []},
                            "mux": {"tracks": {"dub": False, "en_srt": False, "ru_srt": False}}},
                    translation=[],
-                   timings={"stages": {"transcribe": 10.0},
-                            "detail": {"transcribe": {"holes_unrecovered": holes[0],
-                                                      "hole_sec_unrecovered": holes[1]}}},
+                   timings={"stages": {"transcribe": 10.0}, "detail": {"transcribe": tdetail}},
                    info={"title": "Silent", "duration": 100.0, **(info or {})}, **extra)
     if info:
         work.source_video.write_bytes(b"not a real container")
@@ -1279,6 +1279,15 @@ def test_an_empty_transcript_with_any_unrecovered_hole_still_goes_to_triage() ->
         run = _dubless_run(d, holes=(1, 4.0))
     assert run["degraded"] == _NO_SPEECH_REASONS, run["degraded"]
     assert run["no_speech"] is False and run["needs_triage"] is True, run
+
+
+def test_an_empty_transcript_from_an_engine_without_hole_data_is_no_speech() -> None:
+    # Whisper reports no holes at all. Its empty transcript is the only evidence that engine
+    # gives, and holding out for a hole count would keep every silent video of its in triage.
+    with tempfile.TemporaryDirectory() as d:
+        run = _dubless_run(d, holes=None)
+    assert "holes_unrecovered" not in run["asr"], run["asr"]
+    assert run["no_speech"] is True and run["needs_triage"] is False, run
 
 
 def test_a_missing_transcript_is_not_a_video_with_no_speech() -> None:

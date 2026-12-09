@@ -1063,7 +1063,9 @@ also not the 198 of 2026-10-27, which was cut by mtime.
 
 The 87 videos that left the flag: 44 with no speech and 43 whose holes sum to under 30 s. All
 44 `no_transcript` runs on disk met the exemption (empty `sentences.json`, no reason beyond
-the missing tracks, no unrecovered span); none had an absent transcript. What sets the flag
+the missing tracks, no unrecovered span recorded); none had an absent transcript. 41 of the
+44 carry hole data and report zero; the other 3 carry none, so nothing checked them for
+unread speech, and they are exempt on the empty transcript alone. What sets the flag
 after the change: actionable flags or units sped up ×1.8 or more on 141 videos, a
 low-resolution source with neither on 11, holes of 30 s or more with nothing else on 2.
 

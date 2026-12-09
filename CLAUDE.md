@@ -234,7 +234,8 @@ diverge from it.
   exception (owner decision 2026-12-08): a video SHOWN to have no speech. That is
   a run whose `sentences.json` is on disk and empty, whose `degraded` lists
   nothing but `no_transcript` and the `no_<track>` of each track mux left out,
-  and which has no unrecovered speech span. It keeps its `degraded` list, gets
+  and which records no unrecovered speech span (a whisper run records no hole
+  data and is judged on its transcript alone). It keeps its `degraded` list, gets
   `no_speech: true` and `needs_triage: false`, and the batch summary and the
   queue page count it in a line of its own, «без речи», outside the triage list.
   One more reason (`low_resolution_360p`), a hole of any length or an absent
