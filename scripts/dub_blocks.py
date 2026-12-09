@@ -69,18 +69,23 @@ def _badges(reasons: list[str]) -> str:
     return "".join(out)
 
 
+def _clk(t) -> str:
+    t = int(round(t))
+    return f"{t // 60}:{t % 60:02d}"
+
+
 def _fmt_span(a, b) -> str:
-    def clk(t):
-        t = int(round(t))
-        return f"{t // 60}:{t % 60:02d}"
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
-        return f"{clk(a)}–{clk(b)}"
+        return f"{_clk(a)}–{_clk(b)}"
     return "—"
 
 
-def unit_html(u: dict, wav: Path, out_dir: Path, *, embed: bool) -> str:
+def unit_html(u: dict, wav: Path, out_dir: Path, *, embed: bool, cleaned: bool = False) -> str:
     """One flagged render unit: reasons, meta, EN/RU text, the verify round-trip pair, and the
-    player for the RAW segment wav (pre-atempo — what verification actually heard)."""
+    player for the RAW segment wav (pre-atempo — what verification actually heard).
+
+    `cleaned` says the mux that shipped the dub deleted the unit wavs. A missing wav is then not
+    a gap: the unit plays inside output.mkv, mixed and after tempo, and the note says from where."""
     ids = u.get("ids") or []
     span = _fmt_span(u.get("start"), u.get("end"))
     parts = [f'#{u.get("lead")}', f'ids {ids}', span]
@@ -107,6 +112,11 @@ def unit_html(u: dict, wav: Path, out_dir: Path, *, embed: bool) -> str:
     src = _audio_src(wav, out_dir, embed=embed)
     if src is not None:
         lines.append(f'<audio controls preload="none" src="{src}"></audio>')
+    elif cleaned:
+        start = u.get("start")
+        since = f" с {_clk(start)}" if isinstance(start, (int, float)) else ""
+        lines.append('<div class="noaudio">вычищено после сборки, слушать в output.mkv'
+                     f'{since}</div>')
     else:
         lines.append('<div class="noaudio">нет аудио (wav отсутствует)</div>')
     lines.append("</div>")

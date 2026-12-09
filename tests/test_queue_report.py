@@ -1015,6 +1015,41 @@ def test_missing_wav_names_the_gap_not_a_dead_player() -> None:
     assert "<audio" not in page
 
 
+def _stamp_cleaned(wd: Path) -> None:
+    """What the mux that shipped a dub and cleaned up leaves: its stamp and the container."""
+    rep = json.loads((wd / "report.json").read_text(encoding="utf-8"))
+    rep["mux"].update(cleaned=True, tracks={"dub": True, "en_srt": True, "ru_srt": True})
+    (wd / "report.json").write_text(json.dumps(rep, ensure_ascii=False), encoding="utf-8")
+    (wd / "output.mkv").write_bytes(b"mkv")
+
+
+def test_a_cleaned_video_sends_the_listener_to_output_mkv_at_the_unit_start() -> None:
+    # Every shipped video is cleaned, so there a missing unit wav is the design and not a gap:
+    # the unit is heard inside the container, and the note says from which second.
+    translation = [{"id": i, "status": "ok", "src_en": f"EN {i}", "text_ru": f"РУ {i}",
+                    "text_tts": f"тэ-тэ-эс {i}", "start": 125.0 + 3 * i, "end": 128.0 + 3 * i,
+                    "src": "ok"} for i in range(2)]
+    with tempfile.TemporaryDirectory() as d:
+        root = Path(d)
+        _stamp_cleaned(_dubbed(root, "vidCLEANED0", translation=translation))
+        _dubbed(root, "vidNOSTAMP0", translation=translation)      # the wav is simply not there
+        # a rebuild under way: the stamp still says cleaned, and the unit is on disk again
+        _stamp_cleaned(_dubbed(root, "vidREBUILT0", translation=translation, wav=(0,)))
+        (_dubbed(root, "vidNOMKV000", translation=translation) / "report.json").write_text(
+            (root / "vidCLEANED0" / "report.json").read_text(encoding="utf-8"), encoding="utf-8")
+        q = _queue(root, ["vidCLEANED0", "vidNOSTAMP0", "vidREBUILT0", "vidNOMKV000"])
+        out = root / "r.html"
+        _report(["--queue", str(q), "--config", str(_cfg(root)), "--out", str(out)])
+        page = out.read_text(encoding="utf-8")
+    cleaned, no_stamp, rebuilt, no_mkv = (_card_of(page, n) for n in (1, 2, 3, 4))
+    assert "вычищено после сборки, слушать в output.mkv с 2:05</div>" in cleaned
+    assert "нет аудио" not in cleaned and "<audio" not in cleaned
+    assert "нет аудио (wav отсутствует)" in no_stamp and "вычищено" not in no_stamp
+    assert "<audio" in rebuilt and "вычищено" not in rebuilt
+    # the stamp with no container beside it: there is nothing to send the listener to
+    assert "нет аудио (wav отсутствует)" in no_mkv and "вычищено" not in no_mkv
+
+
 def test_limit_caps_flagged_units_per_video() -> None:
     with tempfile.TemporaryDirectory() as d:
         root = Path(d)

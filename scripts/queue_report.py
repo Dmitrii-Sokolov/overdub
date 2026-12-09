@@ -415,7 +415,8 @@ def _card(e: dict, out_dir: Path, *, embed: bool) -> str:
         out.append(f'<p class="rollup">{html.escape(rollup)}</p>')
         out.append(_srcanom_html(run))
         if e["units"]:
-            out.extend(_unit_html(u, e["work"].seg_wav(u.get("lead")), out_dir, embed=embed)
+            out.extend(_unit_html(u, e["work"].seg_wav(u.get("lead")), out_dir, embed=embed,
+                                  cleaned=e["cleaned"])
                        for u in e["units"])
         else:
             out.append('<p class="line">проблемных юнитов нет — слушать нечего.</p>')
@@ -578,7 +579,7 @@ def _views(entries: list[dict]) -> list[dict]:
             duration = e.get("duration_sec")
         views.append({
             "n": e["n"], "vid": e["vid"], "work": work, "kind": kind, "v": v,
-            "dub": dub, "run": run, "units": e["units"],
+            "dub": dub, "run": run, "units": e["units"], "cleaned": e["cleaned"],
             "thumb_b64": _thumb_b64(work.root / "thumb.jpg"),
             "thumb_wh": jpeg_size(work.root / "thumb.jpg"),
             "title": title, "duration": duration,

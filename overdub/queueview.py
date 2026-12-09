@@ -126,6 +126,16 @@ def classify_workdir(work) -> str:
     return "missing"
 
 
+def cleaned_after_mux(work, report) -> bool:
+    """Whether the unit wavs of this workdir were deleted by the mux that shipped its dub, so that
+    a flagged unit can be heard only inside output.mkv. `report` is the parsed report.json.
+
+    Read off the mux stamp's `cleaned`, and only beside an output.mkv: the stamp describes the
+    mux that wrote that container, and without the container there is nowhere to listen."""
+    stamp = report.get("mux") if isinstance(report, dict) else None
+    return isinstance(stamp, dict) and stamp.get("cleaned") is True and work.output.exists()
+
+
 def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg=None):
     """Resolve a queue + argv workdirs into ordered report entries — the ONE walk both report
     surfaces share. Returns (entries, skipped_names).
@@ -140,7 +150,8 @@ def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg
     render and goes to skipped_names instead ("skipped" semantics: a typo'd path
     is printed and honest, never a fabricated card).
 
-    Per entry: kind/n/vid/work/from_queue always; `run` + `units`/`offenders` for kind "run";
+    Per entry: kind/n/vid/work/from_queue always; `run` + `units`/`offenders` for kind "run",
+    and `cleaned` (cleaned_after_mux; False for every other kind);
     `n_sentences` + `duration_sec` for transcribed/pending kinds (info.json duration, fallback
     max sentence end; deliberately NO ffprobe reach here, that stays build_run_report's
     fallback).
@@ -171,6 +182,7 @@ def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg
         entry = {
             "kind": kind, "n": len(entries) + 1, "vid": path.name, "work": work,
             "from_queue": from_queue, "run": None, "units": [], "offenders": [],
+            "cleaned": False,
         }
         if kind == "run":
             run = None if rebuild else _load_json(work.root / "run.json")
@@ -185,6 +197,7 @@ def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg
                 translation = _load_json(work.translation)
                 entry["units"] = flagged_units(report, translation, limit) if report else []
                 entry["offenders"] = summarize_offenders(report, translation) if report else []
+                entry["cleaned"] = cleaned_after_mux(work, report)
         # For the other kinds build_run_report is deliberately NOT called: classify already
         # knows it would return None, and a collector that deletes files (the stale-run.json
         # unlink) as a side effect of READING a report is a trap. The batch sweep owns the
