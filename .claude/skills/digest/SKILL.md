@@ -66,6 +66,9 @@ Arguments: one or more inputs, each a YouTube URL or a path to a local media fil
    grouping, the checks of step 6 and the reconciliation happen here, once.
 6. **The checks use WebSearch**, within the prompt's cap. A check line carries a link only when a
    search was actually run for it; otherwise it says «(по памяти)».
+   A claim about biological or chemical weapons is never searched: its check is written from
+   memory and marked «(по памяти)». WebSearch refuses such queries anyway, and the owner prefers an
+   answer from memory to a search on the topic.
 7. **Save** with Write, then print the same text in the chat:
    - one video with an id: `digests/<YYYY-MM-DD>-<id>.md`;
    - anything else: `digests/<YYYY-MM-DD>-<slug>.md`, with today's date and a short Latin slug
