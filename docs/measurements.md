@@ -1672,6 +1672,22 @@ opus came out faster in both mirrored pairs, by 2.0 and 2.2 s, against a same-co
 1.3 s (aac) and 1.5 s (opus). The exports are 10 MB (20-min) and 66 MB (2-h) smaller with opus
 128k.
 
+**Re-measured the same evening on a free host** (2026-12-13, same mixes — same sha256 — same
+script, same order). No other measurement and no pipeline process ran; the desktop apps stayed
+open. Before the runs `scripts/host_guard.py` read GPU 33% util, 1095/12282 MiB, SM clock
+1080 MHz (desktop composition, just over its 1000 MHz bar; the encode does not use the GPU), and
+the CPU was 13% busy. During the runs the whole machine read 18-29% busy, the encode included.
+
+| video | length | aac-fast 192k, s | opus 128k, s |
+|---|---|---|---|
+| `MI6vwl_ZHN8` | 20.3 min | 20.8, 19.8 | 14.6, 16.8 |
+| `rM_rDBWQTBk` | 122.4 min | 91.0, 86.5 | 62.3, 64.5 |
+
+Opus is faster on both videos in both mirrored pairs: ×1.40 on the 2-h video (mean 63.4 s
+against 88.8 s, same-codec spread 2.2 s for opus and 4.5 s for aac) and ×1.29 on the 20-min one
+(15.7 s against 20.3 s). The 20-min walls of both codecs are slower than in the busy series
+above; the cause was not looked into.
+
 **Ear verdict** (user, 2026-12-13): opus 128k and aac-fast 192k sound the same. 60 s of the RU
 track from 600 s of each export above (`ffmpeg -ss 600 -t 60 -i <export> -map 0:a:1`).
 
