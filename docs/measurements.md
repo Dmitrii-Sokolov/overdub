@@ -1079,8 +1079,8 @@ English (length correlation per 15-line block) and against the other drafts (sam
 | `Wo95ob_s_NI` | 770 | ids 0-604 (605) | 0-199 `XCLODgdCmKA`, 200-399 `aR20FWCCjAs`, 400-459 `bc6uFV9CJGg`, 460-504 equal only to `rYXeQbTuVl0`'s, 505-604 equal to no draft on disk |
 | `rYXeQbTuVl0` | 749 | ids 0-559 (560) | 0-399 `XCLODgdCmKA`, 400-459 `bc6uFV9CJGg`, 460-504 as above, 505-559 equal to no draft on disk |
 
-The lines no draft holds are batches whose writers later wrote their own part again, as
-`XCLODgdCmKA` did. This settles the question the OVD-40 entry leaves open: `aR20FWCCjAs` and
+Whose lines 460-604 are is not established: no draft on disk holds them, and the two victims part
+at id 505 although both merged a `p3` whose last writer was `bc6uFV9CJGg`. This settles the question the OVD-40 entry leaves open: `aR20FWCCjAs` and
 `bc6uFV9CJGg` are sources, not copies. The grooming counts (206, 405) were the `XCLODgdCmKA` lines
 alone, and `length_short` sees 175 and 141 of the foreign lines.
 
@@ -1100,9 +1100,15 @@ draft whose echoes do not start their own English is refused from 3 lines that a
 video. The echo travels with the line it was written beside, so a batch filed under the wrong
 video brings the wrong video's words, and a shift like `cc5l66FwpQ4`'s is refused too. Three words
 rather than the sentence: the whole English would double what an agent writes, and the chunk budget
-was set by the 64000-token output limit. Not measured yet: how often a translator miscopies its
-echo, on a live wave. A guard that needs no agent at all exists in the numbers above — the block
-length correlation flagged these three videos and nothing else in the corpus — and is not built.
+was set by the 64000-token output limit.
+
+The rule against the corpus, 2026-12-13. A faithful copier — the first three whitespace-separated
+words of every sentence of 942 `sentences.json`, 347 545 lines — failed an exact three-word match
+on 248 lines and would have refused 9 videos: a bare symbol among the three words ("With 10 %",
+"Jeff - это") leaves fewer than three words to compare. So the echo's words only have to be the
+first words of the English, at least two of them; the same copier then fails 1 line ("Вс ⁇ ,") and
+refuses no video. `XCLODgdCmKA`'s echoes put under `Wo95ob_s_NI` ids 0-199 and `rYXeQbTuVl0` ids
+0-399 fail on 200 of 200 and 400 of 400 lines.
 
 ## Pronunciation and TTS input
 

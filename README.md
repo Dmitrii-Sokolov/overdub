@@ -213,11 +213,14 @@ video's tail with the wave via `scripts/drain.py` instead of waiting for the who
 Do not improvise it from this page.
 
 The division of labour at the seam is the load-bearing part: **the sub-agent writes only judgement**
-(`text_ru` and a `src` reading of the English source), and `build_translation.py` owns everything
+(`text_ru` and a `src` reading of the English source, plus the `en` echo below), and `build_translation.py` owns everything
 mechanical — it copies `src_en`/timings from `sentences.json`, derives `text_tts` through the
 pipeline's own normalizer (never the LLM's spelling, because verify compares through that same
 function), gates each line, and enforces id-contiguity so a malformed draft fails loud instead of
-reaching synthesize. It also refuses a draft in which 15% of the lines or more are under 0.45 of
+reaching synthesize. Each draft record also carries `en`, the first three words of the English it
+translates, and the build refuses a draft whose lines do not start like their own English — lines
+written for another video's sentences, or shifted off their ids, which the id alone cannot show.
+It also refuses a draft in which 15% of the lines or more are under 0.45 of
 the length of their English — the shape of a retold draft or of another video's lines — and names
 any other workdir that holds 10% of the video's lines or more. Full schemas and the `src` vocabulary:
 [`translate-contract.md`](.claude/skills/overdub-sonnet-batch/references/translate-contract.md).
