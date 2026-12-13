@@ -39,6 +39,12 @@ def test_counts_possessive_punctuation_and_casing() -> None:
     assert c["list"] == {"anthropic": 0, "code": 0}
 
 
+def test_claude_counts_its_possessive_without_apostrophe_as_the_mask_hides_it() -> None:
+    words = _w("Claudes", "answers", "claudes")
+    assert nb.count_names(words, nb.FIXED_PHRASES)["claude"] == 2
+    assert nb.outside(words, nb.mask_set(nb.FIXED_PHRASES)) == ["answers"]
+
+
 def test_title_words_keep_capitalised_long_non_stop_words() -> None:
     t = "Lesson 7: Effective prompting techniques (Deep Dive) | AI Fluency: What & Course"
     assert nb.title_words(t, "Anthropic") == ["Lesson", "Effective", "Deep", "Dive", "Fluency",

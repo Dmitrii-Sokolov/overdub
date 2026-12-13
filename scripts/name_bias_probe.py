@@ -31,7 +31,8 @@ The first wav is not kept anywhere else; fetch it again with
     ffmpeg -i <that file> -map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le -f wav <wav>
 
 Counting, per decode: a word counts as `claude` when, lower-cased and stripped of edge
-punctuation and a possessive 's, it is `claude`; `cloud`, `clawd` and `claud` are counted the same
+punctuation and a possessive 's, it is `claude` or `claudes` (the possessive without its
+apostrophe, as the text diff masks it); `cloud`, `clawd` and `claud` are counted the same
 way as candidate mishearings, each apart, in every casing and again capitalised only (no hand
 relabelling of "cloud computing").
 
@@ -149,9 +150,11 @@ def mask_set(phrases: list[str]) -> set[str]:
 def count_names(words: list[dict], phrases: list[str]) -> dict:
     """{"claude", "cloud", "clawd", "claud", "capital", "list"} for one decode. The candidates
     count every casing; "capital" counts them again only where the word starts with a capital
-    letter ("Cloud", not "cloud"), the form a misheard name takes mid-sentence."""
+    letter ("Cloud", not "cloud"), the form a misheard name takes mid-sentence. `claude` takes
+    "Claudes" too, Parakeet's possessive without an apostrophe, the form `mask_set` hides from
+    the text diff: a name it neither counts nor diffs would be seen nowhere."""
     normed = [norm(w["text"]) for w in words]
-    out = {"claude": normed.count("claude")}
+    out = {"claude": normed.count("claude") + normed.count("claudes")}
     for c in CANDIDATES:
         out[c] = normed.count(c)
     out["capital"] = {c: sum(1 for w, n in zip(words, normed)
