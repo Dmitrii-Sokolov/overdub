@@ -232,7 +232,7 @@ def _scene_log(times: list[float]) -> str:
 
 
 def _main_with_ffmpeg(probe: dict, scene_log: str = "", packets: str = "",
-                      cuts=lambda t: True) -> tuple[int, list, list, str, str]:
+                      cuts=lambda t: True, stale: tuple = ()) -> tuple[int, list, list, str, str]:
     """main() with ffprobe answering `probe` (and `packets` for a packet scan), the scene pass
     printing `scene_log`, and a frame cut writing its file only where `cuts(t)` holds — exit 0
     either way, as ffmpeg does on a seek past the last frame. Returns (exit code, frames.json,
@@ -255,6 +255,9 @@ def _main_with_ffmpeg(probe: dict, scene_log: str = "", packets: str = "",
             video = Path(d) / "talk.mkv"
             video.write_bytes(b"\0")
             folder = Path(d) / "1-talk"
+            for name in stale:                                   # an earlier run's frames
+                folder.mkdir(exist_ok=True)
+                (folder / name).write_bytes(b"old")
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 code = frames.main([str(video), "--out", str(folder)])
             listed = folder / "frames.json"
@@ -276,6 +279,17 @@ def test_a_frame_that_cannot_be_cut_is_skipped_and_the_rest_kept() -> None:
     assert [r["t_sec"] for r in written] == [30.0, 60.0, 120.0, 150.0, 175.0]
     assert [r["file"] for r in written] == files                # numbered without a gap
     assert files[2] == "003_00-02-00.jpg"
+    assert "[warn]" in err and "1:30" in err
+
+
+def test_an_earlier_runs_file_of_the_same_name_does_not_pass_for_a_failed_cut() -> None:
+    probe = {"streams": [_PICTURE], "format": {"duration": "180.0"}}
+    code, written, files, _, err = _main_with_ffmpeg(
+        probe, _scene_log([30.0, 60.0, 90.0, 120.0, 150.0]), cuts=lambda t: t != 90.0,
+        stale=("003_00-01-30.jpg",))
+    assert code == 0
+    assert 90.0 not in [r["t_sec"] for r in written]
+    assert "003_00-01-30.jpg" not in files
     assert "[warn]" in err and "1:30" in err
 
 

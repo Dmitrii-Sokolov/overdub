@@ -192,7 +192,9 @@ def packet_span(ffprobe: str, video: Path, stream: int) -> float | None:
 
 def _extract(ffmpeg: str, video: Path, stream: int, t: float, out: Path) -> str | None:
     """Cut one frame into `out`; None on success, else why not. A seek past the last frame
-    exits 0 and writes nothing, so the file itself is the proof."""
+    exits 0 and writes nothing, so the file itself is the proof — and a file of that name left
+    by an earlier run into the same folder is removed first, or it would pass for this cut."""
+    out.unlink(missing_ok=True)
     r = subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video),
                         "-map", f"0:v:{stream}", "-frames:v", "1",
                         "-vf", f"scale='min({MAX_WIDTH},iw)':-2", "-q:v", str(JPEG_Q), str(out)],
