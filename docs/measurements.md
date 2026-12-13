@@ -660,10 +660,9 @@ nondeterminism are not separated.
 
 **Population, 2026-12-13** (`scripts/diarize_turn_audit.py --root work`, read-only over the
 `sentences.json` and `translation.json` on disk; nothing re-cut or re-diarized): 80 workdirs whose
-`diar.json` names 2+ speakers and whose `sentences.json` carries `speaker`, all Parakeet; 73 still
-hold `source.wav`. The count of 82 taken at grooming the same day adds `_R6uW4eH65o` and
-`nPSwiARbeRQ`, which have `meta.n_speakers` 2 but one main speaker and no `speaker` on any
-sentence — zero changes either way. The denominator is the 79 workdirs without `P03bQlczlK0`,
+`diar.json` names 2+ speakers and whose `sentences.json` carries `speaker`; 73 still hold
+`source.wav`. Two more workdirs, `_R6uW4eH65o` and `nPSwiARbeRQ`, have `meta.n_speakers` 2 but
+one main speaker and no `speaker` on any sentence, so they have no change to count. The denominator is the 79 workdirs without `P03bQlczlK0`,
 which has its own row (a host interrupted by generated voices of inserted clips). Russian
 workdirs are in it too (`8YeTA1Ua_Ys`, `Ei57tuaHbJc`, `KSf_ZjhMX78` among them); the text rules
 apply to them unchanged.
@@ -686,6 +685,11 @@ cut 446 (2.2%); late or early 1797 (8.9%); `truncated` on both sides 275 (1.5% o
   `unfinished` row by row: `smooth_islands` already hands a run of up to `ISLAND_MAX_WORDS` words
   after an unfinished word back to the previous speaker, so what reaches `sentences.json` after
   an unfinished sentence is 4+ words by construction.
+- **Phantom speaker names inflate `unfinished`.** 343 of the 4859 unfinished sentences
+  (2026-12-13) end in a name of `PHANTOM_NAMES` ("…set things up. Aaron Powell"): transcripts
+  decoded before `drop_phantom_names` still carry the name Parakeet writes at a speaker change,
+  and it hides the terminator before it. Of the late cuts they are 7 of 1477, of the early ones
+  none, so the OVD-94 figure below barely moves.
 - **The OVD-94 rule fires.** Late and early cuts together are 1797 of 20121 changes (8.9%,
   2026-12-13), against the 1% bar; the boundary pull-up (OVD-94) opens.
 
@@ -778,7 +782,11 @@ Per video, 2026-12-13 (`n (share of the video's changes)`):
 **Ear sheet** (`fixtures/diarize-turn-cuts/ear-sample.tsv`, written by the same run with
 `--sample`, 2026-12-13): 30 shards and 30 long replies after an unfinished sentence, seed 0,
 shards drawn first, at most 3 rows per video across the sheet, only from the 73 workdirs of the
-denominator that still hold `source.wav`; 60 rows from 35 videos. `before` / `after` are the two
+denominator that still hold `source.wav`; 60 rows from 35 videos. `classes` lists every class
+the row's change and its `after` sentence fall into: none of the 30 shards follows an unfinished
+sentence (29 are also one-word sentences), and 11 of the 30 long replies are also late or early
+cuts (late 8, early 3), so the ear verdict on long replies covers OVD-94's class too unless it is
+read per `classes`. `before` / `after` are the two
 sentences of the change (for a shard, the one before it and the shard itself), `next` the one
 after; `time` is the start of `after`, `ss` three seconds earlier, the clip start:
 `ffmpeg -ss <ss> -t 8 -i work/<id>/source.wav clip.wav`. The `verdict` column is the ear's.
