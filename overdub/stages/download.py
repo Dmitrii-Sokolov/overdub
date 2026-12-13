@@ -138,7 +138,8 @@ class DownloadStage:
     """Fetches the source and produces the two artifacts every later stage keys on.
 
     TWO GATES, one stage (audio-only mode, DECISIONS 2026-07-20):
-      video-ready = source.mkv AND source.wav  — the unchanged full contract
+      video-ready = source.mkv AND source.wav  — the unchanged full contract, unless source.mkv
+                    is smaller than output.mkv: then it is not ready and run() refuses
       audio-ready = source.wav                 — enough for transcribe, all a transcript pass needs
 
     `audio_only` is an INSTANCE flag, set by stages.transcribe_only_stages, because that stage

@@ -435,9 +435,9 @@ def shipped_unchanged(work) -> str | None:
     cannot say this — download and synthesize find none of their files and read as not done —
     so the drivers ask here before any stage, and only for a run with no --only and no --force.
 
-    Decided on the stamp alone, never on which binaries are on disk: a transcript sweep run
-    with --only fetches source.mkv again, and that does not turn a shipped dub into an
-    unfinished one.
+    Decided on the stamp, not on which binaries are on disk: a transcript sweep run with --only
+    fetches source.mkv again, and that does not turn a shipped dub into an unfinished one. The
+    one exception is the picture of that source.mkv, below.
 
     translate.pending outranks it: a video being translated again is not finished whatever its
     fingerprint says, and the hold on its stages is what handles it. So does a fetched source.mkv
