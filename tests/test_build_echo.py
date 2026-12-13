@@ -1,0 +1,277 @@
+"""Unit tests for the echo check of scripts/build_translation.py.
+
+Run: .venv-asr/Scripts/python.exe -X utf8 tests/test_build_echo.py   (or via pytest)
+Filesystem only.
+
+On 2026-10-28 two shipped dubs carried other videos' lines at the same ids: their translators had
+split the draft into batch files in the scratchpad every agent of the wave shares, and merged
+batch files another agent had written over theirs under the same names. Every record had a
+well-formed id, so no structural check could see it. Each draft record now carries `en`, the first
+words of the English it translates, and the build compares it with sentences.json at that id. The
+real line is in fixtures/cross-video-contamination/id5.json.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+_ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(_ROOT))
+sys.path.insert(0, str(_ROOT / "scripts"))
+
+import build_translation  # noqa: E402
+from overdub.workdir import WorkDir  # noqa: E402
+
+_BASE = 1_700_000_000.0
+_FIXTURE = json.loads((_ROOT / "fixtures" / "cross-video-contamination" / "id5.json")
+                      .read_text(encoding="utf-8"))
+
+
+def _stamp(path: Path, at: float, text: str = "") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    os.utime(path, (_BASE + at, _BASE + at))
+    return path
+
+
+def _tree(tmp: Path) -> list[str]:
+    return sorted(str(p.relative_to(tmp)) for p in tmp.rglob("*"))
+
+
+def _head(en: str) -> str:
+    """What a translator echoes: the first three words, as they stand."""
+    return " ".join(en.split()[:3])
+
+
+def _video(tmp: Path, english: list[str], records: list[dict]) -> WorkDir:
+    """A per-video workdir whose agent has finished: sentences of `english`, the draft `records`
+    (ids added in order) at t=100, translate.done at t=160 and translate.pending."""
+    tmp.mkdir(parents=True, exist_ok=True)
+    work = WorkDir(root=tmp)
+    work.sentences.write_text(
+        json.dumps([{"id": i, "text": en, "start": i * 2.0, "end": i * 2.0 + 1.5}
+                    for i, en in enumerate(english)]), encoding="utf-8")
+    _stamp(tmp / "translation.draft.json", 100,
+           json.dumps([{"id": i, **r} for i, r in enumerate(records)], ensure_ascii=False))
+    _stamp(work.translate_done, 160)
+    _stamp(work.translate_pending, 50)
+    return work
+
+
+def _main(workdir: Path, *argv: str) -> tuple[str | None, str]:
+    """Run main() on `workdir`. Returns (the refusal message or None if it built, stdout)."""
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out):
+            build_translation.main([str(workdir), "--config", str(workdir / "absent.toml"), *argv])
+    except SystemExit as e:
+        assert isinstance(e.code, str) and e.code, "a refusal exits non-zero WITH its reason"
+        return e.code, out.getvalue()
+    return None, out.getvalue()
+
+
+# Twenty English lines of one video and a Russian line of about the same length for each, so the
+# length_short share never fires and only the echo can tell a line's owner.
+_EN = [f"Sentence number {i} of the workstation video says something about cooling."
+       for i in range(20)]
+_RU = [f"Предложение номер {i} из ролика про сборку говорит кое-что об охлаждении."
+       for i in range(20)]
+_OTHER_EN = [f"Step {i} of the recipe is to add a pinch of salt and stir it well again."
+             for i in range(20)]
+
+
+def _own(i: int) -> dict:
+    return {"text_ru": _RU[i], "en": _head(_EN[i]), "src": "ok"}
+
+
+def _foreign(i: int) -> dict:
+    """A line another video's translator wrote for ITS id i: the echo is that video's English."""
+    return {"text_ru": _RU[i], "en": _head(_OTHER_EN[i]), "src": "ok"}
+
+
+def _refused_for_echo(why: str | None) -> bool:
+    return why is not None and "'en'" in why
+
+
+# --- the 2026-10-28 line ------------------------------------------------------------------------
+
+
+def test_the_line_of_2026_10_28_is_refused_in_both_videos_it_reached() -> None:
+    # The victim's English at every id, the source video's Russian and echo at every id: the draft
+    # is the source video's, filed under the victim. Both victims of the fixture.
+    src = _FIXTURE["source"]
+    for name, victim in _FIXTURE["victims"].items():
+        with tempfile.TemporaryDirectory() as d:
+            tmp = Path(d)
+            n = 10
+            work = _video(tmp, [victim["en"]] * n,
+                          [{"text_ru": src["text_ru"], "en": _head(src["en"]), "src": "ok"}] * n)
+            before = _tree(tmp)
+            why, _ = _main(tmp)
+            assert _refused_for_echo(why), (name, why)
+            assert f"{n}/{n}" in why and str(_FIXTURE["id"]) in why, why
+            # drain.py reports the LAST line of a failed build: the reason has to be that line
+            assert len(why.strip().splitlines()) == 1
+            assert not work.translation.exists() and work.translate_pending.exists()
+            assert _tree(tmp) == before
+
+
+def test_the_same_line_builds_under_its_own_english() -> None:
+    src = _FIXTURE["source"]
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), [src["en"]] * 4,
+                      [{"text_ru": src["text_ru"], "en": _head(src["en"]), "src": "ok"}] * 4)
+        why, out = _main(Path(d))
+        assert why is None, why
+        assert work.translation.exists() and not work.translate_pending.exists()
+        assert "'en'" not in out, out
+
+
+# --- the rule -----------------------------------------------------------------------------------
+
+
+def test_a_draft_of_another_video_whose_lengths_fit_is_refused() -> None:
+    # Nothing but the echo tells these lines apart from the video's own: same ids, same lengths.
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), _EN, [_foreign(i) for i in range(20)])
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why), why
+        assert "20/20" in why
+        assert not work.translation.exists()
+
+
+def test_one_foreign_batch_inside_an_own_draft_is_refused_and_its_ids_named() -> None:
+    recs = [_own(i) for i in range(20)]
+    for i in (5, 6, 7):
+        recs[i] = _foreign(i)
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), _EN, recs)
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why), why
+        assert "3/20" in why and "[5, 6, 7]" in why, why
+        assert not work.translation.exists() and work.translate_pending.exists()
+
+
+def test_a_draft_shifted_off_its_ids_is_refused() -> None:
+    # Each line is the translation of the NEXT sentence: the video's own words, one id late.
+    recs = [{"text_ru": _RU[i], "en": _head(_EN[(i + 1) % 20]), "src": "ok"} for i in range(20)]
+    with tempfile.TemporaryDirectory() as d:
+        _video(Path(d), _EN, recs)
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why), why
+
+
+def test_a_stray_miscopied_echo_warns_and_builds() -> None:
+    recs = [_own(i) for i in range(20)]
+    recs[4] = _foreign(4)
+    recs[9] = _foreign(9)
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), _EN, recs)
+        why, out = _main(Path(d))
+        assert why is None, why
+        assert work.translation.exists()
+        warn = next(ln for ln in out.splitlines() if "'en'" in ln)
+        assert warn.startswith("[warn]") and "[4, 9]" in warn, warn
+
+
+def test_the_echo_is_compared_by_words_not_by_bytes() -> None:
+    en = ["  Well, I'm GOING to start   with the drivers today."]
+    for echo in ("well im going", "Well, I'm going to start", "WELL — I'M GOING"):
+        with tempfile.TemporaryDirectory() as d:
+            _video(Path(d), en * 4, [{"text_ru": "Ну, я начну сегодня с драйверов.",
+                                      "en": echo, "src": "ok"}] * 4)
+            why, out = _main(Path(d))
+            assert why is None and "'en'" not in out, (echo, why, out)
+
+
+def test_a_sentence_shorter_than_three_words_is_echoed_whole() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        _video(Path(d), ["Yeah."] * 4, [{"text_ru": "Ага.", "en": "Yeah.", "src": "ok"}] * 4)
+        why, out = _main(Path(d))
+        assert why is None and "'en'" not in out, (why, out)
+
+
+def test_a_draft_with_no_echo_builds_with_a_warning() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), _EN, [{"text_ru": _RU[i], "src": "ok"} for i in range(20)])
+        why, out = _main(Path(d))
+        assert why is None, why
+        assert work.translation.exists() and not work.translate_pending.exists()
+        assert any(ln.startswith("[warn] no record carries 'en'") for ln in out.splitlines()), out
+
+
+def test_a_draft_with_some_echoes_missing_names_the_share_checked() -> None:
+    recs = [_own(i) for i in range(20)]
+    for i in range(15, 20):
+        del recs[i]["en"]
+    with tempfile.TemporaryDirectory() as d:
+        why, out = _main(_video(Path(d), _EN, recs).root)
+        assert why is None, why
+        assert any(ln.startswith("[warn] only 15/20 records carry 'en'")
+                   for ln in out.splitlines()), out
+
+
+def test_allow_incomplete_does_not_bypass_the_echo() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), _EN, [_foreign(i) for i in range(20)])
+        why, _ = _main(Path(d), "--allow-incomplete")
+        assert _refused_for_echo(why), why
+        assert not work.translation.exists()
+
+
+# --- the chunked path ---------------------------------------------------------------------------
+
+
+def _chunked(tmp: Path, records: list[dict], budget: int) -> WorkDir:
+    """A chunked workdir: sentences of _EN, its cut at `budget` written as chunk files of
+    `records` with fresh .done markers."""
+    tmp.mkdir(parents=True, exist_ok=True)
+    work = WorkDir(root=tmp)
+    sentences = [{"id": i, "text": en, "start": i * 2.0, "end": i * 2.0 + 1.5}
+                 for i, en in enumerate(_EN)]
+    work.sentences.write_text(json.dumps(sentences), encoding="utf-8")
+    for ch in build_translation.plan_by_chars(sentences, budget):
+        name = f"{ch['from']}-{ch['to']}"
+        part = [{"id": i, **records[i]} for i in range(ch["from"], ch["to"] + 1)]
+        _stamp(work.translate_dir / f"{name}.json", 100, json.dumps(part, ensure_ascii=False))
+        _stamp(work.translate_dir / f"{name}.done", 160)
+    _stamp(work.translate_pending, 50)
+    return work
+
+
+def test_join_keeps_the_echo_and_the_build_checks_it() -> None:
+    budget = 400                                          # several chunks over twenty lines
+    with tempfile.TemporaryDirectory() as d:
+        work = _chunked(Path(d), [_own(i) for i in range(20)], budget)
+        why, out = _main(work.root, "--join", "--chunk-chars", str(budget))
+        assert why is None, why
+        joined = json.loads((work.root / "translation.draft.json").read_text(encoding="utf-8"))
+        assert [r["en"] for r in joined] == [_head(en) for en in _EN]
+        assert "'en'" not in out, out
+
+
+def test_join_refuses_a_chunk_holding_another_video_s_lines() -> None:
+    budget = 400
+    recs = [_own(i) for i in range(20)]
+    for i in range(8, 14):
+        recs[i] = _foreign(i)
+    with tempfile.TemporaryDirectory() as d:
+        work = _chunked(Path(d), recs, budget)
+        why, _ = _main(work.root, "--join", "--chunk-chars", str(budget))
+        assert _refused_for_echo(why), why
+        assert "chunk" in why
+        assert not work.translation.exists() and work.translate_pending.exists()
+
+
+if __name__ == "__main__":
+    for name, fn in sorted(globals().items()):
+        if name.startswith("test_") and callable(fn):
+            fn()
+            print(f"ok  {name}")
+    print("all build_echo tests passed")

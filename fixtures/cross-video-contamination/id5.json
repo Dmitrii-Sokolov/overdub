@@ -1,0 +1,24 @@
+{
+  "what": "One line of the 2026-10-28 contamination: the Russian of XCLODgdCmKA id 5 sat at id 5 of two other videos' drafts, and both dubs shipped. Each victim's draft took whole batch files of other videos at the same ids; source_block is the run of ids equal to the source video's draft, own_from the first id whose Russian follows the victim's own English (15-line blocks).",
+  "date": "2026-10-28",
+  "id": 5,
+  "source": {
+    "video": "XCLODgdCmKA",
+    "en": "Trim5 Alpha once protected against an HIV-like pathogen.",
+    "text_ru": "[[Trim5 Alpha|Трим-файв Альфа]] когда-то защищал от ВИЧ-подобного патогена."
+  },
+  "victims": {
+    "Wo95ob_s_NI": {
+      "en": "Today I have the pleasure to speak with John Schulman, who is one of the co-founders of OpenAI and leads the post-training team here.",
+      "lines": 770,
+      "source_block": [0, 199],
+      "own_from": 605
+    },
+    "rYXeQbTuVl0": {
+      "en": "I tend to think that for at least the foreseeable future, this is gonna lead towards more demand for people doing work, not less.",
+      "lines": 749,
+      "source_block": [0, 399],
+      "own_from": 560
+    }
+  }
+}

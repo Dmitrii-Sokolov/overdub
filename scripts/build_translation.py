@@ -37,9 +37,17 @@ the report would have decided whether the video gets dubbed at all, and a report
 that.
 
 The structural checks above see the SHAPE of a draft, never its meaning, and on 2026-10-28 two
-shipped dubs carried another video's lines (27% and 54% of them) through every one of them. Two
-meaning checks run before translation.json is written:
+shipped dubs carried another video's lines through every one of them: their translators split the
+draft into batch files in the scratchpad every agent of the wave shares, under the same names, and
+merged batches another agent had written over theirs. Three meaning checks run before
+translation.json is written:
 
+  - the echo: each draft record carries `en`, the first words of the English it translates, and
+    the build compares them with sentences.json at the record's id. A line written for another
+    sentence does not start like its own English, whatever id the batch gave it. A stray miscopy
+    warns; from _ECHO_REFUSE_MIN lines that are also _ECHO_REFUSE_PCT% of the video the build
+    REFUSES, writes nothing and leaves translate.pending. A draft with no `en` at all, one written
+    before the echo existed, builds with a warning that it was not checked.
   - the completeness share: the percentage of the video's lines that overdub.completeness.check()
     flags length_short (the verify stage's own rule, on the written text_ru), printed on every
     build. From 5% it is a [warn]; from 15% the build REFUSES, writes nothing and leaves
@@ -150,19 +158,47 @@ _SHORT_REFUSE_PCT = 15
 # Shorter lines ("Да.", "Спасибо.") are said in every video and prove nothing.
 _SHARED_MIN_CHARS = 30
 _SHARED_WARN_PCT = 10
+# The echo: every draft record carries `en`, the first _ECHO_WORDS words of the English it
+# translates, and the build compares them with sentences.json at the record's id. A line written
+# for another sentence -- another video's, or one shifted off its id -- does not start like its own
+# English. The id cannot show that: a batch written for another video carries ids too. Words are
+# compared case-folded, apostrophes and punctuation aside. A stray miscopied echo warns; from _ECHO_REFUSE_MIN
+# lines that are also _ECHO_REFUSE_PCT percent of the video the build refuses. A batch file taken
+# from another video on 2026-10-28 was 200 lines.
+_ECHO_WORDS = 3
+_ECHO_REFUSE_MIN = 3
+_ECHO_REFUSE_PCT = 1
+_WORD = re.compile(r"\w+")
+_APOSTROPHE = re.compile(r"['’`]")
 
 
-def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str]]:
-    """Draft the sub-agent wrote: JSON list [{id, text_ru, src, src_note?}, ...]
-    -> {id: (text_ru, src|None, src_note)}. src is None when the record carried none
-    (an UNSCANNED record -- counted, warned, never fatal: see build())."""
+def _words(text: str) -> list[str]:
+    """Words as the echo is compared: case folded, apostrophes dropped (I'm = Im), punctuation
+    aside."""
+    return _WORD.findall(_APOSTROPHE.sub("", text.casefold()))
+
+
+def _echo_matches(echo: str, src_en: str) -> bool | None:
+    """Does `echo` start like `src_en`? None when the English has no word to compare."""
+    want = _words(src_en)
+    if not want:
+        return None
+    k = min(_ECHO_WORDS, len(want))
+    return _words(echo)[:k] == want[:k]
+
+
+def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str, str | None]]:
+    """Draft the sub-agent wrote: JSON list [{id, text_ru, en, src, src_note?}, ...]
+    -> {id: (text_ru, src|None, src_note, en|None)}. src is None when the record carried none
+    (an UNSCANNED record -- counted, warned, never fatal: see build()); en is None when the
+    record carries no echo (a draft from before it -- warned, never fatal)."""
     # Named per message because the chunked path loads SIX of these per video: "record 12" with no
     # file in front of it addresses nothing an operator can re-run.
     who = f"draft {path.name}"
     raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, list):
         sys.exit(f"[FAIL] {who} is not a JSON list")
-    out: dict[int, tuple[str, str | None, str]] = {}
+    out: dict[int, tuple[str, str | None, str, str | None]] = {}
     for i, rec in enumerate(raw):
         try:
             sid = int(rec["id"])
@@ -186,7 +222,11 @@ def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str]]:
             if note is not None:
                 print(f"[warn] draft record {i}: src_note is not a string -> dropped")
             note = ""
-        out[sid] = (text_ru, src, note.strip())
+        echo = rec.get("en")
+        if echo is not None and not isinstance(echo, str):
+            print(f"[warn] {who} record {i}: en is not a string ({echo!r}) -> not checked")
+            echo = None
+        out[sid] = (text_ru, src, note.strip(), echo)
     return out
 
 
@@ -330,7 +370,7 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
                  f"being written, or marked by a previous attempt; wait for them, or re-run those "
                  f"chunks alone (the others are on disk).{stale} Nothing written.")
 
-    merged: dict[int, tuple[str, str | None, str]] = {}
+    merged: dict[int, tuple[str, str | None, str, str | None]] = {}
     rows: list[tuple[str, int]] = []
     for ch, path in zip(chunks, paths):
         name = path.name
@@ -352,10 +392,14 @@ def join_chunks(work: WorkDir, chunks: list[dict]) -> tuple[Path, list[tuple[str
     # construction (tests/test_build_translation.py asserts it), each chunk is verified against its
     # own declared range just above, and build() below re-checks the assembled draft against
     # sentences.json anyway. A fourth net over the same hole is code that cannot run.
+    # The echo goes through with the line: build() compares it with sentences.json, and a chunk
+    # joined without it would only be warned as unchecked.
     draft = []
     for sid in sorted(merged):
-        text_ru, src, note = merged[sid]
+        text_ru, src, note, echo = merged[sid]
         rec: dict = {"id": sid, "text_ru": text_ru}
+        if echo is not None:
+            rec["en"] = echo
         if src is not None:
             rec["src"] = src
         if note:
@@ -467,8 +511,10 @@ def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool =
           ) -> tuple[int, int, int, int, list[tuple[int, str, str, str]]]:
     """Write work/<id>/translation.json from the draft.
 
-    Refuses, writing nothing, when _SHORT_REFUSE_PCT percent of the lines or more are
-    length_short -- unless `allow_incomplete`, which bypasses that refusal and no other.
+    Refuses, writing nothing, when enough lines carry an `en` that does not start their own
+    English (_ECHO_REFUSE_MIN, _ECHO_REFUSE_PCT), and when _SHORT_REFUSE_PCT percent of the lines
+    or more are length_short -- unless `allow_incomplete`, which bypasses that last refusal and no
+    other.
 
     Returns (total, flagged, source_anomalies, scanned, anomaly_rows) -- the rows are
     (id, kind, note, src_en) so main() can print each anomaly WITH its English source at the
@@ -490,12 +536,20 @@ def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool =
     n_scanned = n_anom = 0
     n_dual = n_unmarked = 0
     n_short = 0
+    n_echo = n_wordy = 0
+    echo_bad: list[int] = []
     audit_src: list[dict] = []
     anom_rows: list[tuple[int, str, str, str]] = []
     for s in sentences:                                  # sentence order is the source of truth
         sid = s["id"]
         src_en = s["text"]
-        raw_ru, src, note = draft[sid]
+        raw_ru, src, note, echo = draft[sid]
+        if _words(src_en):
+            n_wordy += 1
+            if echo is not None:
+                n_echo += 1
+                if not _echo_matches(echo, src_en):
+                    echo_bad.append(sid)
         # The draft carries BOTH forms inline; translation.json carries neither markup nor a
         # choice — text_ru is the written side, text_tts the spoken one. Resolving here rather
         # than downstream is what keeps every consumer unchanged: assemble still reads text_ru
@@ -558,6 +612,26 @@ def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool =
     ids = [o["id"] for o in out]
     if ids != list(range(len(sentences))):               # never-drop invariant (mirrors TranslateStage)
         sys.exit(f"[FAIL] translation ids not contiguous (never-drop invariant): {ids}")
+
+    if n_echo == 0 and n_wordy:
+        print("[warn] no record carries 'en' -- this draft was not checked against "
+              "sentences.json (a draft from before the echo, or a translator that skipped it)")
+    elif n_echo < n_wordy:
+        print(f"[warn] only {n_echo}/{n_wordy} records carry 'en' -- the rest were not checked "
+              f"against sentences.json")
+    if echo_bad:
+        ids = f"{echo_bad[:20]}{' ...' if len(echo_bad) > 20 else ''}"
+        if (len(echo_bad) >= _ECHO_REFUSE_MIN
+                and len(echo_bad) * 100 >= _ECHO_REFUSE_PCT * len(out)):
+            # One line: drain.py reports the last line of a failed build, and this is the reason.
+            sys.exit(f"[FAIL] {work.root.name}: {len(echo_bad)}/{len(out)} lines carry an 'en' "
+                     f"that is not the start of their own English, ids {ids} -- they were written "
+                     f"for other sentences: another video's, or shifted off their ids. "
+                     f"translation.json not written, translate.pending left as it was: translate "
+                     f"the video again (on the chunked path, the chunks holding those ids)")
+        print(f"[warn] {len(echo_bad)} line(s) carry an 'en' that is not the start of their own "
+              f"English, ids {ids} -- read them against sentences.json; from {_ECHO_REFUSE_MIN} "
+              f"lines and {_ECHO_REFUSE_PCT}% of the video the build refuses")
 
     shared = shared_with_siblings(work, [o["text_ru"] for o in out], cfg.work_root)
     if shared:
