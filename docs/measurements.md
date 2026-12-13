@@ -730,11 +730,11 @@ Share of files that drift, both classes together (drifting / eligible), with an 
 | function | 2/29 6.9% | `krXjSmyLUC0`: «функци-» 21 #193, Latin 2 #2375 |
 | token, context, surface, internet | 0/11, 0/24, 0/15, 0/20 | — |
 
-By class: chunked and one-agent agree on the verdict. The one-agent files are fewer, and most terms have 0-3 eligible files there; its drifting terms are alignment 1/2, distance 1/3,
-learning 1/1, memory 1/2 and agent 2/6, and software is 0/3 against 18/21 among the chunked. At
-the channel grain (the files of a channel pooled) the shares run higher: memory 5/6, prompt 5/6,
-distance 3/4, learning 6/6; over the 7 channels with 2+ files, 18 of the 21 terms drift in 20%+
-of those where they occur 3+ times (most on 1-5 channels).
+By class: chunked and one-agent agree on the verdict. The one-agent files are fewer, and most
+terms have 0-3 eligible files there; its drifting terms are alignment 1/2, distance 1/3, learning
+1/1, memory 1/2 and agent 2/6, and software is 0/3 against 18/21 among the chunked. Terms at 20%+,
+both classes: 12 of 21 at the file grain, 17 at the channel grain (the files of a channel
+pooled), 18 over the 7 channels with 2+ files.
 
 **Verdict, by the 20% rule: a per-file glossary is NEEDED; a per-series (per-channel) glossary is
 NEEDED.** The same for each class taken alone. The rule counts one stray rendering as drift, so
@@ -744,12 +744,20 @@ frequent one take 10%+ of the matches. The verdict holds under it too: software 
 Russian word for the same thing (софт / программное обеспечение, промпт / запрос, расстояние /
 дистанция), Latin left for a UI or code name and for a proper name, and senses the English word
 merges (learning as a verb, memory against memories, selection as the UI selection against a
-choice). The last kind is not drift a glossary fixes, and learning is all of it. «alignment»
-alone does not reproduce the audit: it reaches 3 occurrences in 5 of the 55 files, the largest has
-10 (the audit's file had 125), and inside a file it keeps one rendering. Between files it splits:
-«выравнива-» in `_1f-o0nqpEI`, `dNrTrx42DGQ`, `ugvHCXCOmm4`, `f-D4266zN_U`, «согласова-» in
-`SyHM5hNPAEo`. The channel grain pools the drift inside its files, so
-it cannot be read as drift between the files of a series on its own.
+choice). The last kind is not drift a glossary fixes, and learning is all of it.
+
+**The per-channel verdict follows from the per-file one and says little about a series.** A pooled
+channel drifts as soon as one of its files does. The drift that lies between the files of a channel
+alone (`ch2+ between`: the channel drifts, none of its files does) reaches 20% on 3 of 21 terms,
+each on one channel and on a handful of words: alignment on Freya Holmér (6 occurrences over 4
+files, «railway alignment» among them), surface on Freya Holmér (1 Latin against 263
+«поверхност-»), prompt on Claude (3 «промпт-» against 1 «запрос-»). The one clean split between
+the files of a series is «alignment» on Dwarkesh Patel: `f-D4266zN_U` says «выравнива-» 7 times,
+`SyHM5hNPAEo` «согласова-» 9 times; the column misses it because `SyHM5hNPAEo` also keeps one
+Latin «Alignment» for a proper name. Lex Fridman's three eligible files (`_1f-o0nqpEI`,
+`dNrTrx42DGQ`, `ugvHCXCOmm4`) all say «выравнива-». «alignment» alone does not reproduce the
+audit: it reaches 3 occurrences in 5 of the 55 files, the largest has 10 (the audit's file had
+125), and no file mixes two Russian renderings of it.
 
 ### The length_short share at the build — `translation-completeness-tail` (OVD-40)
 
