@@ -11,6 +11,7 @@ from pathlib import Path
 from .. import timings
 from ..pipeline import Context
 from ..workdir import ensure_thumb_local, replace_retry
+from .mux import smaller_picture_refusal
 
 
 def _tool_exe(name: str) -> str:
@@ -160,15 +161,31 @@ class DownloadStage:
         get a container with no video stream."""
         if self.audio_only:
             return ctx.work.source_audio.exists()
-        return ctx.work.source_video.exists() and ctx.work.source_audio.exists()
+        # A source.mkv smaller than output.mkv is not done: run() refuses on it, so a rebuild
+        # stops here, before the GPU stages, on every run until the operator picks a way out.
+        return (ctx.work.source_video.exists() and ctx.work.source_audio.exists()
+                and smaller_picture_refusal(ctx.work, ctx.url) is None)
 
     def run(self, ctx: Context) -> None:
         # The whole wall is work: the fetch and the wav extraction both grow with the source, and
         # no model load or worker spawn sits beside them.
         t0 = time.perf_counter()
-        self._fetch_audio(ctx) if self.audio_only else self._fetch_video(ctx)
+        if self.audio_only:
+            self._fetch_audio(ctx)
+        else:
+            # Before the fetch as well as after it: fetching again over the smaller source.mkv
+            # would be a retry of the download, and the refusal names that as the operator's call.
+            self._refuse_smaller_picture(ctx)
+            self._fetch_video(ctx)
+            self._refuse_smaller_picture(ctx)
         timings.record_stage_detail(ctx.work, "download",
                                     work_sec=round(time.perf_counter() - t0, 3))
+
+    @staticmethod
+    def _refuse_smaller_picture(ctx: Context) -> None:
+        refusal = smaller_picture_refusal(ctx.work, ctx.url)
+        if refusal:
+            raise RuntimeError(refusal)
 
     def _fetch_video(self, ctx: Context) -> None:
         w = ctx.work

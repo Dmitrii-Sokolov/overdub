@@ -87,14 +87,17 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   `low_resolution_<h>p` to `run.json.degraded` and sets `needs_triage`. The class is "long side
   at least 1280 or short side at least 720" (`runreport._below_720p`), not 720 lines: a 720p
   rendition of a picture wider than 16:9 (1280x694) is not low resolution, 640x360 and 854x480
-  are. Where such a fetch would replace a larger picture, mux refuses instead
+  are. Where such a fetch would replace a larger picture, the run refuses instead
   (`stages/mux.py`, `smaller_picture`): when the short side of `source.mkv`'s video stream is
-  shorter than that of `output.mkv`'s, both probed with `workdir.probe_video_size`, it raises
-  before writing anything, names both sizes, and offers two ways out — delete `source.mkv` and
-  `source.wav` and run `rebuild_command` to fetch again, or delete `output.mkv` and run the same
-  command to accept the smaller picture. A probe with no answer on either side, or no
-  `output.mkv`, skips the check. An audio-only workdir has no `source.mkv` and gets no size; a workdir cleaned after mux has
-  none either and keeps its size, read from the sidecar or probed on `output.mkv`, whose video
+  shorter than that of `output.mkv`'s, both probed with `workdir.probe_video_size`, download
+  raises right after the fetch, before the GPU stages, and mux raises before writing anything.
+  The refusal (`smaller_picture_refusal`) names both sizes and two ways out — delete
+  `source.mkv` and `source.wav` and run `rebuild_command` to fetch again, or delete `output.mkv`
+  and run the same command to accept the smaller picture. Until one is taken it repeats on every
+  run: download reads as not done and refuses before fetching (`--force` included), and
+  `shipped_unchanged` does not skip the workdir. A probe with no answer on either side, or no
+  `output.mkv`, skips the check. An audio-only workdir has no `source.mkv` and gets no size; a
+  workdir cleaned after mux has none either and keeps its size, read from the sidecar or probed on `output.mkv`, whose video
   stream is a copy of the fetched one. The duration in `run.json` comes from the sidecar, then
   from ffprobe (`runreport._ffprobe_duration`): `format=duration` of `source.wav` or `source.mkv`,
   and on a cleaned workdir the `DURATION` tag of stream a:0 of `output.mkv`, the original audio

@@ -53,7 +53,9 @@ A SMALLER PICTURE (smaller_picture). Since a cleaned workdir is rebuilt only thr
 a fetch YouTube served at 640x360 with exit 0 would replace a 1080p output.mkv for good. When
 source.mkv's short side is shorter than output.mkv's, run() raises before writing anything and
 names both ways out: delete source.mkv and source.wav to fetch again, or delete output.mkv to
-accept the smaller picture. A probe with no answer on either side skips the check.
+accept the smaller picture. A probe with no answer on either side skips the check. download
+raises the same refusal (smaller_picture_refusal), so a rebuild stops before the GPU stages, and
+shipped_unchanged does not skip such a workdir, so every later run stops there again.
 
 The refusals, in the order run() raises them, all before anything is written: no ffmpeg; an
 unknown dub_mix; no dub_ru.wav where output.mkv is the only copy of the dub; no source.mkv; a
@@ -353,14 +355,30 @@ def smaller_picture(work) -> tuple[tuple[int, int], tuple[int, int]] | None:
 
     Smaller means a shorter short side. Both sizes come from one probe of the file itself:
     WorkDir.source_size reads the sidecar of the new fetch, which says nothing of output.mkv.
-    No output.mkv, or a probe with no answer on either side, is no check at all."""
-    if not work.output.exists():
+    No source.mkv or output.mkv, or a probe with no answer on either side, is no check at all."""
+    if not (work.source_video.exists() and work.output.exists()):
         return None
     new = workdir.probe_video_size(work.source_video)
     old = workdir.probe_video_size(work.output)
     if new is None or old is None:
         return None
     return (old, new) if min(new) < min(old) else None
+
+
+def smaller_picture_refusal(work, url: str) -> str | None:
+    """The one-line refusal download and mux raise while source.mkv is smaller than output.mkv,
+    or None when it is not (smaller_picture). Both stages raise the same text: download stops a
+    rebuild before the GPU stages, mux guards the export when download did not run."""
+    smaller = smaller_picture(work)
+    if smaller is None:
+        return None
+    (ow, oh), (nw, nh) = smaller
+    return (f"{work.source_video.name} is smaller than the picture in {work.output.name} "
+            f"({ow}x{oh} → {nw}x{nh}) — refusing to go on; {work.output.name} is left as it was. "
+            f"To fetch the source again, delete {work.source_video.name} and "
+            f"{work.source_audio.name} and run `{rebuild_command(url)}` (while they are on disk "
+            f"this refusal repeats). To accept the smaller picture, delete {work.output.name} "
+            f"and run the same command")
 
 
 def shipped_tracks(work) -> dict | None:
@@ -422,7 +440,9 @@ def shipped_unchanged(work) -> str | None:
     unfinished one.
 
     translate.pending outranks it: a video being translated again is not finished whatever its
-    fingerprint says, and the hold on its stages is what handles it.
+    fingerprint says, and the hold on its stages is what handles it. So does a fetched source.mkv
+    smaller than output.mkv (smaller_picture): a rebuild refused on it is not finished either,
+    and the planned run goes on to download, which raises the same refusal again.
 
     A stamp written before the fingerprint existed has no such key. That workdir is taken as
     shipped from the translation it holds now, and the key is WRITTEN into the stamp here — the
@@ -433,7 +453,8 @@ def shipped_unchanged(work) -> str | None:
     stamp = shipped_stamp(work)
     tracks = stamp.get("tracks")
     if (stamp.get("cleaned") is not True or not isinstance(tracks, dict)
-            or tracks.get("dub") is not True or work.translate_pending.exists()):
+            or tracks.get("dub") is not True or work.translate_pending.exists()
+            or smaller_picture(work) is not None):
         return None
     now = work.translation_fingerprint()
     if now is None:
@@ -553,16 +574,9 @@ class MuxStage:
             # the ONE hard input: without a video stream there is no container to degrade into.
             # output.mkv does not stand in for it, whatever it carries.
             raise RuntimeError(f"mux input missing: {w.source_video} — run download first")
-        smaller = smaller_picture(w)
-        if smaller is not None:
-            (ow, oh), (nw, nh) = smaller
-            raise RuntimeError(
-                f"{w.source_video.name} is smaller than the picture in {w.output.name} "
-                f"({ow}x{oh} → {nw}x{nh}) — refusing to mux; {w.output.name} is left as it was. "
-                f"To fetch the source again, delete {w.source_video.name} and "
-                f"{w.source_audio.name} and run `{rebuild_command(ctx.url)}` (while they are "
-                f"on disk download reads as done and this refusal repeats). To accept the "
-                f"smaller picture, delete {w.output.name} and run the same command")
+        refusal = smaller_picture_refusal(w, ctx.url)
+        if refusal:
+            raise RuntimeError(refusal)
         # Only behind a shipped dub: a dub-less mux is a video whose dub is still to come, and
         # that dub is built from exactly the files the cleanup deletes.
         clean = bool(cfg.clean_after_mux and tracks["dub"])

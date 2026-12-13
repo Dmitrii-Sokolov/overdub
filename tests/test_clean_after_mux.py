@@ -1109,6 +1109,49 @@ def test_in_a_stage_major_batch_the_smaller_fetch_fails_alone(monkeypatch) -> No
         assert "1920x1080 → 640x360" in failed and "delete source.mkv and source.wav" in failed
 
 
+def test_a_rebuild_whose_fetch_is_smaller_stops_at_download_and_every_later_run_stops_there(
+        monkeypatch, capsys) -> None:
+    # the refusal at mux came after synthesize, verify, assemble and separate had run for nothing,
+    # and the stamp still said `cleaned`, so the next planned run skipped the video as shipped
+    def never(self, ctx):
+        raise AssertionError(f"{self.name} ran after the fetch came back smaller")
+
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        ctx, seen = _cleaned(td, monkeypatch, cfg)
+        calls = _fake_tools(monkeypatch)
+        _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
+        for stage in (TranscribeStage, TranslateStage, SynthesizeStage, VerifyStage,
+                      AssembleStage, separate_mod.SeparateStage, MuxStage):
+            monkeypatch.setattr(stage, "run", never)
+        capsys.readouterr()
+
+        texts = []
+        with pytest.raises(RuntimeError) as refusal:       # the rebuild a refusal names
+            cli._run_one(URL, cfg, force=False, only=set(mux_mod.REBUILD_STAGES))
+        texts.append(str(refusal.value))
+        assert re.findall(r"^\[run \] (\w+)$", capsys.readouterr().out, re.MULTILINE) == [
+            "download"]
+        assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+
+        # the next planned run is not a skip: it stops at download with the same refusal, and
+        # neither it nor --force fetches again over the smaller source.mkv
+        assert cli._shipped_skip(ctx.work, force=False, only=None, transcribe_only=False) is None
+        for force in (False, True):
+            with pytest.raises(RuntimeError) as refusal:
+                cli._run_one(URL, cfg, force=force, only=None)
+            texts.append(str(refusal.value))
+        assert len(set(texts)) == 1 and "1920x1080 → 640x360" in texts[0]
+        assert "\n" not in texts[0] and "delete source.mkv and source.wav" in texts[0]
+        assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+        assert ctx.work.output.read_bytes() == b"muxed 1" and len(seen.encodes) == 1
+
+        # the first way out taken: with the fetch deleted the video is a shipped skip again
+        ctx.work.source_video.unlink()
+        ctx.work.source_audio.unlink()
+        assert cli._shipped_skip(ctx.work, force=False, only=None, transcribe_only=False)
+
+
 # --- the other stages on a cleaned workdir ----------------------------------------------
 def test_a_transcript_pass_over_a_cleaned_workdir_refetches_the_audio_and_costs_nothing_else(
         monkeypatch) -> None:
