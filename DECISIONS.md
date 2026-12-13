@@ -55,6 +55,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-16` dead-air elimination BUILD †
 
 **Pipeline, batch, artifacts**
+- `12-13` the queue page is removed — the text digest is the one report; no preview image is fetched
 - `12-09` exit code 1 also means a video HELD by `translate.pending`; 3 stays the accepted STOP
 - `12-08` a planned run SKIPS a shipped video whose translation has not changed — the mux stamp carries the text's fingerprint
 - `12-08` a cleaned video is rebuilt through a NEW DOWNLOAD, never out of `output.mkv` — the dub can outlast the original
@@ -81,7 +82,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `08-03` CHANGELOG.md retired; measurements retire to DECISIONS
 - `07-28` the tail DEGRADES instead of failing: a miss costs a track, not the artifact
 - `07-25` `atempo_floor = 0.75` — under-filled units stretch toward their slot, the floor is an ear number
-- `07-21` one queue page: triage merged onto one surface · `07-21` preview: 160px, inlined once, no 2x source
+- `07-21` one queue page: triage merged onto one surface · `07-21` preview: 160px, inlined once, no 2x source †
 - `07-20` audio-only fetch mode: its own flag; a promoted video re-downloads
 - `07-19` stage-major is the default batch order · `07-19` the VRAM rule is a budget
 - `07-17` batch queue + stop switch · `07-19` run report: two non-obvious `run.json` choices

@@ -23,6 +23,21 @@ divider. Look things up through the index, not by scrolling.
 
 ---
 
+## 2026-12-13 — the queue page is removed
+
+Owner decision (OVD-87); it reverses "one queue page" of 2026-07-21. The page cost upkeep on
+every new metric and gave little back: `scripts/run_report.py` already prints the state of a
+queue as text, flagged units have been rare since `verify_roundtrip` went off (2026-08-06), and
+`work/queue-report.html` was last built on 2026-11-25 (the file's mtime). So the text digest and
+the batch summary in `overdub/cli.py` are the one report, both printed off `overdub/queueview.py`.
+
+Removed with the page: `scripts/queue_report.py`, `scripts/dub_blocks.py`, and what only the page
+read — `runreport.flagged_units`, the playlist-header parser, the cleaned-after-mux flag, the
+Russian units of `format_dur`. The preview image went too: the download stage no longer asks
+yt-dlp for a thumbnail, and the code that scaled it into `thumb.jpg` is gone. The `# playlist:`
+header stays in `queue.txt` as provenance for the freshness check, read by whoever drives the
+route; nothing in code parses it now. Previews already in `work/` are left where they are.
+
 ## 2026-12-09 — findings on the whisper transcribe path are NOT fixed while the host stays the same
 
 Owner decision. On this host Parakeet beats whisper on the sum of its parameters (the
@@ -364,6 +379,9 @@ have to earn its way back in with an inspected sample.
 
 
 ## 2026-08-24 — routes C and D leave the project; the second prune follows them through code and record
+
+> PARTLY SUPERSEDED 2026-12-13 — the queue page no longer survives: `scripts/queue_report.py`
+> and `work/queue-report.html` are gone (see that entry). The audio-only fetch mode stands.
 
 User decision: scouting a queue (route C) and digesting it (route D) are no longer goals of this
 project, and route B's summarizer goes with them — the approaches themselves are not wanted, so
@@ -1902,6 +1920,9 @@ the same reason.
 
 ## 2026-07-21 — One queue page: the scout report is the base, the triage page merged into it
 
+> PARTLY SUPERSEDED 2026-12-13 — the page itself is removed and the text digest is the one
+> report (see that entry). The last paragraph, a repair preserving `translation.json`, stands.
+
 PLAN item 2 (reconcile the renderers) could be closed two ways: a shared data layer under two
 thin renderers, or one merged surface. The user chose the merge with the scout report as the
 base — its formatting is the one tuned on real queues — and dub data as ADDED layers on the
@@ -1935,6 +1956,9 @@ extracting only the anomaly rows — a byte-exact copy keeps every field the ope
 and costs one small file.
 
 ## 2026-07-21 — The scout preview: 160px, inlined once, and no 2x source
+
+> SUPERSEDED 2026-12-13 — the page this preview was drawn on is removed, and the download
+> stage fetches no preview image any more (see that entry). The method note still holds.
 
 Three choices about one thumbnail, recorded because each was argued and reversed at least once,
 and all three would otherwise be re-litigated from the same wrong intuitions.
