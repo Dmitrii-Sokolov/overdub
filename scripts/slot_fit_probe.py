@@ -13,12 +13,15 @@ unit's sentences in translation.json; over-run = max(0, raw_sec - slot_sec). Hol
 or of the corpus = sum of holes / sum of speech.
 
 A unit whose audio never reached the dub (`assemble_flag` assemble_error or missing_audio,
-`placed_sec` 0) says nothing about the fit: it is left out of every figure and counted on a line
-of its own with the speech it covers. The corpus line pools the remaining units; the
-p10/p50/p90 after it are taken over the per-video medians of raw/slot (medians of different
-videos are never averaged). A workdir that cannot be read consistently (no translation.json, ids
-that differ from the report's, a unit with no raw or slot before the last, rows of one group that
-disagree) is skipped and counted by reason. The last line checks the grouping against the
+`placed_sec` 0) and a unit with nothing to say (every sentence's `text_tts` empty, an empty wav
+placed at 0 s with no flag) say nothing about the fit: they are left out of every figure and
+counted on lines of their own with the speech they cover. The corpus line pools the remaining
+units; the p10/p50/p90 after it are taken over the per-video medians of raw/slot (medians of
+different videos are never averaged). A workdir that cannot be read consistently is skipped and
+counted by reason: no translation.json; a translation.json other than the one assemble read
+(its fingerprint differs from `assemble.translation_sha256`, or, on a stamp without that key,
+the file is newer than ru.srt); ids that differ from the report's; a unit with no raw or slot
+before the last; rows of one group that disagree. The last line checks the grouping against the
 report's own stamps: units with speed_factor > 1 against `assemble.n_sped`, units with
 stretch_factor < 1 against `assemble.n_stretched`, both counted over the units with audio.
 
@@ -34,6 +37,10 @@ import json
 import sys
 from collections import Counter
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from overdub.workdir import TRANSLATION_FINGERPRINT, translation_fingerprint  # noqa: E402
 
 _UNIT_KEYS = ("speed_factor", "slot_sec", "raw_sec", "placed_sec", "stretch_factor",
               "assemble_flag")
@@ -58,9 +65,27 @@ class Skip(Exception):
     pass
 
 
-def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], bool]:
-    """The video's units with audio and the lost ones, both in timeline order and without the
-    last unit, and whether the report's stamps agree with the grouping."""
+def _check_translation(assemble: dict, translation: list, tr_path: Path) -> None:
+    """Raise Skip unless translation.json is the document assemble read: its fingerprint equals
+    the one assemble stamped, or, on a stamp written before the fingerprint, the file was last
+    written no later than ru.srt. Assemble writes ru.srt after reading the translation and leaves
+    an identical one untouched, so ru.srt's mtime is never later than the last assemble."""
+    stamped = assemble.get(TRANSLATION_FINGERPRINT)
+    if stamped is not None:
+        if stamped != translation_fingerprint(translation):
+            raise Skip("translation.json differs from the one assemble read")
+        return
+    srt = tr_path.parent / "ru.srt"
+    if not srt.is_file():
+        raise Skip("no fingerprint and no ru.srt")
+    if tr_path.stat().st_mtime > srt.stat().st_mtime:
+        raise Skip("no fingerprint, translation.json newer than ru.srt")
+
+
+def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], list[dict], bool]:
+    """The video's units with audio, the lost ones and the ones with nothing to say, all in
+    timeline order and without the last unit, and whether the report's stamps agree with the
+    grouping."""
     a = report["assemble"]
     floor = a.get("atempo_floor")
     if floor is None:
@@ -69,6 +94,7 @@ def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], boo
     if not rows:
         raise Skip("no segments")
     spans = {s["id"]: s["end"] - s["start"] for s in translation}
+    silent = {s["id"] for s in translation if not (s.get("text_tts") or "").strip()}
     if set(spans) != {r["id"] for r in rows}:
         raise Skip("ids differ from translation.json")
     groups: dict[int, list[dict]] = {}
@@ -84,6 +110,7 @@ def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], boo
             raise Skip("rows of one group disagree")
         vals["speech"] = sum(spans[r["id"]] for r in g)
         vals["lost"] = vals["assemble_flag"] in _LOST
+        vals["empty"] = all(r["id"] in silent for r in g)
         units.append(vals)
     voiced = [u for u in units if not u["lost"]]
     sped = sum(1 for u in voiced if (u["speed_factor"] or 0) > 1.0)
@@ -92,10 +119,13 @@ def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], boo
     last, body = units[-1], units[:-1]
     if last["slot_sec"] is not None:
         raise Skip("last unit has a slot")
-    fit, lost = [], []
+    fit, lost, empty = [], [], []
     for u in body:
         if u["lost"]:
             lost.append(u)
+            continue
+        if u["empty"]:
+            empty.append(u)
             continue
         if not u["slot_sec"] or u["raw_sec"] is None or u["placed_sec"] is None \
                 or u["stretch_factor"] is None or u["speed_factor"] is None:
@@ -105,7 +135,7 @@ def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], boo
         u["hole"] = max(0.0, u["speech"] - u["placed_sec"])
         u["over"] = max(0.0, u["raw_sec"] - u["slot_sec"])
         fit.append(u)
-    return fit, lost, stamps_agree
+    return fit, lost, empty, stamps_agree
 
 
 def _row(label: str, units: list[dict], tail: str = "") -> str:
@@ -130,6 +160,8 @@ def main(argv: list[str] | None = None) -> int:
     per_video: list[tuple[str, list[dict]]] = []
     lost_units: list[dict] = []
     lost_videos = 0
+    empty_units: list[dict] = []
+    empty_videos = 0
     skipped: Counter[str] = Counter()
     n_stamp_mismatch = 0
     for rep_path in sorted(args.root.glob("*/report.json")):
@@ -141,12 +173,16 @@ def main(argv: list[str] | None = None) -> int:
         try:
             if not tr_path.is_file():
                 raise Skip("no translation.json")
-            units, lost, stamps_agree = _units(
-                report, json.loads(tr_path.read_text(encoding="utf-8")))
+            translation = json.loads(tr_path.read_text(encoding="utf-8"))
+            _check_translation(a, translation, tr_path)
+            units, lost, empty, stamps_agree = _units(report, translation)
             lost_units += lost
             lost_videos += bool(lost)
+            empty_units += empty
+            empty_videos += bool(empty)
             if not units:
-                raise Skip("every unit before the last lost" if lost else "one unit only")
+                raise Skip("no unit with audio and text before the last" if lost or empty
+                           else "one unit only")
         except Skip as e:
             skipped[str(e)] += 1
             continue
@@ -174,6 +210,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"left out, audio never placed ({'/'.join(_LOST)}): {len(lost_units)} units in "
           f"{lost_videos} videos, {sum(u['speech'] for u in lost_units):.1f} s speech, "
           f"{sum(max(0.0, u['raw_sec'] - u['slot_sec']) for u in lost_units):.1f} s over-run")
+    print(f"left out, nothing to say (every sentence's text_tts empty): {len(empty_units)} units "
+          f"in {empty_videos} videos, {sum(u['speech'] for u in empty_units):.1f} s speech")
     print("skipped videos: "
           + (", ".join(f"{k} {v}" for k, v in sorted(skipped.items())) or "none"))
     print(f"stamp check (n_sped, n_stretched vs units with audio): {n_stamp_mismatch} of "

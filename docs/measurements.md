@@ -1091,28 +1091,31 @@ docstring is the runbook: what a unit is, what it leaves out, what it skips):
     .venv-asr\Scripts\python.exe -X utf8 scripts\slot_fit_probe.py --root work
 
 Corpus: the 872 workdirs of `work/` whose `report.json` `assemble.synth_key` names `v5_5_ru`;
-`work-exp/` and `work-silero-v5/` not read. 848 measured, 24 skipped (15 lost every unit before
-the last, 8 have one unit only, 1 has a unit with no slot before the last). A unit is the rows of
-one `group_id`; the last unit of a video is out of every figure, its speech included. Hole =
-max(0, speech − `placed_sec`), speech being the unit's sentence spans in `translation.json`;
-over-run = max(0, `raw_sec` − `slot_sec`). **Both definitions are new: no figure here compares
-with the 2026-08-01 one above.**
+`work-exp/` and `work-silero-v5/` not read. 804 measured, 68 skipped: 51 whose `translation.json`
+may not be the one assemble read (no `assemble.translation_sha256` and the file is newer than
+`ru.srt`; no workdir with that stamp disagreed with it), 8 with no unit before the last that has
+both audio and text, 8 with one unit only, 1 with a unit that has no slot before the last. A unit
+is the rows of one `group_id`; the last unit of a video is out of every figure, its speech
+included. Hole = max(0, speech − `placed_sec`), speech being the unit's sentence spans in
+`translation.json`; over-run = max(0, `raw_sec` − `slot_sec`). **Both definitions are new: no
+figure here compares with the 2026-08-01 one above.**
 
-- Corpus, 105531 units: `raw/slot` p10 0.539 · p50 0.832 · p90 1.127; on the floor 35.2%;
-  `speed_factor` ≥ 1.3 3.5%, ≥ 1.8 0.7%; hole 4.15% of 1412605.3 s of speech; over-run 39066.0 s.
-- Per-video medians of `raw/slot`: p10 0.718 · p50 0.883 · p90 1.060.
-- Left out: 10356 units in 21 videos whose audio never reached the dub (`assemble_flag`
-  `assemble_error` / `missing_audio`, `placed_sec` 0), 102735.7 s of speech; 15 of those videos
-  lost every unit. Counted in, as the hole definition read literally does, they put the hole at
-  161395.7 s (58660.0 + 102735.7) of 1515341.1 s of speech, 10.65%, against 39191.3 s
-  (39066.0 + 125.3) of over-run, ratio 4.12: a missing-audio defect, not a fit figure.
-- Spread: hole over 5% of speech in 91 of 848 videos, over 1% in 306. The worst three are long
-  videos at ~26% each (`x4hLyM_aGhM`, `4G8Ov9ZN6Rs`, `bIEivGo2Ybw`; `4G8Ov9ZN6Rs`: `raw/slot`
-  median 0.444, 94.1% of units on the floor).
-- Grouping check against the report's own stamps (`n_sped`, `n_stretched`): 1 of 848 videos
+- Corpus, 101286 units: `raw/slot` p10 0.541 · p50 0.834 · p90 1.131; on the floor 34.9%;
+  `speed_factor` ≥ 1.3 3.6%, ≥ 1.8 0.7%; hole 4.17% of 1354701.7 s of speech; over-run 38352.1 s.
+- Per-video medians of `raw/slot`: p10 0.721 · p50 0.887 · p90 1.065.
+- Left out, audio never reached the dub (`assemble_flag` `assemble_error` / `missing_audio`,
+  `placed_sec` 0): 9906 units in 14 videos, 96907.0 s of speech, 73.7 s of over-run. Left out,
+  nothing to say (every sentence's `text_tts` empty, an empty wav at 0 s with no flag): 4 units
+  in 1 video, 14.6 s of speech. Counted in, as the hole definition read literally does, they put
+  the hole at 153432.0 s (56510.4 + 96907.0 + 14.6) of 1451623.3 s of speech, 10.57%, against
+  38425.8 s (38352.1 + 73.7) of over-run, ratio 3.99: a missing-audio defect, not a fit figure.
+- Spread: hole over 5% of speech in 84 of 804 videos, over 1% in 287. Three long videos sit at
+  ~26% each (`x4hLyM_aGhM`, `4G8Ov9ZN6Rs`, `bIEivGo2Ybw`: `raw/slot` medians 0.420-0.444,
+  92.9-95.2% of units on the floor).
+- Grouping check against the report's own stamps (`n_sped`, `n_stretched`): 1 of 804 videos
   disagrees (`MnF2Fq_VnzA`: `n_stretched` 16, counted 14, 5 lost units).
 
-Hole 58660.0 s against over-run 39066.0 s over the corpus, ratio 1.50.
+Hole 56510.4 s against over-run 38352.1 s over the corpus, ratio 1.47.
 
 ### Pre-synthesis bar on the compression factor, parked — `presynthesis-cf-bar` (OVD-50)
 
