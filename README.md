@@ -193,10 +193,12 @@ subtitles, synthesis, separation and the dub are hours of machine time for nothi
 
 It runs `translate` (a check that `translation.json` is there), `assemble` writing `en.srt` and
 `ru.srt` off the translation's source timings, and `mux`; `separate`, `synthesize` and `verify`
-do not run. The MKV carries the original audio and both subtitle tracks, and that is the
-intended result: `report.json` stamps `assemble.subs_only`, `run.json` carries `subs_only: true`
-with no `no_dub` in `degraded`, the flag itself sets no `needs_triage` (other reasons still do),
-and the reports show the video as «только субтитры». A `dub_ru.wav` or manifest left in the
+do not run, and `assemble` runs verify's completeness check of the translation instead. The MKV
+carries the original audio and both subtitle tracks, and that is the intended result:
+`report.json` stamps `assemble.subs_only`, `run.json` carries `subs_only: true` with no `no_dub`
+in `degraded` while the mux stamp says no dub shipped, the flag itself sets no `needs_triage`
+(other reasons still do; the verify record of an earlier dub is not read), and the reports show
+the video as «только субтитры». A `dub_ru.wav` or manifest left in the
 workdir is ignored. The flag holds for that one call and leaves no mark on disk: the next run
 without it builds the dub as usual. It is not a planned run, so a shipped video is not skipped;
 instead the run refuses to write over any export that carries a dub (or whose mux stamp is

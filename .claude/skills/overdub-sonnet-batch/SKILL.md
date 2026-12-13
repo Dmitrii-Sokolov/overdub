@@ -759,8 +759,8 @@ drains:
 ```
 
 - It runs `translate` (a check), `assemble` writing the two srt tracks off the translation's source
-  timings, and `mux`: no `synthesize`, `verify` or `separate`, so the `.venv-demucs` and Silero
-  preflights above are not needed. The drain runs each video's build and then its whole
+  timings and running verify's completeness check, and `mux`: no `synthesize`, `verify` or
+  `separate`, so the `.venv-demucs` and Silero preflights above are not needed. The drain runs each video's build and then its whole
   `--subs-only` run in the background, with no tail.
 - The video is `ok` in the summary, `run.json` carries `subs_only: true` and no `no_dub`, the flag
   sets no `needs_triage`, and step 4's digest marks the video `[subtitles only, no dub]` with its
