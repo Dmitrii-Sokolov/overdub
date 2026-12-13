@@ -281,6 +281,7 @@ def test_the_completeness_check_runs_on_the_text_the_subtitles_ship(monkeypatch)
     assert rep["completeness"]["n_sentences"] == 2 and rep["completeness"]["n_num_loss"] == 1
     seg0 = next(s for s in rep["segments"] if s["id"] == 0)
     assert "num_loss" in seg0["completeness_flags"]
+    assert seg0["status"] == TRANS[0]["status"]           # the row is the translation's, as verify's
     # num_loss is advisory: counted and printed, not a reason to open the video
     assert run["subs_only"] is True and run["completeness"]["n_flagged"] == 1
     assert run["completeness"]["n_advisory"] == 1 and run["needs_triage"] is False

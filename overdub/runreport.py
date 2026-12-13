@@ -454,10 +454,7 @@ def _build_run_report(work, cfg):
     mr = report.get("mux") if isinstance(report, dict) else None
     mr = mr if isinstance(mr, dict) else {}
     mux_tracks = mr.get("tracks") if isinstance(mr.get("tracks"), dict) else None
-    # A --subs-only run: assemble wrote the subtitles in that mode AND the mux after it shipped no
-    # dub. The mux half is what the export carries: an ordinary `--only mux` over a dub_ru.wav the
-    # subtitle-only run left behind ships that dub under the same assemble stamp.
-    subs_only = ar.get("subs_only") is True and (mux_tracks or {}).get("dub") is False
+    subs_only = _is_subs_only(report)
 
     # --- verify (rollup copied; by_type recomputed over UNIT leaders) --------
     # A --subs-only export carries no dub, and no verify ran for it: whatever verify left in
@@ -478,7 +475,7 @@ def _build_run_report(work, cfg):
     # left on the audio itself while the round-trip is off. ACTIONABLE — it names a unit to listen
     # to. None, never 0, when verify read a manifest from before the check: unchecked is not clean.
     d_by_type = {k: 0 for k in _DURATION_FLAGS}
-    for lead in leaders:
+    for lead in ([] if subs_only else leaders):            # a subs-only export has no units
         df = lead.get("duration_flag")
         if df:
             d_by_type[df if df in d_by_type else "unknown"] += 1
@@ -740,8 +737,9 @@ def _build_run_report(work, cfg):
         # and stays out of needs_triage. Absent on a run.json written before 2026-12-09, which
         # reads as "not shown", never as "has speech".
         "no_speech": no_speech,
-        # True for a --subs-only run: the export carries the original audio and the subtitles,
-        # and no dub by design. Absent on a run.json written before 2026-12-13, read as false.
+        # True for a --subs-only run whose mux shipped no dub: the export carries the original
+        # audio and the subtitles, and no dub by design. Absent on a run.json written before
+        # 2026-12-13, read as false.
         "subs_only": subs_only,
         "flags_total": flags_total,
         "flags_actionable": flags_actionable,
@@ -752,17 +750,32 @@ def _build_run_report(work, cfg):
     return run
 
 
+def _is_subs_only(report) -> bool:
+    """A --subs-only run: assemble wrote the subtitles in that mode AND the mux after it shipped no
+    dub. The mux half is what the export carries: an ordinary `--only mux` over a dub_ru.wav the
+    subtitle-only run left behind ships that dub under the same assemble stamp. In such a run the
+    verify, assemble and speed fields of report.json describe an earlier dub, not this export."""
+    if not isinstance(report, dict):
+        return False
+    ar = report.get("assemble") if isinstance(report.get("assemble"), dict) else {}
+    mr = report.get("mux") if isinstance(report.get("mux"), dict) else {}
+    tracks = mr.get("tracks") if isinstance(mr.get("tracks"), dict) else {}
+    return ar.get("subs_only") is True and tracks.get("dub") is False
+
+
 def summarize_offenders(report, translation=None, limit=40):
     """Triage rows for the HUMAN report — one per SENTENCE id with any problem: a failed/flagged
     translation, a verify flag, an assemble flag, a duration flag, a non-empty completeness_flags,
     OR a combined (fallback speed) factor >= 1.8. Pure, no I/O. src_en/text_ru are joined from
     `translation` by id when provided (else null). Capped at `limit`, sorted by id ascending for
-    determinism."""
+    determinism. A --subs-only run lists translation and completeness reasons only: its export
+    has no dub."""
     if not isinstance(report, dict):
         return []
     segs = report.get("segments")
     if not isinstance(segs, list):
         return []
+    dub_fields = not _is_subs_only(report)
     tr_by_id = {}
     if isinstance(translation, list):
         for rec in translation:
@@ -777,21 +790,21 @@ def summarize_offenders(report, translation=None, limit=40):
         tflag = rec.get("translate_flag")
         if rec.get("status") == "failed" or tflag:
             reasons.append(f"translate:{tflag or 'failed'}")
-        vf = rec.get("verify_flag")
+        vf = rec.get("verify_flag") if dub_fields else None
         if vf:
             reasons.append(f"verify:{vf}")
-        af = rec.get("assemble_flag")
+        af = rec.get("assemble_flag") if dub_fields else None
         if af:
             reasons.append(f"assemble:{af}")
-        df = rec.get("duration_flag")
+        df = rec.get("duration_flag") if dub_fields else None
         if df:
             reasons.append(f"duration:{df}")
         cflags = rec.get("completeness_flags")
         if isinstance(cflags, list):
             for cf in cflags:
                 reasons.append(f"complete:{cf}")
-        speed = rec.get("combined_factor")
-        if speed is None:
+        speed = rec.get("combined_factor") if dub_fields else None
+        if speed is None and dub_fields:
             speed = rec.get("speed_factor")
         speed = float(speed) if isinstance(speed, (int, float)) else None
         if speed is not None and speed >= _BROKEN:

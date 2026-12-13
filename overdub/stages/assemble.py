@@ -367,6 +367,8 @@ def _subs_only(ctx: Context, segs) -> None:
         _write_srt(w.ru_srt, ru)
         wrote.append("ru.srt")
     rep = report.load(w.report)
+    for s in segs:                       # verify keeps these current in an ordinary run
+        report.upsert(rep, s["id"], status=s.get("status"), translate_flag=s.get("flag"))
     comp = completeness_pass(rep, segs, ctx.cfg)
     report.prune(rep, {s["id"] for s in segs})
     rep["assemble"] = {"subs_only": True, "wrote": wrote}

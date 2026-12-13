@@ -1316,13 +1316,26 @@ def test_a_subs_only_run_ignores_speed_and_assemble_flags_of_an_earlier_dub() ->
 def test_a_subs_only_run_ignores_the_verify_record_of_an_earlier_dub() -> None:
     # verify judged the audio of a dub this export does not carry, and no verify ran for it
     stale = _clean_report()
-    stale["segments"][0]["verify_flag"] = "low_similarity"
-    stale["verify"].update(n_flagged=1, roundtrip=True)
+    stale["segments"][0].update(verify_flag="low_similarity", duration_flag="long")
+    stale["verify"].update(n_flagged=1, roundtrip=True, duration_checked=True)
     with tempfile.TemporaryDirectory() as d:
         run = _subs_only_run(d, report_extra={"segments": stale["segments"],
                                               "verify": stale["verify"]})
     assert run["verify"]["n_flagged"] == 0 and run["verify"]["roundtrip"] is False, run["verify"]
+    assert run["duration"]["n_flagged"] is None, run["duration"]       # unchecked, not clean
+    assert not any(run["duration"]["by_type"].values()), run["duration"]
     assert run["flags_actionable"] == 0 and run["needs_triage"] is False, run
+
+
+def test_the_offenders_of_a_subs_only_run_leave_out_an_earlier_dubs_units() -> None:
+    row = {"id": 0, "verify_flag": "low_similarity", "assemble_flag": "overflow",
+           "duration_flag": "short", "combined_factor": 2.1, "completeness_flags": ["num_loss"]}
+    rep = {"assemble": {"subs_only": True}, "mux": {"tracks": {"dub": False}}, "segments": [row]}
+    assert [o["reasons"] for o in runreport.summarize_offenders(rep)] == [["complete:num_loss"]]
+    rep["mux"]["tracks"]["dub"] = True                     # the export carries that dub again
+    assert runreport.summarize_offenders(rep)[0]["reasons"] == [
+        "verify:low_similarity", "assemble:overflow", "duration:short", "complete:num_loss",
+        "speed:2.10"]
 
 
 def test_a_subs_only_assemble_whose_mux_then_shipped_a_dub_is_not_subs_only() -> None:
