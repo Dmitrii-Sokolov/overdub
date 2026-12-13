@@ -71,6 +71,8 @@ Measured 2026-08-07: `IOMCDpzpNaQ` (617 s of audio) recorded `work_sec` of **6.8
 10th video of a warm 10-video sweep), then **238.2 s**, **32.7 s** and **22.4 s** on three later
 decodes of the same file. At batch level the same day: transcribe summed 151.2 s on the baseline
 and 539.3 s on a re-run of the same ten videos.
+Those `work_sec` figures predate OVD-16, and until it the first video of a worker process carried the
+Parakeet model load in its `work_sec`; since OVD-16 the load is `model_load_sec` beside it.
 
 Ruled OUT: a busy card (clocks and power measured healthy under load, DECISIONS 2026-08-07) and
 a changed input (`vad_speech_sec` identical to 0.1 s on all ten, so the VAD saw the same audio).
