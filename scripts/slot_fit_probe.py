@@ -172,7 +172,8 @@ def main(argv: list[str] | None = None) -> int:
     print(f"hole {hole:.1f} s of {speech:.1f} s speech · over-run {over:.1f} s · "
           f"hole/over {hole / over if over else float('inf'):.3f}")
     print(f"left out, audio never placed ({'/'.join(_LOST)}): {len(lost_units)} units in "
-          f"{lost_videos} videos, {sum(u['speech'] for u in lost_units):.1f} s speech")
+          f"{lost_videos} videos, {sum(u['speech'] for u in lost_units):.1f} s speech, "
+          f"{sum(max(0.0, u['raw_sec'] - u['slot_sec']) for u in lost_units):.1f} s over-run")
     print("skipped videos: "
           + (", ".join(f"{k} {v}" for k, v in sorted(skipped.items())) or "none"))
     print(f"stamp check (n_sped, n_stretched vs units with audio): {n_stamp_mismatch} of "

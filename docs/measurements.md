@@ -1103,15 +1103,14 @@ with the 2026-08-01 one above.**
 - Per-video medians of `raw/slot`: p10 0.718 · p50 0.883 · p90 1.060.
 - Left out: 10356 units in 21 videos whose audio never reached the dub (`assemble_flag`
   `assemble_error` / `missing_audio`, `placed_sec` 0), 102735.7 s of speech; 15 of those videos
-  lost every unit. Counted in, they would read as hole and put it at 10.65%: a missing-audio
-  defect, not a fit figure.
-- Concentration: the top 10% of videos by hole hold 82.7% of the hole seconds, by over-run 69.5%
-  of the over-run. Three videos of 5-6 h of speech each (`x4hLyM_aGhM`, `4G8Ov9ZN6Rs`,
-  `bIEivGo2Ybw`) hold 26.5% of the hole at ~26% of their own speech (`4G8Ov9ZN6Rs`: `raw/slot`
-  median 0.444, 94.1% of units on the floor). Hole over 5% of speech in 91 of 848 videos, over 1%
-  in 306; over-run exceeds hole in 498.
+  lost every unit. Counted in, as the hole definition read literally does, they put the hole at
+  161395.7 s (58660.0 + 102735.7) of 1515341.1 s of speech, 10.65%, against 39191.3 s
+  (39066.0 + 125.3) of over-run, ratio 4.12: a missing-audio defect, not a fit figure.
+- Spread: hole over 5% of speech in 91 of 848 videos, over 1% in 306. The worst three are long
+  videos at ~26% each (`x4hLyM_aGhM`, `4G8Ov9ZN6Rs`, `bIEivGo2Ybw`; `4G8Ov9ZN6Rs`: `raw/slot`
+  median 0.444, 94.1% of units on the floor).
 - Grouping check against the report's own stamps (`n_sped`, `n_stretched`): 1 of 848 videos
-  disagrees (`MnF2Fq_VnzA`: its `n_stretched` counts two of its lost units).
+  disagrees (`MnF2Fq_VnzA`: `n_stretched` 16, counted 14, 5 lost units).
 
 Hole 58660.0 s against over-run 39066.0 s over the corpus, ratio 1.50.
 
