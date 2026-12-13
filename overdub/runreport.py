@@ -448,12 +448,26 @@ def _build_run_report(work, cfg):
         pronounce_block = {"n_distinct": None, "n_fallback": None,
                            "n_letters": None, "n_invented": None, "n_cmudict": None}
 
+    # --- assemble / mux (straight copies, null when the stage never ran) -----
+    ar = report.get("assemble") if isinstance(report, dict) else None
+    ar = ar if isinstance(ar, dict) else {}
+    mr = report.get("mux") if isinstance(report, dict) else None
+    mr = mr if isinstance(mr, dict) else {}
+    mux_tracks = mr.get("tracks") if isinstance(mr.get("tracks"), dict) else None
+    # A --subs-only run: assemble wrote the subtitles in that mode AND the mux after it shipped no
+    # dub. The mux half is what the export carries: an ordinary `--only mux` over a dub_ru.wav the
+    # subtitle-only run left behind ships that dub under the same assemble stamp.
+    subs_only = ar.get("subs_only") is True and (mux_tracks or {}).get("dub") is False
+
     # --- verify (rollup copied; by_type recomputed over UNIT leaders) --------
-    vr = report.get("verify") if isinstance(report, dict) else None
-    vr = vr if isinstance(vr, dict) else {}
+    # A --subs-only export carries no dub, and no verify ran for it: whatever verify left in
+    # report.json judged the audio of an earlier dub. Its rollup reads as not heard, round-trip
+    # off, the way a run with verify_roundtrip off does.
+    vr = report.get("verify") if isinstance(report, dict) and not subs_only else None
+    vr = vr if isinstance(vr, dict) else ({"roundtrip": False} if subs_only else {})
     leaders = _unit_leaders(report)
     v_by_type = {k: 0 for k in _VERIFY_FLAGS}
-    for lead in leaders:
+    for lead in ([] if subs_only else leaders):
         vf = lead.get("verify_flag")
         if vf:                                              # None/absent = a clean unit; a flag
             v_by_type[vf if vf in v_by_type else "unknown"] += 1   # outside the vocab never vanishes
@@ -499,12 +513,6 @@ def _build_run_report(work, cfg):
     completeness["n_actionable"] = n_comp_actionable
     completeness["n_advisory"] = max(completeness["n_flagged"] - n_comp_actionable, 0)
 
-    # --- assemble / mux (straight copies, null when the stage never ran) -----
-    ar = report.get("assemble") if isinstance(report, dict) else None
-    ar = ar if isinstance(ar, dict) else {}
-    mr = report.get("mux") if isinstance(report, dict) else None
-    mr = mr if isinstance(mr, dict) else {}
-
     # --- speed distribution over UNIT leaders (combined_factor) --------------
     # Only ASSEMBLED units carry a speed factor; before assemble runs none do. Skip those
     # rather than fabricating 1.0 — a fabricated 1.0 reads as "assembled, zero compression",
@@ -536,7 +544,6 @@ def _build_run_report(work, cfg):
     n_assemble_flagged = sum(1 for lead in leaders if lead.get("assemble_flag"))
     # A --subs-only run ships no dub, so no unit was placed in it: speed offenders and assemble
     # flags left in report.json by an earlier assemble describe a dub this export does not carry.
-    subs_only = ar.get("subs_only") is True
     if subs_only:
         n_over = n_assemble_flagged = 0
     flags_total = (n_failed + v_n_flagged + completeness["n_flagged"] + n_assemble_flagged
@@ -566,7 +573,6 @@ def _build_run_report(work, cfg):
     # here, so a reader tests truthiness, not `is True`. A --subs-only run shipped without a dub
     # by design: its `no_dub` is the result asked for, not a degradation, and is left out, while
     # a subtitle track it lacks is listed as for any run.
-    mux_tracks = mr.get("tracks") if isinstance(mr.get("tracks"), dict) else None
     width, height, height_source = work.source_size()
     degraded = []
     if ar.get("degraded"):

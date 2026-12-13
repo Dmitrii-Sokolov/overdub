@@ -1313,6 +1313,28 @@ def test_a_subs_only_run_ignores_speed_and_assemble_flags_of_an_earlier_dub() ->
     assert run["speed"]["n_over_1_8"] == 0 and run["needs_triage"] is False, run
 
 
+def test_a_subs_only_run_ignores_the_verify_record_of_an_earlier_dub() -> None:
+    # verify judged the audio of a dub this export does not carry, and no verify ran for it
+    stale = _clean_report()
+    stale["segments"][0]["verify_flag"] = "low_similarity"
+    stale["verify"].update(n_flagged=1, roundtrip=True)
+    with tempfile.TemporaryDirectory() as d:
+        run = _subs_only_run(d, report_extra={"segments": stale["segments"],
+                                              "verify": stale["verify"]})
+    assert run["verify"]["n_flagged"] == 0 and run["verify"]["roundtrip"] is False, run["verify"]
+    assert run["flags_actionable"] == 0 and run["needs_triage"] is False, run
+
+
+def test_a_subs_only_assemble_whose_mux_then_shipped_a_dub_is_not_subs_only() -> None:
+    # an ordinary `--only mux` over the dub_ru.wav a subtitle-only run left behind: the export
+    # carries a dub under the subtitle-only assemble stamp, and the report follows the export
+    with tempfile.TemporaryDirectory() as d:
+        run = _subs_only_run(d, tracks={"dub": True, "en_srt": True, "ru_srt": True})
+    assert run["subs_only"] is False and run["degraded"] == [], run
+    assert not queueview.render_run_report(run, []).splitlines()[0].endswith(
+        "[subtitles only, no dub]")
+
+
 def test_a_dubbed_or_degraded_run_is_not_subs_only() -> None:
     with tempfile.TemporaryDirectory() as d:
         dubbed = runreport.build_run_report(
