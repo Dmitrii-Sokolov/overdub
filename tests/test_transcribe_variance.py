@@ -132,6 +132,29 @@ def test_settle_on_the_clock_ignores_a_memory_baseline_but_not_a_boost() -> None
     assert v["busy"] and v["sm_clock"] == 210
 
 
+def test_a_video_the_pass_did_not_finish_is_failed_not_the_previous_pass() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        done = {"stages": {"transcribe": 3.0},
+                "detail": {"transcribe": {"work_sec": 2.5, "vad_sec": 1.5, "decode_sec": 1.0}}}
+        for vid in ("ok", "broken", "half"):
+            (root / vid).mkdir()
+            (root / vid / "source.wav").write_bytes(b"\0" * 32000)
+            (root / vid / "timings.json").write_text(json.dumps(done), encoding="utf-8")
+        tv.clear_pass_records(root, ["ok", "broken", "half"])
+        # The next pass finishes "ok", writes a stage-less record for "half", nothing for "broken".
+        (root / "ok" / "timings.json").write_text(
+            json.dumps({**done, "stages": {"transcribe": 4.0}}), encoding="utf-8")
+        (root / "half" / "timings.json").write_text(json.dumps({"stages": {"download": 1.0}}),
+                                                    encoding="utf-8")
+        per = tv.collect_pass(root, ["ok", "broken", "half"])
+    assert per["ok"]["stage_sec"] == 4.0 and per["ok"]["decode_sec"] == 1.0
+    assert "timings.json" in per["broken"]["failed"] and "stage_sec" not in per["broken"]
+    assert "transcribe" in per["half"]["failed"]
+    report = tv.report({"pass": {"passes": [{"exit": 1, "wall_sec": 9.0, "videos": per}]}})
+    assert any("broken" in ln and "FAILED" in ln for ln in report.splitlines())
+
+
 class _WorkerStarted(Exception):
     pass
 

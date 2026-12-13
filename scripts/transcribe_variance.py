@@ -331,6 +331,37 @@ def load_child(mb: int) -> int:
 
 # ---------------------------------------------------------------- the pass
 
+_PASS_FIELDS = ("work_sec", "model_load_sec", "vad_sec", "decode_sec", "hole_reread_sec",
+                "worker_n_words", "vad_speech_sec")
+
+
+def clear_pass_records(root: Path, ids: list[str]) -> None:
+    """Delete each scratch workdir's timings.json before a pass, so that what is read after it can
+    only have been written by that pass: a video the pass did not finish has none."""
+    for vid in ids:
+        (root / vid / "timings.json").unlink(missing_ok=True)
+
+
+def collect_pass(root: Path, ids: list[str]) -> dict:
+    """{id: the transcribe split} after a pass, or {id: {"failed": why}} for a video the pass left
+    without a transcribe entry in its timings.json."""
+    per = {}
+    for vid in ids:
+        audio = round((root / vid / "source.wav").stat().st_size / 32000.0, 1)
+        try:
+            doc = json.loads((root / vid / "timings.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError) as e:
+            per[vid] = {"failed": f"no timings.json ({type(e).__name__})", "audio_sec": audio}
+            continue
+        stage = (doc.get("stages") or {}).get("transcribe")
+        d = (doc.get("detail") or {}).get("transcribe")
+        if stage is None or not isinstance(d, dict):
+            per[vid] = {"failed": "no transcribe entry in timings.json", "audio_sec": audio}
+            continue
+        per[vid] = {"stage_sec": stage, **{f: d.get(f) for f in _PASS_FIELDS},
+                    "audio_sec": audio}
+    return per
+
 def run_pass(args, out: Path) -> dict:
     ids = ([s.strip() for s in args.pass_ids.split(",") if s.strip()] if args.pass_ids
            else pick_pass_ids(args.source_work, args.pass_n, first=args.wav.parent.name))
@@ -354,18 +385,11 @@ def run_pass(args, out: Path) -> dict:
         guard = host_guard.require_idle(allow_busy=args.allow_busy_gpu)
         argv = [str(args.asr_python), "-X", "utf8", "-m", "overdub", "--batch", str(queue),
                 "--only", "transcribe", "--config", str(cfg)] + (["--force"] if k else [])
+        clear_pass_records(root, ids)
         t0 = time.perf_counter()
         code = subprocess.run(argv, cwd=ROOT).returncode
         wall = time.perf_counter() - t0
-        per = {}
-        for vid in ids:
-            doc = json.loads((root / vid / "timings.json").read_text(encoding="utf-8"))
-            d = doc.get("detail", {}).get("transcribe", {})
-            per[vid] = {"stage_sec": doc.get("stages", {}).get("transcribe"),
-                        **{f: d.get(f) for f in ("work_sec", "model_load_sec", "vad_sec",
-                                                 "decode_sec", "hole_reread_sec",
-                                                 "worker_n_words", "vad_speech_sec")},
-                        "audio_sec": round((root / vid / "source.wav").stat().st_size / 32000.0, 1)}
+        per = collect_pass(root, ids)
         passes.append({"exit": code, "wall_sec": round(wall, 1), "guard": guard, "videos": per})
         print(f"[pass {k + 1}] exit {code}, {wall:.1f}s", file=sys.stderr)
     return {"ids": ids, "passes": passes}
@@ -399,6 +423,9 @@ def report(summary: dict) -> str:
     for k, p in enumerate((summary.get("pass") or {}).get("passes", []), 1):
         lines.append(f"[pass {k}] exit {p['exit']}  wall {p['wall_sec']}s")
         for vid, v in p["videos"].items():
+            if "failed" in v:
+                lines.append(f"        {vid}  {v['audio_sec']:7.1f}s audio  FAILED: {v['failed']}")
+                continue
             lines.append(f"        {vid}  {v['audio_sec']:7.1f}s audio  stage {v['stage_sec']}  "
                          f"load {v['model_load_sec']}  vad {v['vad_sec']}  "
                          f"decode {v['decode_sec']}  holes {v['hole_reread_sec']}")
