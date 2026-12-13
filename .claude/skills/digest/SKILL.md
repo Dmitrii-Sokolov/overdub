@@ -122,7 +122,9 @@ the lines under the digest use it, and so does the source list of a digest of se
 4. **Read** every transcript and every text in full, paging with `offset`/`limit` where needed.
    - A transcript's header gives the title, duration, speakers, channel, publication date,
      popularity and link; the description and chapters follow it. A transcript that says
-     `_No speech detected._` drops out and is named in the final report.
+     `_No speech detected._` drops out and is named in the final report, unless it belongs to a
+     local video file whose frames step below returns frames (slides under music): that source
+     stays and is digested from its frames alone.
    - Pasted text is already here. A `.txt` or `.md` file is read with Read.
    - A `.pdf` is read with Read, never with `pdftotext` or another outside tool. Read without
      `pages` returns a PDF of up to 10 pages whole; a longer one comes back as pages 1–10 with a
@@ -143,8 +145,6 @@ the lines under the digest use it, and so does the source list of a digest of se
      `[§ …]`, are its Markdown headings (lines opening with `#`), in a file, in pasted text or in
      the article as WebFetch returns it; such a text without them gets no place marks.
 
-   If no transcript and no text remain, write no digest.
-
    **Frames of a local video.** What a talk shows and does not say (a slide, code, a chart on
    screen) is read off its frames. Every local media file gets this step, the ones with a
    YouTube id in their name included; a YouTube URL and a media URL off YouTube do not, their
@@ -161,14 +161,17 @@ the lines under the digest use it, and so does the source list of a digest of se
    - `frames.json` in that folder lists them: `t_sec`, `clock`, `file`, `score` (`null` for a
      grid frame). Read the files it lists with Read, not every JPEG in the folder: an earlier run
      into the same folder may have left others.
-   - An empty list means the file has no picture (audio only, or a cover image alone): the step
-     is skipped for it. An error exit (no ffmpeg) goes into the final report, and the digest is
-     written from the speech alone.
+   - An empty list with exit code 0 means the file has no picture (audio only, or a cover image
+     alone): the step is skipped for it. A frame ffmpeg could not cut is left out with a `[warn]`,
+     the rest are kept. An error exit (no ffmpeg, or a video stream that gave no frame at all)
+     goes into the final report, and that source is digested from its speech alone.
    - Who reads them: with a single input, this session reads the frames itself. With several,
      one `Agent` per file with frames, the same model, given the folder; it returns one text note
      per frame, opening with the frame's `clock`: what is on screen that the reader needs, text
      on a slide written out. No outside vision service is used.
    - The frames stay in the scratchpad: never copied to `work/` or `digests/`.
+
+   If no transcript, no text and no frames remain, write no digest.
 5. **Apply the prompt** in `prompt.md` beside this file, treating the transcripts and texts as the
    attached text. Read `prompt.md` fresh each run: it is the one place the wording lives. Today's
    date comes from the session environment. Speaker labels are navigation, not content: the digest
@@ -183,7 +186,10 @@ the lines under the digest use it, and so does the source list of a digest of se
    A working list kept only in the head is how a grouped digest loses ideas without anyone seeing.
    When the transcripts and texts together will not fit in the session, give each to its own
    `Agent` to write that file and return its path with the claims and forecasts worth checking;
-   the grouping, the checks of step 6 and the reconciliation happen here, once.
+   the grouping, the checks of step 6 and the reconciliation happen here, once. A source with
+   frames hands its `Agent` the frame notes of step 4 with its transcript (the notes the frames
+   `Agent` returned, or, when this session read the frames, notes it writes the same way), and
+   the `Agent` puts them into the file as `кадр` lines in their place in time.
 6. **The checks use WebSearch**, within the prompt's cap. A check line carries a link only when a
    search was actually run for it; otherwise it says «(по памяти)».
    A claim about biological or chemical weapons is never searched: its check is written from
