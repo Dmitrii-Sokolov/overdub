@@ -334,6 +334,29 @@ def test_a_failing_or_missing_ffprobe_costs_the_metadata_with_one_warning() -> N
         assert out.count("[warn]") == 1 and says in out, (says, out)
 
 
+def test_chapters_are_counted_from_the_start_of_the_audio_track() -> None:
+    # An mp4 whose audio starts 4.976 s into the container (shaped as ffprobe printed one built
+    # with -itsoffset 5): its wav, and so every sentence time, starts at the audio's first sample.
+    data = {"streams": [{"start_time": "4.976009"}],
+            "chapters": [{"start_time": "0.000000", "tags": {"title": "До звука"}},
+                         {"start_time": "64.976009", "tags": {"title": "Главное"}},
+                         {"start_time": "N/A", "tags": {"title": "Битая"}}],
+            "format": {"start_time": "0.000000", "tags": {"title": "T"}}}
+    tags, chapters = transcribefile.meta_from_probe(data)
+    assert tags == {"title": "T"}, tags
+    assert [float(c["start_time"]) for c in chapters[:2]] == [0.0, 60.0], chapters
+    sents = [{"id": 0, "text": "Opening.", "start": 1.0, "end": 2.0},
+             {"id": 1, "text": "Main.", "start": 60.2, "end": 62.0}]
+    doc = transcribefile.render(sents, source=Path("a.mp4"), asr_key="k", tags=tags,
+                                chapters=chapters)
+    assert "### [0:00] До звука\n\n**[0:01]** Opening." in doc, doc
+    assert "**[0:01]** Opening.\n\n### [1:00] Главное\n\n**[1:00]** Main." in doc, doc
+    assert "Битая" not in doc, doc
+    # no audio stream, or one with no start: the container clock is the wav clock
+    assert transcribefile.meta_from_probe({"chapters": data["chapters"][:1]})[1] == \
+        [{"start_time": "0.0", "tags": {"title": "До звука"}}]
+
+
 def test_the_real_probe_reports_a_missing_ffprobe_as_none() -> None:
     from overdub.stages import download
 

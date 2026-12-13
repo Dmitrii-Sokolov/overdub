@@ -186,9 +186,35 @@ def render(sentences: list[dict], *, source: Path, asr_key: str,
     return "\n".join(head + ["\n".join(f"{line}\n" for line in body)])
 
 
+def meta_from_probe(data: dict) -> tuple[dict, list]:
+    """ffprobe's JSON → (format tags, chapters), the chapters moved onto the wav's timeline.
+
+    A chapter's `start_time` is on the container's clock, but the extracted wav starts at the
+    first sample of the audio track it was cut from (`-map 0:a:0`), and every sentence time
+    counts from there. A track that starts late — an mp4 edit list, a broadcast .ts — would put
+    each heading that many seconds off its sentence, so the track's own `start_time` is taken
+    off every chapter. A chapter that begins before the audio does lands at 0. A negative track
+    start (an AAC encoder's priming, -0.023 s) is taken off too: the extraction keeps those
+    samples, so a tone at 1.000 s of such a file sat at 1.023 s of its wav (measured 2026-12-13)."""
+    streams = data.get("streams") or [{}]
+    try:
+        offset = float(streams[0].get("start_time"))
+    except (TypeError, ValueError):
+        offset = 0.0
+    chapters = []
+    for c in data.get("chapters") or []:
+        try:
+            start = round(max(0.0, float(c.get("start_time")) - offset), 6)
+            c = {**c, "start_time": str(start)}
+        except (TypeError, ValueError, AttributeError):
+            pass                                # chapter_marks skips what does not parse
+        chapters.append(c)
+    return (data.get("format") or {}).get("tags") or {}, chapters
+
+
 def probe_meta(src: Path) -> tuple[dict, list] | None:
-    """(format tags, chapters) of a media file, as ffprobe reports them; None when there is no
-    ffprobe. Any other failure raises, and the caller turns it into a warning.
+    """(format tags, chapters) of a media file, read by ffprobe (meta_from_probe); None when
+    there is no ffprobe. Any other failure raises, and the caller turns it into a warning.
 
     utf-8 is named rather than left to `text=True`, which decodes with the Windows codepage and
     turns a Cyrillic title into mojibake."""
@@ -198,13 +224,13 @@ def probe_meta(src: Path) -> tuple[dict, list] | None:
         exe = _tool_exe("ffprobe")
     except RuntimeError:
         return None
-    r = subprocess.run([exe, "-v", "error", "-show_format", "-show_chapters", "-of", "json",
-                        str(src)], capture_output=True, encoding="utf-8", errors="replace",
-                       timeout=60)
+    r = subprocess.run([exe, "-v", "error", "-show_format", "-show_chapters",
+                        "-select_streams", "a:0", "-show_entries", "stream=start_time",
+                        "-of", "json", str(src)],
+                       capture_output=True, encoding="utf-8", errors="replace", timeout=60)
     if r.returncode:
         raise RuntimeError(f"ffprobe exit {r.returncode}: {r.stderr.strip()[:200]}")
-    data = json.loads(r.stdout or "{}")
-    return (data.get("format") or {}).get("tags") or {}, data.get("chapters") or []
+    return meta_from_probe(json.loads(r.stdout or "{}"))
 
 
 def _container_meta(src: Path, probe) -> tuple[dict, list]:
