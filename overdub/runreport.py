@@ -76,8 +76,9 @@ _HOLE_TRIAGE_SEC = 30.0
 # Russian word ("1,000" → "тысячу", "3D" → "трёхмерный") or an ASR garble the translator
 # corrected ("Claude 35 Sonic" → "Claude 3.5 Sonnet"). It alone sent 79 of 198 videos to triage.
 # entity_loss was the original member and its DETECTOR is gone as of 2026-08-01 (DECISIONS):
-# demoting it was not enough, because an advisory flag still costs a line in every offenders
-# list and an embedded player on the listen page — 1179 of 1186 units on the 19-video batch.
+# demoting it was not enough, because an advisory flag still cost a line in every offenders
+# list and, then, an embedded player on the listen page — 1179 of 1186 units on the 19-video
+# batch.
 # The NAME stays in this set as a tombstone and must not be removed: every report.json written
 # before that date still carries per-sentence entity_loss flags, and this set is subtractive
 # (`flags - _ADVISORY_COMPLETENESS`), so dropping the name would silently promote a dead flag to

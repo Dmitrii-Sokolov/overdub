@@ -255,8 +255,8 @@ def test_a_mux_without_a_dub_deletes_nothing(monkeypatch) -> None:
         MuxStage().run(ctx)
         assert ctx.work.output.exists()
         assert _present(ctx.work) == ["source.mkv", "source.wav", "source_bed.wav", "segments"]
-        # the mux stamps report.json, and any report makes the workdir a "run"; what the queue
-        # page tells "pending" from "transcribed" by is source.mkv, and that is still here
+        # the mux stamps report.json, and any report makes the workdir a "run"; what the run
+        # report tells "pending" from "transcribed" by is source.mkv, and that is still here
         ctx.work.report.unlink()
         assert queueview.classify_workdir(ctx.work) == "pending"
 

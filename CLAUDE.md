@@ -243,7 +243,7 @@ diverge from it.
   and which records no unrecovered speech span (a whisper run records no hole
   data and is judged on its transcript alone). It keeps its `degraded` list, gets
   `no_speech: true` and `needs_triage: false`, and the batch summary and the
-  queue page count it in a line of its own, «без речи», outside the triage list.
+  text digest count it in a line of its own, «без речи», outside the triage list.
   One more reason (`low_resolution_360p`), a hole of any length or an absent
   transcript keeps the flag. The same decision put a threshold on unrecovered
   speech: holes set `needs_triage` from 30 s summed over the video

@@ -15,8 +15,7 @@ a procedure that will be wrong here first.
 
 ## Pipeline
 
-1. **Download** — `yt-dlp` fetches the video (audio-only under `--transcribe-only`). A thumbnail
-   rides along with the fetch and is scaled to `work/<id>/thumb.jpg` for the report pages.
+1. **Download** — `yt-dlp` fetches the video (audio-only under `--transcribe-only`).
 2. **Transcribe** — Parakeet-TDT 0.6b v3 (NVIDIA NeMo) produces the English transcript with word
    timestamps; words are re-assembled into sentences with `[start, end]`. The sentence is the unit
    of translation, synthesis and sync. It runs in `.venv-parakeet` as a subprocess worker and
@@ -119,8 +118,7 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   refuse on such a workdir: `verify` alone has no unit wavs to read, they exist only between
   `synthesize` and `mux` of a rebuild (inside one it is skipped over units that come out as it
   last judged them, unless `--force` is added), and `mux` without a `dub_ru.wav` would replace
-  the only copy of the dub. On the queue page a flagged unit of such a video has no player: the
-  card says from which time to listen to it in `output.mkv`.
+  the only copy of the dub.
   `clean_after_mux = false` keeps the binaries.
 - **A batch runs stage-major**: every video through `download`, then every video through
   `transcribe`, and so on, so each model loads once per BATCH instead of once per video. The trade
@@ -144,19 +142,11 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
 
 ```powershell
 .venv-asr\Scripts\python.exe -X utf8 scripts\run_report.py --queue queue.txt    # text digest
-.venv-asr\Scripts\python.exe -X utf8 scripts\queue_report.py --queue queue.txt  # the queue page
 ```
 
 - `work/<id>/run.json` is the per-run rollup (timings/RTF, flag counts by type, speed distribution,
   `needs_triage`); `work/<id>/report.json` is the raw record behind it. For a batch the CLI also
   prints a sweep after the summary.
-- `queue_report.py` writes **one page per queue**, `work/queue-report.html`: a card per video, and —
-  once a queue is (partly) dubbed — the batch-table rows, the flagged units with
-  an inline audio player each (expected vs whisper-heard, click to listen) and the source-anomaly
-  block. Row order is the queue's, never sorted. Audio is base64-embedded by default; `--link`
-  keeps the page small but ties it to this machine. **A published copy built with `--link` shows
-  silent players by design: dub audio is never uploaded** (narrator rights, DECISIONS). The output
-  is a body fragment, so it publishes as a Claude Artifact unchanged and still opens locally.
 - **Two clocks per stage, and they answer different questions — do not sum them.** `timings.json`
   keeps `stages[x]` (the wall clock including the model load, i.e. what the run cost) and
   `detail[x]` (what the stage measured about ITSELF). `run.json.timings` publishes `rtf` off the
@@ -345,7 +335,7 @@ where what is load-bearing rather than cosmetic is collection scope — `testpat
 **The suite size is not written down anywhere on purpose** (the rule and its rationale are in
 CLAUDE.md, "Tests"). The run is the only answer, and `--collect-only -q` gives it without executing
 anything. Every file also stays directly runnable and prints its own summary
-(`python -X utf8 tests\test_queue_report.py`); both entry points work off the same
+(`python -X utf8 tests\test_runreport.py`); both entry points work off the same
 `sys.path.insert` preamble inside each test file, and there is deliberately no `pythonpath` in the
 ini, because a second mechanism could silently diverge from the first.
 

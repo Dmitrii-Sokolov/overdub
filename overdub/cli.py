@@ -998,7 +998,7 @@ def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: 
             runs.append(r)
     if runs:
         # The shared layer owns this math (it used to be duplicated here, verbatim); the sweep and
-        # both report surfaces now print ONE set of numbers by construction. "pipeline work" and
+        # the text digest print ONE set of numbers by construction. "pipeline work" and
         # the H/M form for the same reason they changed there: raw seconds are unreadable, and the
         # figure is per-video stage walls without translate and with mux as clock time, never
         # the batch's elapsed time.

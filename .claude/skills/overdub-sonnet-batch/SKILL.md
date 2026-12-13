@@ -859,19 +859,6 @@ them by era:
 Do not read it off a stage-major row in `runs.jsonl` either: those mix fast-skip resumes in,
 which is how ×40-×140 rows appear there.
 
-**When the batch has flagged units, also offer the clickable page** — one HTML with an inline
-audio player per flagged unit (expected vs whisper-heard, click to listen), so the user can
-actually LISTEN instead of reading ids:
-
-```powershell
-.venv-asr\Scripts\python.exe -X utf8 scripts\queue_report.py --queue queue.txt
-```
-
-Writes `work/queue-report.html` (audio base64-embedded → portable, every player works; the
-videos needing a listen sit in the nav block at the top, in queue order — the page never
-re-sorts the queue). Mention the path in your summary. Skip it for a fully clean batch
-(nothing to listen to).
-
 ## Guardrails (the failure modes this skill exists to prevent)
 
 The queue-wide ones live in [`docs/queue-contract.md`](../../../docs/queue-contract.md) and bind

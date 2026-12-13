@@ -41,7 +41,7 @@ from the previous run is **not context for this one and never a question to put 
 - **The user named the SAME playlist, or named nothing at all** — keep the file and apply §2.
 
 **And it is never deleted at the end.** Promotion (§4) is the human trimming this file to the
-survivors, and the report scripts take it as `--queue queue.txt`.
+survivors, and the report script takes it as `--queue queue.txt`.
 
 If the user handed over a PLAYLIST rather than a list of videos, expand it — the queue is a list of
 videos, always — and record where it came from as the first line:
@@ -55,8 +55,8 @@ $pl = @(.venv-asr\Scripts\yt-dlp.exe --flat-playlist --print "%(id)s" <playlist-
 https://www.youtube.com/watch?v=...
 ```
 
-Only the first such line is read; the pipeline skips it as a comment (`queueview.queue_playlist`).
-The reports name it at the top and link the title.
+The pipeline and the report skip it as a comment; it is there for whoever reads the queue next
+(§2).
 
 **The id list comes from the QUEUE, never from a `work/` listing.** `<id>` is the 11-char YouTube
 id inside each URL. `$ytId` is the pattern of `overdub.workdir._YT_ID`, character for character —

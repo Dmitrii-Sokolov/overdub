@@ -6,10 +6,9 @@ is the DATA the overdub-sonnet-batch skill agent reads to write its Russian tria
 the script computes, the agent narrates.
 
 Read-only, and thin by design: queue parsing, workdir classification and the batch-table cells
-all come from overdub.runreport's shared data layer (collect_entries / batch_row /
-batch_totals), so this script and the triage HTML can never again disagree about the same bytes
-on disk (the queue-page merge). What is left here is the per-medium rendering: a dubbed video gets the
-full block, a transcript-only or promoted-but-untranslated workdir gets an honest state header
+all come from overdub.queueview's shared data layer (collect_entries / batch_row /
+batch_totals), the same one the CLI's batch summary prints from. What is left here is the
+rendering: a dubbed video gets the full block, a transcript-only or promoted-but-untranslated workdir gets an honest state header
 instead of the old misleading "run the pipeline first" note, and an argv path with nothing to
 report is a named skip, never a crash. The only non-zero exit is a usage error.
 
@@ -35,7 +34,7 @@ from overdub.config import Config                          # noqa: E402
 def _transcript_line(e: dict) -> str:
     """The one data line under a transcribed/pending header: sentence count + duration. The
     duration clause is DROPPED when unknown — never rendered as "None" — and a sub-minute video
-    reads "<1 min", mirroring the queue-page card. Cost is the point of both numbers: whether a
+    reads "<1 min". Cost is the point of both numbers: whether a
     video earns a dub is a question about length."""
     bits = [f"{e.get('n_sentences', 0)} sentences"]
     dur = e.get("duration_sec")
@@ -86,8 +85,7 @@ def main(argv: list[str] | None = None) -> int:
             runs.append(e["run"])
         elif kind == "transcribed":
             # An honest state header instead of the old "run the pipeline first" note, which
-            # told the operator to dub a video they had only asked to transcribe (the third
-            # divergence the queue-page merge names).
+            # told the operator to dub a video they had only asked to transcribe.
             blocks.append(f"### {e['vid']}  [transcribed — transcript only, no dub]\n"
                           + _transcript_line(e))
         elif kind == "pending":
@@ -110,9 +108,9 @@ def main(argv: list[str] | None = None) -> int:
         print(" | ".join(label for _key, label in queueview.BATCH_COLUMNS))
         for r in runs:
             row = queueview.batch_row(r)
-            # video/title/triage are the per-medium ends of the row: this digest truncates the
-            # title to 24 chars and prints yes/no where the HTML colours a cell. The ten data
-            # cells between them are printed verbatim — the cross-surface contract.
+            # video/title/triage are the rendered ends of the row: this digest truncates the
+            # title to 24 chars and prints yes/no. The ten data cells between them are printed
+            # verbatim.
             out = [row["video_id"], (row["title"] or "")[:24]]
             out += [text for _key, text in row["cells"]]
             out.append("yes" if row["needs_triage"] else "no")
@@ -139,7 +137,7 @@ def main(argv: list[str] | None = None) -> int:
 
     if skipped:
         # argv paths that are neither a run nor a transcript (typo'd path / audio-only fetch):
-        # named, never silently dropped — the same "skipped" semantics as the queue page.
+        # named, never silently dropped.
         print(f"\nskipped (nothing to report): {', '.join(skipped)}")
 
     return 0
