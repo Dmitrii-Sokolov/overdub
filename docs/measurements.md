@@ -661,18 +661,18 @@ of a video's `translation.json`, found in another folder's `translation.json` or
 | `0pe4xJbouhE` | 28 | `P03bQlczlK0` 5 |
 | `xatyxfEevZA` | 13 | `qrhPJNbRT-Q` 2 |
 
-The grooming count for `XCLODgdCmKA` was 405 and 206 lines; this rule finds 365 and 183, and how
-the first pair was counted is not recorded. None of the five large pairs shares its ENGLISH (0 to
-10 lines of 30+ characters), so the shared Russian is copied, and the 2026-10-28 contamination drew
-on `aR20FWCCjAs` and `bc6uFV9CJGg` as well as on `XCLODgdCmKA`: `Wo95ob_s_NI` shares 182 + 176 +
-155 lines with those three (a line held by two of them counted twice), against the 175 lines
-`length_short` sees. Which of `aR20FWCCjAs` and `bc6uFV9CJGg` gave
-lines and which took them is not settled here (OVD-89); both stand under 1.2% `length_short`. The
-two small videos were not read.
+The grooming count for `XCLODgdCmKA` was 405 and 206 lines; this rule finds 365 and 183, and the
+same comparison with no length floor finds 408 and 205 — the 30-character floor is the difference.
+None of the five large pairs shares its ENGLISH (0 to 10 lines of 30+ characters), only its
+Russian: `Wo95ob_s_NI` shares 182 + 176 + 155 lines with `XCLODgdCmKA`, `aR20FWCCjAs` and
+`bc6uFV9CJGg` (a line held by two of them counted twice), against the 175 lines `length_short`
+sees. Which side of the `aR20FWCCjAs` and `bc6uFV9CJGg` pairs copied is not settled here (OVD-89);
+both stand under 1.2% `length_short`.
 
-**Cost:** 3.0-3.6 s per build over those 1018 folders with the files in the OS cache; the first
-read of the day took 11.4 s, before the loop stopped resolving markup on lines without `[[`. The
-drain pays it once per video it builds.
+**Cost**, with the files in the OS cache: 3.0-3.6 s per build over those 1018 folders, against
+4.0 s before the loop stopped resolving markup on lines without `[[`. The one cold read, 11.4 s,
+was on that earlier loop; the shipped one has no cold figure. The drain pays it once per video it
+builds.
 
 ## Pronunciation and TTS input
 
