@@ -70,8 +70,8 @@ all that differs from stock. Lists: Claude, Claude Code, Anthropic plus title an
 `vLIDHi-1PVU` Designing, Code; `2YCaBqP8muw` Lesson, Effective, Deep, Dive, Fluency, Framework,
 Foundations, Course; `RyvXxApfHkk` the same without Effective. Audio: `vLIDHi-1PVU` fetched
 audio-only (723.3 s), the two others from `work-exp/parakeet/fixture/` (714.3 s, 380.6 s).
-Host: the guard read the card idle before every one of the 45 decodes (at most 1932 MiB,
-750 MHz); CPU load was not guarded.
+Host: the guard read the card idle at the start (1706 MiB, 900 MHz) and before every one of the
+45 decodes (at most 1932 MiB, 750 MHz); CPU load was not guarded.
 
 `claude` per decode, then `cloud` in any casing / capitalised; `clawd` and `claud` were 0 in
 every decode:
@@ -112,7 +112,15 @@ its gain beats the spread on at least one. alpha 0.5 passes (wins on `vLIDHi-1PV
 control: 4 words against a band of 2, `anthropics` → `Anthropics` twice and the comma after
 `LLMs` dropped. On `RyvXxApfHkk` no list branch moved `claude` (4 of 4 in every decode), and the
 counts of the other list words stayed as stock's on all three videos, except `anthropic` 3 → 4
-on `vLIDHi-1PVU` at alpha 2.0 (`Enthropic.` → `Anthropic.`).
+on `vLIDHi-1PVU` at alpha 2.0 (`Enthropic.` → `Anthropic.`). `claude` plus `cloud` is the same
+in every decode of a video (33, 36, 4), so every name gained is a `cloud` replaced, never a
+`Claude` inserted.
+
+**The verdict does not settle the alpha.** alpha 2.0 fails on `anthropics`, the list word in
+Parakeet's possessive without an apostrophe, which the mask does not catch (it strips `'s`, not
+a bare `s`). With that form masked as well, alpha 2.0's damage on `RyvXxApfHkk` is 2 against a
+band of 2 and it passes, with the largest summed gain; alpha 1.0's damage there drops from 1 to 0.
+The rule as coded names alpha 1.0; the choice between 1.0 and 2.0 turns on that one word.
 
 What the verdict does not say:
 
@@ -127,10 +135,13 @@ What the verdict does not say:
   stock outside the names is of the kind noise is made of: commas, a dropped "Uh,", `Talk` →
   `Can talk` (first decodes of stock and alpha 1.0 compared). The control itself is 11 words off stock at a band of 14,
   so the CUDA-graph switch is not told apart from process noise here.
-- **The decode is 4-5 times slower with any list**, CUDA graphs off: `decode_sec` stock against
-  the list branches, min-max over the decodes, 2.68-3.00 s against 12.11-23.45 s on
+- **The decode is 3.6-5.4 times slower with any list**, by the median `decode_sec` of alphas
+  0.5-2.0 against stock's: min-max over the decodes 2.68-3.00 s against 12.11-23.45 s on
   `vLIDHi-1PVU`, 2.71-2.97 against 10.16-19.05 on `2YCaBqP8muw`, 1.60-1.71 against 5.22-7.14 on
-  `RyvXxApfHkk`; model load excluded. Whether triton would keep the graphs was not measured.
+  `RyvXxApfHkk`; model load excluded. The span holds more than the graph-less decode: every
+  `transcribe` call with timestamps rebuilds the decoder, and with a list that rebuilds the
+  boosting tree too (NeMo logs reading it again after "Timestamps requested"). How the time
+  splits between the two, and whether triton would keep the graphs, was not measured.
 - Counts: whisper's 16 `Cloud` on `vLIDHi-1PVU` (2026-07-26, above) is the capitalised count;
   its `words.json` holds 36 `cloud` in any casing. Stock Parakeet on `2YCaBqP8muw` gave 29 / 7
   in all three decodes, against 30 / 6 from the worker on 2026-08-06.
