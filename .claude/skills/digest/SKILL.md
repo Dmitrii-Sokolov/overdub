@@ -40,14 +40,16 @@ the lines under the digest use it, and so does the source list of a digest of se
 
      The URL is media only when yt-dlp extracted it: a JSON line came back (the first one counts
      when several do), its `extractor` is neither `generic` nor `html5`, and its `webpage_url` is
-     on the host of the URL given, `www.` aside. A media URL is dropped and named in the final
-     report. Everything else is an article, read in step 4:
+     on the same site as the URL given: the same registrable domain, so a short link or a redirect
+     inside one site (`vm.tiktok.com` → `www.tiktok.com`) counts. A media URL is dropped and named
+     in the final report. Everything else is an article, read in step 4:
      - a failed extraction, whatever extractor its error names: `ERROR: [Substack] …` and the
        like come from text posts on Substack, Reddit or X;
      - `generic` and `html5`, the generic extractor's names for a direct file link and for a
        player embedded in the page: a page with its own audio reading (`https://sive.rs/hellyeah`)
        answers `html5`;
-     - another site's player embedded in the page, which answers with that site's `webpage_url`;
+     - another site's player embedded in the page, which answers with a `webpage_url` on that
+       site's domain;
      - the timeout.
    - A path to a `.txt`, `.md` or `.pdf` file is a text, read in step 4. One that does not exist, or
      is empty (zero bytes, or a text file with nothing but whitespace), is rejected: the final
