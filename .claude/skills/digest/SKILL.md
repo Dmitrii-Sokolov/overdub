@@ -127,7 +127,8 @@ the lines under the digest use it, and so does the source list of a digest of se
      For one text the slug comes from its title, else from its file name; pasted text with no
      title, and a digest of several sources, get a slug naming the topic. When that file exists
      already, the name gets `-2` (then `-3`, and so on); look with Glob right before the Write,
-     because Write overwrites without a word.
+     because Write overwrites without a word. Glob's `path` is the `digests` folder itself: from
+     the repo root Glob skips gitignored paths and finds nothing there.
 
    `digests/` is at the repo root, never under `work/`: a cleanup may empty `work/` at any moment,
    and a digest judged as of its date cannot be regenerated later.
