@@ -1085,6 +1085,36 @@ Diffuse, not a few broken units (worst half of 225 units hold 93% of it; typical
 it is the only evidence so far that this task has a real target. Do not generalise it to the
 batch.
 
+**The Silero corpus, measured 2026-12-13 (OVD-25)** by `scripts/slot_fit_probe.py` (its
+docstring is the runbook: what a unit is, what it leaves out, what it skips):
+
+    .venv-asr\Scripts\python.exe -X utf8 scripts\slot_fit_probe.py --root work
+
+Corpus: the 872 workdirs of `work/` whose `report.json` `assemble.synth_key` names `v5_5_ru`;
+`work-exp/` and `work-silero-v5/` not read. 848 measured, 24 skipped (15 lost every unit before
+the last, 8 have one unit only, 1 has a unit with no slot before the last). A unit is the rows of
+one `group_id`; the last unit of a video is out of every figure, its speech included. Hole =
+max(0, speech − `placed_sec`), speech being the unit's sentence spans in `translation.json`;
+over-run = max(0, `raw_sec` − `slot_sec`). **Both definitions are new: no figure here compares
+with the 2026-08-01 one above.**
+
+- Corpus, 105531 units: `raw/slot` p10 0.539 · p50 0.832 · p90 1.127; on the floor 35.2%;
+  `speed_factor` ≥ 1.3 3.5%, ≥ 1.8 0.7%; hole 4.15% of 1412605.3 s of speech; over-run 39066.0 s.
+- Per-video medians of `raw/slot`: p10 0.718 · p50 0.883 · p90 1.060.
+- Left out: 10356 units in 21 videos whose audio never reached the dub (`assemble_flag`
+  `assemble_error` / `missing_audio`, `placed_sec` 0), 102735.7 s of speech; 15 of those videos
+  lost every unit. Counted in, they would read as hole and put it at 10.65%: a missing-audio
+  defect, not a fit figure.
+- Concentration: the top 10% of videos by hole hold 82.7% of the hole seconds, by over-run 69.5%
+  of the over-run. Three videos of 5-6 h of speech each (`x4hLyM_aGhM`, `4G8Ov9ZN6Rs`,
+  `bIEivGo2Ybw`) hold 26.5% of the hole at ~26% of their own speech (`4G8Ov9ZN6Rs`: `raw/slot`
+  median 0.444, 94.1% of units on the floor). Hole over 5% of speech in 91 of 848 videos, over 1%
+  in 306; over-run exceeds hole in 498.
+- Grouping check against the report's own stamps (`n_sped`, `n_stretched`): 1 of 848 videos
+  disagrees (`MnF2Fq_VnzA`: its `n_stretched` counts two of its lost units).
+
+Hole 58660.0 s against over-run 39066.0 s over the corpus, ratio 1.50.
+
 ### Pre-synthesis bar on the compression factor, parked — `presynthesis-cf-bar` (OVD-50)
 
 PARKED 2026-07-27: a gate that flags units whose compression factor will exceed the 1.8 bar
