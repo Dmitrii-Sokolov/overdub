@@ -4,7 +4,7 @@ Run: .venv-asr/Scripts/python.exe -X utf8 tests/test_video_id.py   (or via pytes
 
 The id names the workdir, keys the queue's dedupe and is what the route skills address artifacts
 by, so one video reaching the pipeline under two spellings must come out as ONE id everywhere:
-`workdir.video_id` (the workdir, `cli._read_queue`), `queueview.queue_ids` (both report surfaces)
+`workdir.video_id` (the workdir, `cli._read_queue`), `queueview.queue_ids` (the run report)
 and the `$ids` block of docs/queue-contract.md (the route skills' gates). A shape only some of
 them know splits a video in two without an error anywhere.
 """
@@ -132,6 +132,14 @@ def test_queue_ids_reads_every_shape_as_the_same_video() -> None:
         assert queueview.queue_ids(_queue(d, URLS)) == [VID]
         for url in URLS:
             assert queueview.queue_ids(_queue(d, [url])) == [VID], url
+
+
+def test_queue_order_dedupes_but_keeps_first_position() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        q = _queue(d, ["https://youtu.be/vid00000001", "# comment", "",
+                       "https://www.youtube.com/watch?v=vid00000002",
+                       "https://www.youtube.com/watch?v=vid00000001"])
+        assert queueview.queue_ids(q) == ["vid00000001", "vid00000002"]
 
 
 def test_queueview_holds_no_pattern_of_its_own() -> None:

@@ -26,7 +26,6 @@ sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 import build_clean  # noqa: E402
-import queue_report  # noqa: E402
 from overdub import cli, queueview, runreport, timings  # noqa: E402
 from overdub.config import Config  # noqa: E402
 from overdub.pipeline import Context  # noqa: E402
@@ -190,15 +189,14 @@ def test_clean_doc_takes_its_header_from_the_single_format_sidecar() -> None:
             "Single Format", "Chan", "20240520"), doc
 
 
-def test_queue_reports_take_title_and_length_from_the_single_format_sidecar() -> None:
-    # A transcribed-only row has no run.json: its length and title come from the sidecar alone.
+def test_the_run_report_takes_the_length_from_the_single_format_sidecar() -> None:
+    # A transcribed-only row has no run.json: its length comes from the sidecar alone.
     with tempfile.TemporaryDirectory() as d:
         work = _b_workdir(Path(d))
         _sentences(work, 600.0)
         entries, _ = queueview.collect_entries(None, [work.root], Path(d))
         assert entries[0]["kind"] == "transcribed", entries[0]
         assert entries[0]["duration_sec"] == 630, entries[0]
-        assert queue_report._views(entries)[0]["title"] == "Single Format"
 
 
 if __name__ == "__main__":
