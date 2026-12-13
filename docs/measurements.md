@@ -747,6 +747,37 @@ killed it are the comment at that config key (`overdub/config.py`, the ONLY copy
 re-derive them here. It comes back onto the list only if units with genuinely long INTERNAL
 pauses start appearing — the condition it was the right mechanism for and never met.
 
+**Punctuation rule, before / after — OVD-11 `input-prosody`, measured 2026-12-13.** The rule
+(contract rule 10, «Punctuate for the ear»: a question keeps its `?`, a long sentence is split by
+commas, a dash for a pause, an ellipsis for a trail-off) on three videos translated after the
+2026-10-28 prompt change, each with `?` in the source and under `DEFAULT_CHUNK_CHARS`:
+`9ihdqQ2lJB4` (51 sentences, one speaker), `ghg9q7ptPtg` (79, two), `AxMzEQwPP5M` (70, four).
+"Before" is the shipped `work/<id>/translation.json` (drafts of 2026-12-07, 2026-12-11 and
+2026-11-13); "after" is ONE Sonnet run per video with the rule, in `work-exp/input-prosody/`,
+built by `scripts/build_translation.py`. One run per arm, so the translator's run-to-run spread is
+not separated from the rule's effect. All three are measured on `text_tts`:
+`?` kept — sentences with `?` in `src_en` that keep a `?`; pauses — `, — – … ; :` (and `...` as one
+mark) per 100 words; run — the longest stretch of words with none of `. , ! ? : ; … — –`, a hyphen
+inside a word not counting. No spaced ` - ` occurs in either arm.
+
+| video | `?` kept | pauses / 100 words | longest run, words | dashes | `text_tts` chars |
+|---|---|---|---|---|---|
+| `9ihdqQ2lJB4` | 9/9 → 9/9 | 11.4 → 15.4 | 18 → 17 | 0 → 26 | 5385 → 5238 |
+| `ghg9q7ptPtg` | 6/6 → 6/6 | 13.3 → 12.8 | 23 → 23 | 11 → 4 | 6832 → 6734 |
+| `AxMzEQwPP5M` | 8/8 → 8/8 | 9.7 → 10.5 | 13 → 13 | 6 → 4 | 2784 → 2813 |
+
+- The question half of the rule has nothing to fix on this sample: every source question was
+  already a question before it.
+- Density rose on one video only, and there the whole gain is 26 new dashes. On the other two it
+  moved by under one mark per 100 words in opposite directions, and the longest run did not move
+  on any video.
+- The ear sample is `work-exp/input-prosody/ab.mp3` (7:11): five windows of three consecutive ids
+  per video, each spoken «Было» then «Стало» by `scripts/narrate.py`. Windows were picked on
+  `src_en` alone — a window around each `?` sentence, then around the longest sentences, moved to
+  the nearest neighbour when it overlapped a chosen one or `narrate.py` refused either arm:
+  `9ihdqQ2lJB4` 0-2, 4-6, 9-11, 22-24, 26-28; `ghg9q7ptPtg` 10-12, 47-49, 51-53, 55-57, 59-61;
+  `AxMzEQwPP5M` 0-2, 16-18, 20-22, 35-37, 47-49. Its text is `ab.narration.txt` beside it.
+
 ### What `narrate.py` refuses before synthesis — `narrate-refusals` (OVD-51)
 
 **Measured 2026-12-08.** Silero `v5_5_ru`, voice `eugene` (`tts_voice`), through
