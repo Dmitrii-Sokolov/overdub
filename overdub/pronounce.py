@@ -397,6 +397,9 @@ def _cmudict_reading(low: str) -> str | None:
     return _from_phonemes(phones) if phones else None
 
 
+_SIBILANTS = ("с", "з", "ш", "ж", "ч", "щ", "ц")
+
+
 def _resolve(tok: str) -> tuple[str, str]:
     """(via, spoken) for one pass-6 token; precedence is the module contract."""
     low = tok.lower()
@@ -405,9 +408,12 @@ def _resolve(tok: str) -> tuple[str, str]:
     if low.endswith("s") and low[:-1] in WORDS:               # plural tail: iphones -> айфонс
         return "word", WORDS[low[:-1]] + "с"
     # possessive tail: Google's -> гуглс. CMUdict lists "google's" as a word of its own
-    # (г+угалз), which would give one name two readings inside one phrase.
+    # (г+угалз), which would give one name two readings inside one phrase. A reading that
+    # already ends in a sibilant takes no tail (Windows's -> виндовс, not виндовсс), as the
+    # possessives of PHRASES do.
     if low[-2:] in ("'s", "’s") and low[:-2] in WORDS:
-        return "word", WORDS[low[:-2]] + "с"
+        spoken = WORDS[low[:-2]]
+        return "word", spoken if spoken.endswith(_SIBILANTS) else spoken + "с"
     up = tok.upper().replace("'", "").replace("’", "")        # IT'S -> ITS for letter branches
     # plural-caps shape (GPUs/NPCs); stem >= 2 letters so "As"/"Is" stay ordinary words
     plural_caps = len(tok) > 2 and tok[:-1].isupper() and tok[-1] in "sS"

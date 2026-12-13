@@ -198,13 +198,20 @@ INNER_CAPITAL = {"iOS": "иос", "McDonald": "мкдоналд", "eBay": "эб�
 # all-caps token never reached the dictionary at all (LEAD -> эл-и-эй-ди)
 HOMOGRAPHS = {"record": "рекорд", "read": "рид", "lead": "лид"}
 
-# the possessive of a WORDS entry is the pinned reading + "с"; CMUdict lists the first three
-# as words of their own (г+угалз, майкроусофтс, +эпалз), a second reading of one name
+# the possessive of a WORDS entry whose reading ends in a vowel or a non-sibilant consonant is
+# the pinned reading + "с"; CMUdict lists the first three as words of their own (г+угалз,
+# майкроусофтс, +эпалз), a second reading of one name
 POSSESSIVES = {
     "Google": "гуглс", "Microsoft": "майкрософтс", "Apple": "эпплс",
     "NVIDIA": "энвидиас",    # all-caps: was letter-spelled as a plural-caps stem
     "Reddit": "р+еддитс",    # the stress mark of the pinned reading survives
     "record": "рекордс",
+}
+
+# a pinned reading that already ends in a sibilant takes no possessive tail: "виндовсс"
+# doubled the last consonant
+SIBILANT_POSSESSIVES = {
+    "Windows": "виндовс", "Linux": "линукс", "Netflix": "нетфликс", "Xbox": "иксбокс",
 }
 
 # every Latin token that occurs in the four corpus translation.json files (text_ru)
@@ -300,6 +307,7 @@ def test_the_possessive_of_a_pinned_word_keeps_the_pinned_reading():
             for tail in ("'s", "’s", "'S"):
                 assert _resolve(tok + tail) == ("word", spoken), \
                     f"{tok + tail!r} -> {_resolve(tok + tail)!r}"
+        assert not resolve_token(word).endswith(("с", "з", "ш", "ж", "ч", "щ", "ц"))
         assert resolve_token(word + "'s") == resolve_token(word) + "с"
     # one name, one reading inside one phrase — exact, because "гугл" is inside "гуглс"
     assert normalize_for_tts("У Google и у Google's продукта.") == "У гугл и у гуглс продукта."
@@ -307,6 +315,16 @@ def test_the_possessive_of_a_pinned_word_keeps_the_pinned_reading():
     # a word outside WORDS keeps its own route
     assert _resolve("man's") == ("cmudict", "мэнз")
     assert _resolve("IT's") == ("acronym", "ай-ти")
+
+
+def test_the_possessive_of_a_pinned_word_on_a_sibilant_takes_no_tail():
+    for word, spoken in SIBILANT_POSSESSIVES.items():
+        assert resolve_token(word) == spoken
+        for tok in (word, word.lower(), word.upper()):
+            for tail in ("'s", "’s", "'S"):
+                assert _resolve(tok + tail) == ("word", spoken), \
+                    f"{tok + tail!r} -> {_resolve(tok + tail)!r}"
+    assert normalize_for_tts("Windows's ядро и Linux's.") == "виндовс ядро и линукс."
 
 
 def test_stress_mark_sits_on_the_vowel_cmudict_stresses():
