@@ -1366,6 +1366,57 @@ is unknown — the same question `holes_unrecovered` leaves open above.
 The sidecar and ffprobe agree on the two files probed (`vx4PATD81cQ` 360, `0pe4xJbouhE` 480).
 None of the 984 workdirs with a sidecar has both sidecar names on disk.
 
+### Unit duration against the voice's rate — `babble-heuristic` (OVD-43)
+
+**Measured 2026-12-13** by `scripts/duration_flag_corpus.py` over every
+`work/<id>/segments/manifest.json` whose `synth_key` names `v5_5_ru` and `breaks=0` (683
+manifests, all of `work/`). The ratio is a unit's `duration` over `chars / rate + fixed`, with the
+rate of the unit's own voice from `overdub.tts._VOICE_RATE` (a formant variant takes its base
+voice's rate) and `+` not counted. `work-exp/` (21 such manifests, copies of `work/` videos run
+for experiments) and `work-silero-v5/` (5 manifests, one per voice, no `breaks=` in the key) were left
+out, so no video counts twice.
+
+- **92459 units of 664 videos**, 4 skipped (`synth_error`; no unit lacked a rate). Voices: eugene
+  66059, aidar 20391, eugene+formant=1.12 2945, xenia 2871, aidar+formant=1.12 167, eugene+formant=0.88
+  21, kseniya 3, aidar+formant=0.88 2.
+- **p0.1 0.878 · p1 0.911 · p50 1.025 · p99 1.593 · p99.9 1.882 · min 0.822 · max 2.544.**
+- **The long tail is the model's error on short units, not broken audio.** By unit length
+  (characters, p0.1 / p50 / p99.9 / max): 1-10 (3099 units) 0.977 / 1.472 / 2.373 / 2.544;
+  11-20 (1629) 0.918 / 1.173 / 1.935 / 1.975; 21-40 (4058) 0.867 / 1.073 / 1.857 / 1.942; 41-80
+  (7834) 0.856 / 1.047 / 1.654 / 1.962; 81+ (75839) 0.883 / 1.018 / 1.374 / 1.639. The fixed 163 ms
+  undercounts Silero's edge padding on a unit of a word or two — every unit above 2.0 has at most
+  15 characters, and "Я" alone is 16 of them. Above that, the outliers are units dense in sentence
+  breaks ("пи энд джи. Где пи энд джи? Вот так. Вот так. Так.", 1.962), where the voice pauses at
+  each mark. A flat upper bound inside the 1-10 tail would flag only interjections: at 0.85 / 2.0,
+  62 units (33 distinct texts, 36 videos), all of at most 15 characters.
+- **The shipped bounds** (`overdub/tts/__init__.py`): short below 0.85, long above 1.9 on units of
+  at least 11 characters. On this corpus they flag 14 units, 0.15 per 1000 — 4 short, 10 long.
+  Per side and length floor: long above 1.8 / 1.9 / 2.0 flags 30 / 10 / 0 units at 11+ characters,
+  12 / 4 / 0 at 21+; short below 0.85 / 0.86 / 0.87 flags 4 / 20 / 47.
+- The `presynthesis-cf-bar` figure (predicted/actual down to 0.715, i.e. actual/predicted 1.40) came
+  from the constant-rate predictor; the two-parameter model here puts p99.9 at 1.88, so the two
+  are not the same spread.
+
+The 14 flagged units; the 5 with a wav on disk were copied to `work-exp/duration-flag/` (index in
+`index.tsv` there), the other 9 manifests outlived their wavs:
+
+| unit | flag | ratio | text | wav |
+|---|---|---|---|---|
+| `H9AAnV59ddE` u619 | short | 0.822 | То есть они правда привязываются к... О | yes |
+| `h7PMmsUb5w0` u239 | short | 0.841 | Что ты имеешь в виду под «алгоритм не думает об этом»? | no |
+| `5t1vTLU7s40` u134 | short | 0.843 | придумать реакцию, которую хочешь вызвать, а потом придумать, как это сказать, да? | yes |
+| `krXjSmyLUC0` u234 | short | 0.845 | Кажется, был один конкретный низкополигональный случай, который мы рассматривали. | no |
+| `tNZnLkRBYA8` u3037 | long | 1.905 | Да. То есть, | yes |
+| `dORGO8kTc4U` u2035 | long | 1.917 | Ага. Круто. | no |
+| `Y_ZHGak4U-o` u1720 | long | 1.917 | Ага. Круто. | no |
+| `BwAV0L9wuUQ` u1294 | long | 1.925 | Нет? Что? Правда? | no |
+| `dORGO8kTc4U` u828 | long | 1.933 | кустом. кустом? кустом? ю-ви ноль плюс? Так. | no |
+| `bc6uFV9CJGg` u61 | long | 1.937 | скажешь когда. Да. Ну, | yes |
+| `dORGO8kTc4U` u657 | long | 1.942 | Ещё пара... о чёрт. Чёрт. | no |
+| `4G8Ov9ZN6Rs` u3361 | long | 1.952 | Нет. Ладно. | no |
+| `bIEivGo2Ybw` u640 | long | 1.962 | пи энд джи. Где пи энд джи? Вот так. Вот так. Так. | no |
+| `E4PHFnvMzFc` u1987 | long | 1.975 | Да. Вот сюда. | yes |
+
 ## Route E
 
 ### Diagnostics — `route-e-diagnostics` (OVD-24)
