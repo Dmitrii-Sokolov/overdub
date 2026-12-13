@@ -1267,6 +1267,89 @@ def test_a_run_that_needs_triage_is_listed_there_and_not_as_no_speech() -> None:
     assert queueview.render_run_report(run, []).splitlines()[0].endswith("[TRIAGE]")
 
 
+# --- --subs-only: no dub by design ------------------------------------------------
+def _subs_only_run(tmp, *, tracks=None, info=None, report_extra=None, sentences=None) -> dict:
+    """build_run_report over a --subs-only run: assemble stamped the mode, mux shipped both
+    subtitle tracks and no dub."""
+    report = {"assemble": {"subs_only": True, "wrote": ["en.srt", "ru.srt"]},
+              "mux": {"tracks": tracks or {"dub": False, "en_srt": True, "ru_srt": True}},
+              **(report_extra or {})}
+    work = _mkwork(tmp, report=report,
+                   translation=[{"id": i, "status": "ok"} for i in range(4)],
+                   sentences=sentences if sentences is not None else [
+                       {"id": i, "text": "Hi.", "start": i, "end": i + 1} for i in range(4)],
+                   timings={"stages": {"transcribe": 10.0},
+                            "detail": {"transcribe": {"holes_unrecovered": 0,
+                                                      "hole_sec_unrecovered": 0.0}}},
+                   info={"title": "Talk", "duration": 100.0, **(info or {})})
+    if info:
+        work.source_video.write_bytes(b"not a real container")
+    return runreport.build_run_report(work, _CFG)
+
+
+def test_a_subs_only_run_is_neither_degraded_nor_sent_to_triage() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        run = _subs_only_run(d)
+    assert run["subs_only"] is True
+    assert run["degraded"] == [], run["degraded"]       # no no_dub, no no_synthesis
+    assert run["needs_triage"] is False and run["no_speech"] is False, run
+
+
+def test_a_subs_only_run_still_lists_and_triages_its_other_reasons() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        run = _subs_only_run(d, info={"width": 640, "height": 360},
+                             tracks={"dub": False, "en_srt": True, "ru_srt": False})
+    assert run["degraded"] == ["no_ru_srt", "low_resolution_360p"], run["degraded"]
+    assert run["needs_triage"] is True and run["subs_only"] is True
+
+
+def test_a_subs_only_run_ignores_speed_and_assemble_flags_of_an_earlier_dub() -> None:
+    # report.json keeps the per-unit records of an assemble that built a dub before; this export
+    # carries no dub, so those offenders must not send it to triage.
+    stale = _clean_report()
+    stale["segments"][0].update(combined_factor=2.5, assemble_flag="missing_audio")
+    with tempfile.TemporaryDirectory() as d:
+        run = _subs_only_run(d, report_extra={"segments": stale["segments"]})
+    assert run["speed"]["n_over_1_8"] == 0 and run["needs_triage"] is False, run
+
+
+def test_a_dubbed_or_degraded_run_is_not_subs_only() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        dubbed = runreport.build_run_report(
+            _mkwork(d, report=_clean_report(),
+                    translation=[{"id": i, "status": "ok"} for i in range(4)]), _CFG)
+    with tempfile.TemporaryDirectory() as d:
+        degraded = _dubless_run(d, reason="no_synthesis", sentences=[])
+    assert dubbed["subs_only"] is False and degraded["subs_only"] is False
+    assert "no_dub" in degraded["degraded"] and degraded["needs_triage"] is True
+
+
+def test_the_digest_shows_a_subs_only_video_as_its_own_state() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        run = _subs_only_run(d)
+    vid = run["video_id"]
+    runs = [run, {"video_id": "vidCLEAN000", "needs_triage": False},
+            {"video_id": "vidTRIAGE00", "needs_triage": True, "subs_only": True}]
+    assert queueview.subs_only_line(runs) == f"только субтитры (2): {vid}, vidTRIAGE00"
+    assert queueview.subs_only_line(runs[1:2]) is None
+    assert queueview.batch_row(run)["subs_only"] is True
+    head = queueview.render_run_report(run, []).splitlines()[0]
+    assert head.endswith("[subtitles only, no dub]"), head
+    assert queueview.render_run_report(runs[2], []).splitlines()[0].endswith(
+        "[TRIAGE, subtitles only, no dub]")
+
+
+def test_run_report_prints_the_subs_only_state() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        _subs_only_run(d)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            assert run_report.main([d]) == 0
+    out = buf.getvalue()
+    assert "[subtitles only, no dub]" in out and "только субтитры (1):" in out, out
+    assert "[clean]" not in out
+
+
 def test_a_whisper_workdir_has_no_hole_keys_at_all() -> None:
     # Absence must stay distinguishable from zero: a whisper (or pre-2026-08-06) workdir was never
     # checked for uncovered speech, and reporting 0 would claim it was.

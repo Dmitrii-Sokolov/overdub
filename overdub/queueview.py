@@ -201,9 +201,25 @@ def no_speech_line(runs) -> str | None:
     return f"без речи ({len(ids)}): {', '.join(ids)}" if ids else None
 
 
+def subs_only(run) -> bool:
+    """A --subs-only run: its export carries the original audio and the subtitles and no dub, by
+    design. A state of its own on every surface, so it never reads as a dubbed video. Unlike
+    no_speech it stands beside needs_triage, not instead of it: the flag is set by the run's
+    other reasons and says nothing about what the export carries. A run.json from before the
+    key existed reads False."""
+    return bool(run.get("subs_only"))
+
+
+def subs_only_line(runs) -> str | None:
+    """The batch summary's line for the --subs-only videos, or None when there are none: their
+    count and ids, triage or not."""
+    ids = [str(r.get("video_id")) for r in runs if subs_only(r)]
+    return f"только субтитры ({len(ids)}): {', '.join(ids)}" if ids else None
+
+
 def batch_row(run) -> dict:
     """One batch-table row from a run.json dict: {video_id, title, needs_triage, no_speech,
-    cells}.
+    subs_only, cells}.
 
     `cells` is the ten DATA columns (wall_s .. n_over) as (key, text) pairs, formatted here
     once and printed verbatim by the text digest. Title and triage are returned RAW instead:
@@ -254,7 +270,7 @@ def batch_row(run) -> dict:
     ]
     return {"video_id": str(run.get("video_id")), "title": run.get("title"),
             "needs_triage": bool(run.get("needs_triage")), "no_speech": no_speech(run),
-            "cells": cells}
+            "subs_only": subs_only(run), "cells": cells}
 
 
 # Longest MIN_WORD_DUR chain at/above which the digest names an alignment collapse. A REPORTING
@@ -396,6 +412,8 @@ def render_run_report(run, offenders):
     title = run.get("title")
     marker = ("TRIAGE" if run.get("needs_triage")
               else "no speech" if no_speech(run) else "clean")
+    if subs_only(run):
+        marker = ("TRIAGE, " if run.get("needs_triage") else "") + "subtitles only, no dub"
     head = f"### {vid}" + (f" — {title}" if title else "") + f"  [{marker}]"
 
     t = run.get("timings", {}) or {}

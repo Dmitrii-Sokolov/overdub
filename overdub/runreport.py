@@ -534,6 +534,11 @@ def _build_run_report(work, cfg):
         n_over = sum(1 for v in speed_vals if v >= _BROKEN)
 
     n_assemble_flagged = sum(1 for lead in leaders if lead.get("assemble_flag"))
+    # A --subs-only run ships no dub, so no unit was placed in it: speed offenders and assemble
+    # flags left in report.json by an earlier assemble describe a dub this export does not carry.
+    subs_only = ar.get("subs_only") is True
+    if subs_only:
+        n_over = n_assemble_flagged = 0
     flags_total = (n_failed + v_n_flagged + completeness["n_flagged"] + n_assemble_flagged
                    + n_src + (n_duration or 0))
     # Source anomalies are ADVISORY in v1: counted in flags_total, printed everywhere, but they
@@ -558,14 +563,17 @@ def _build_run_report(work, cfg):
     # that exits 0 on a 360p progressive format because the client was offered nothing better.
     # Absent stamps (a legacy report, a stage that never ran, an unknown size) add nothing,
     # never a measured degradation. A run.json written before the list existed carries a bool
-    # here, so a reader tests truthiness, not `is True`.
+    # here, so a reader tests truthiness, not `is True`. A --subs-only run shipped without a dub
+    # by design: its `no_dub` is the result asked for, not a degradation, and is left out, while
+    # a subtitle track it lacks is listed as for any run.
     mux_tracks = mr.get("tracks") if isinstance(mr.get("tracks"), dict) else None
     width, height, height_source = work.source_size()
     degraded = []
     if ar.get("degraded"):
         degraded.append(str(ar["degraded"]))
     if mux_tracks is not None:
-        degraded += [f"no_{name}" for name, present in mux_tracks.items() if not present]
+        degraded += [f"no_{name}" for name, present in mux_tracks.items()
+                     if not present and not (subs_only and name == "dub")]
     if _below_720p(width, height):
         degraded.append(f"low_resolution_{height}p")
     # Unrecovered speech is ACTIONABLE and joins needs_triage directly, unlike every advisory flag
@@ -726,6 +734,9 @@ def _build_run_report(work, cfg):
         # and stays out of needs_triage. Absent on a run.json written before 2026-12-09, which
         # reads as "not shown", never as "has speech".
         "no_speech": no_speech,
+        # True for a --subs-only run: the export carries the original audio and the subtitles,
+        # and no dub by design. Absent on a run.json written before 2026-12-13, read as false.
+        "subs_only": subs_only,
         "flags_total": flags_total,
         "flags_actionable": flags_actionable,
         "flags_advisory": max(flags_total - flags_actionable, 0),

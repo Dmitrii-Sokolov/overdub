@@ -127,6 +127,9 @@ def main(argv: list[str] | None = None) -> int:
         no_speech = queueview.no_speech_line(runs)
         if no_speech:
             print(no_speech)
+        subs_only = queueview.subs_only_line(runs)
+        if subs_only:
+            print(subs_only)
         # The batch-level stage split — the number an optimisation decision needs. Per-video shares
         # cannot answer it: one long video's synthesize share says nothing about where the night
         # went. Same order as the per-video `- stages:` line above, but not the same sums: no
