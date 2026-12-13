@@ -211,8 +211,8 @@ diverge from it.
   `text_ru`, so a translation changed in `text_ru` only and synthesized again
   keeps it while `ru.srt` is still the old text. A `null` stamp is rebuilt by the
   next planned run. A planned run
-  is `-m overdub <url>`, `--batch` or `scripts/drain.py`, with no `--only` and no
-  `--force`; before any stage it asks `mux.shipped_unchanged`, and a cleaned
+  is `-m overdub <url>`, `--batch` or `scripts/drain.py`, with no `--only`, no
+  `--force` and no `--subs-only`; before any stage it asks `mux.shipped_unchanged`, and a cleaned
   workdir whose stamp matches the translation on disk gets one `[skip] <id>` line,
   no stage, no fetch and no new `run.json`, and counts as `ok` (the drain:
   `drained`, after its build and without a tail or a mux). The drain prints that

@@ -112,7 +112,12 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   causes (`no_transcript` and the `no_<track>` entries), `sentences.json` is an empty list and
   no unrecovered speech span is recorded; that run is degraded and not in `needs_triage`. A
   `run.json` written before 2026-12-09 has no such key, and a reader takes absence as false
-  (`queueview.no_speech`).
+  (`queueview.no_speech`). A `--subs-only` run (`subs_only_stages`) is not degraded by its
+  missing dub: assemble stamps `assemble.subs_only` instead of a reason, the list leaves out
+  `no_dub` (a missing srt track is still listed), `run.json.subs_only` is true, and speed
+  offenders and assemble flags left in `report.json` by an earlier dub are not counted, so the
+  flag alone sets no `needs_triage`. Absent before 2026-12-13, read as false
+  (`queueview.subs_only`).
 - **Phantom speaker names are deleted from Parakeet's word stream before sentences are built.**
   At a speaker change Parakeet writes the literals "Aaron Powell" / "Aaron Ross Powell" / "Trevor
   Burrus", with or without a "Jr." tail — hosts of a Cato Institute podcast, and no such person

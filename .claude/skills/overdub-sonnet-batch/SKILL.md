@@ -746,6 +746,33 @@ $t0 = Get-Date
   (the helper writes it, parity with the local route) lists what the pipeline invented for
   out-of-dict Latin names — the one silent-loss class verify cannot catch.
 
+### Subtitles only: `--subs-only` instead of the dub (added 2026-12-13)
+
+When the user wants only the Russian subtitles, the MKV is the original audio plus `en.srt` and
+`ru.srt`, and no dub. Steps 1-2 run as usual — the seam cannot be crossed in one call. Then give
+`--subs-only` to step 3 AND to the drain; a drain without it builds the dub for every video it
+drains:
+
+```powershell
+.venv-asr\Scripts\python.exe -X utf8 scripts\drain.py --queue queue.txt --subs-only
+.venv-asr\Scripts\python.exe -X utf8 -m overdub --batch queue.txt --subs-only
+```
+
+- It runs `translate` (a check), `assemble` writing the two srt tracks off the translation's source
+  timings, and `mux`: no `synthesize`, `verify` or `separate`, so the `.venv-demucs` and Silero
+  preflights above are not needed. The drain runs each video's build and then its whole
+  `--subs-only` run in the background, with no tail.
+- The video is `ok` in the summary, `run.json` carries `subs_only: true` and no `no_dub`, the flag
+  sets no `needs_triage`, and step 4's digest marks the video `[subtitles only, no dub]` with its
+  own «только субтитры» line. Say so in the narrative; do not report it as dubbed, nor as degraded.
+- The flag holds for that one call and leaves no mark: a later step 3 without it dubs the video.
+- It refuses to write over an export that carries a dub (or whose mux stamp is unreadable), the
+  shipped and cleaned ones included: the export is left as it was and the video FAILs with the
+  way out on its line. It is not a planned run, so no `[skip]` applies. A second `--subs-only` run
+  over its own export goes through.
+- Not with `--only`, `--transcribe-only`, `--transcribe-file` or `--repair-asr` (usage error);
+  `--force` re-runs its mux.
+
 ## Step 4 — Human-readable report
 
 Once the resume (step 3) finishes, render the per-run digest, then write the user a concise

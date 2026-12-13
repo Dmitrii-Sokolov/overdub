@@ -136,7 +136,9 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   a lost track is reportable, a confidently wrong dub is not. Every degrade is stamped
   (`assemble.degraded`, `mux.tracks`, `run.json.degraded`) — the export filename is
   unchanged, so the report is the only record — and sets `needs_triage`, except on a video shown
-  to have no speech: that one gets `no_speech` and its own «без речи» line in the reports.
+  to have no speech: that one gets `no_speech` and its own «без речи» line in the reports. A
+  `--subs-only` export (route B below) is not a degrade at all: its missing dub is not listed in
+  `degraded` and sets nothing.
 
 ### Reports and triage
 
@@ -180,6 +182,28 @@ from it.
 # 3. resume — download/transcribe/translate fast-skip, the rest runs
 .venv-asr\Scripts\python.exe -X utf8 -m overdub --batch queue.txt
 ```
+
+**Subtitles only, no dub: `--subs-only` in place of step 3.** When a video needs only the Russian
+subtitles, synthesis, separation and the dub are hours of machine time for nothing:
+
+```powershell
+.venv-asr\Scripts\python.exe -X utf8 -m overdub --batch queue.txt --subs-only
+.venv-asr\Scripts\python.exe -X utf8 scripts\drain.py --queue queue.txt --subs-only
+```
+
+It runs `translate` (a check that `translation.json` is there), `assemble` writing `en.srt` and
+`ru.srt` off the translation's source timings, and `mux`; `separate`, `synthesize` and `verify`
+do not run. The MKV carries the original audio and both subtitle tracks, and that is the
+intended result: `report.json` stamps `assemble.subs_only`, `run.json` carries `subs_only: true`
+with no `no_dub` in `degraded`, the flag itself sets no `needs_triage` (other reasons still do),
+and the reports show the video as «только субтитры». A `dub_ru.wav` or manifest left in the
+workdir is ignored. The flag holds for that one call and leaves no mark on disk: the next run
+without it builds the dub as usual. It is not a planned run, so a shipped video is not skipped;
+instead the run refuses to write over any export that carries a dub (or whose mux stamp is
+unreadable) — a second `--subs-only` run over its own export goes through. It does not combine
+with `--only`, `--transcribe-only`, `--transcribe-file` or `--repair-asr`; `--force` re-runs its
+mux, and `--video-major` works as usual. The seam cannot be crossed in one call, so steps 1-2 run
+as above first.
 
 **Step 2 is what the skill exists for.** It fans the sub-agents out through a `Workflow`, applies
 the resume filters, splits a transcript too long for one agent into chunks, and overlaps each
@@ -285,7 +309,7 @@ be: Parakeet detects it and cannot be told otherwise, and on `asr_engine = "whis
 asks for whisper's own detector rather than `source_lang`.
 
 It runs no stages and owns no workdir — every stage-selecting flag (`--force`, `--only`,
-`--transcribe-only`, `--repair-asr`) is refused rather than ignored, and nothing is left behind
+`--transcribe-only`, `--repair-asr`, `--subs-only`) is refused rather than ignored, and nothing is left behind
 but the document.
 Sentence splitting is the transcribe stage's own `resegment`, so a sentence here is a sentence
 there.
