@@ -28,7 +28,8 @@ the totals leaves out the videos named with --apart; each of them gets its own r
 
 The sheet draws up to --per-class long replies and shards with a seeded random generator,
 shards first, at most --per-video rows from one video across the sheet, from workdirs that
-still hold source.wav. Each row's `ss` is three seconds before the change, the clip start.
+still hold source.wav. Each row's `classes` lists every class on that change and on the
+sentence after it, and its `ss` is three seconds before the change, the clip start.
 
 Run with the .venv-asr python from the repo root:
 
@@ -86,6 +87,12 @@ class Tally:
     truncated_known: bool = True            # False: no usable translation.json, the class is n/a
     long_replies: list = field(default_factory=list)   # sentence index where the reply starts
     shards: list = field(default_factory=list)         # sentence index of the shard
+    # sentence index → every class on the change into that sentence and on the sentence itself
+    classes_at: dict = field(default_factory=dict)
+
+    def mark(self, i: int, cls: str) -> None:
+        self.counts[cls] += 1
+        self.classes_at.setdefault(i, []).append(cls)
 
 
 def _translation_src(sentences: list[dict], translation: "list[dict] | None") -> "dict | None":
@@ -118,33 +125,37 @@ def classify(vid: str, sentences: list[dict], translation: "list[dict] | None") 
         lower = starts_lower(cur["text"])
         late = early = False
         if unfin:
-            t.counts["unfinished"] += 1
+            t.mark(i, "unfinished")
             run_words, j = 0, i
             while j < n and sentences[j].get("speaker") == cur["speaker"]:
                 run_words += len(_words(sentences[j]["text"]))
                 j += 1
             if run_words > ISLAND_MAX_WORDS:
-                t.counts["long_reply"] += 1
+                t.mark(i, "long_reply")
                 t.long_replies.append(i)
             if lower:
                 late = any(_ends_in_terminator(w) for w in _words(prev["text"])[-LATE_TAIL_WORDS:])
                 early = any(_ends_in_terminator(w) for w in _words(cur["text"])[:EARLY_HEAD_WORDS])
-        t.counts["late"] += late
-        t.counts["early"] += early
-        t.counts["late_or_early"] += late or early
+        if late:
+            t.mark(i, "late")
+        if early:
+            t.mark(i, "early")
+        if late or early:
+            t.mark(i, "late_or_early")
         if src is not None and src[prev["id"]] == "truncated" and src[cur["id"]] == "truncated":
-            t.counts["truncated"] += 1
+            t.mark(i, "truncated")
     for k, s in enumerate(sentences):
         dur = float(s["end"]) - float(s["start"])
         if 0 < k < n - 1:
             a, b = sentences[k - 1].get("speaker"), sentences[k + 1].get("speaker")
             if a is not None and a == b and s.get("speaker") not in (None, a) \
                     and dur <= SHARD_MAX_SEC + _EPS:
-                t.counts["shard"] += 1
+                t.mark(k, "shard")
                 t.shards.append(k)
         if len(_words(s["text"])) == 1 and dur < ONE_WORD_MAX_SEC:
-            t.counts["one_word"] += 1
-            t.counts["one_word_turn"] += k in at_change
+            t.mark(k, "one_word")
+            if k in at_change:
+                t.mark(k, "one_word_turn")
     return t
 
 
@@ -217,6 +228,7 @@ def sample(population: list[tuple[Tally, list[dict], bool]], apart: set[str], se
     """Sheet rows and, per class, how many were drawn against how many were asked."""
     rng = random.Random(seed)
     by_vid = {t.vid: s for t, s, wav in population if wav and t.vid not in apart}
+    classes_at = {t.vid: t.classes_at for t, _, _ in population}
     pools = {"shard": [], "long_reply": []}
     for t, _, wav in population:
         if t.vid in by_vid:
@@ -237,7 +249,8 @@ def sample(population: list[tuple[Tally, list[dict], bool]], apart: set[str], se
                 continue
             sents = by_vid[vid]
             start = float(sents[k]["start"])
-            rows.append({"class": cls, "video": vid, "time": f"{start:.2f}",
+            rows.append({"class": cls, "classes": ",".join(classes_at[vid][k]),
+                         "video": vid, "time": f"{start:.2f}",
                          "ss": f"{max(0.0, start - 3):.2f}",
                          "before": _clean(sents[k - 1]["text"]),
                          "after": _clean(sents[k]["text"]),
@@ -250,7 +263,7 @@ def sample(population: list[tuple[Tally, list[dict], bool]], apart: set[str], se
     return rows, drawn
 
 
-SHEET_COLUMNS = ("class", "video", "time", "ss", "before", "after", "next", "verdict")
+SHEET_COLUMNS = ("class", "classes", "video", "time", "ss", "before", "after", "next", "verdict")
 
 
 def write_sheet(path: Path, rows: list[dict]) -> None:

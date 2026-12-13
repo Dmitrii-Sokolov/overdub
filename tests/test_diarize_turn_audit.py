@@ -105,6 +105,7 @@ def test_one_change_in_several_classes() -> None:
     for c in ("unfinished", "long_reply", "late", "early"):
         assert t.counts[c] == 1, c
     assert t.counts["late_or_early"] == 1       # counted once
+    assert t.classes_at[1] == ["unfinished", "long_reply", "late", "early", "late_or_early"]
 
 
 def test_shard() -> None:
@@ -191,6 +192,7 @@ def test_sample_skips_no_wav_and_apart_and_reports_shortfall() -> None:
     assert drawn["shard"] == (3, 30)
     r = next(r for r in rows if r["class"] == "shard")
     assert r["after"] == "Mm." and r["before"] == "We went to the"
+    assert r["classes"] == "unfinished,shard,one_word,one_word_turn"
     assert float(r["ss"]) == max(0.0, float(r["time"]) - 3)
 
 
