@@ -217,12 +217,84 @@ def test_frame_times_are_used_as_ffmpeg_prints_them_whatever_the_start_time() ->
     frames._tool_exe, frames.subprocess.run = (lambda name: name), fake_run
     try:
         with tempfile.TemporaryDirectory() as d:
-            rows = frames.run(Path(d) / "capture.ts", Path(d) / "1-capture")
+            rows, has_picture = frames.run(Path(d) / "capture.ts", Path(d) / "1-capture")
     finally:
         frames._tool_exe, frames.subprocess.run = saved_tool, saved_run
+    assert has_picture
     assert [r["t_sec"] for r in rows] == pts
     assert seeks == pts
     assert rows[0]["file"] == "001_00-00-30.jpg" and rows[0]["clock"] == "0:30"
+
+
+def _scene_log(times: list[float]) -> str:
+    return "".join(f"[Parsed_showinfo_1 @ 1] n: {i} pts: 1 pts_time:{t}\n"
+                   f"[Parsed_metadata_2 @ 2] lavfi.scene_score=0.5\n" for i, t in enumerate(times))
+
+
+def _main_with_ffmpeg(probe: dict, scene_log: str = "", packets: str = "",
+                      cuts=lambda t: True) -> tuple[int, list, list, str, str]:
+    """main() with ffprobe answering `probe` (and `packets` for a packet scan), the scene pass
+    printing `scene_log`, and a frame cut writing its file only where `cuts(t)` holds — exit 0
+    either way, as ffmpeg does on a seek past the last frame. Returns (exit code, frames.json,
+    the files in the folder, stdout, stderr)."""
+    def fake_run(argv, **kw):
+        if argv[0] == "ffprobe":
+            out = packets if "-select_streams" in argv else json.dumps(probe)
+            return subprocess.CompletedProcess(argv, 0, out, "")
+        if "-ss" in argv:
+            if cuts(float(argv[argv.index("-ss") + 1])):
+                Path(argv[-1]).write_bytes(b"jpg")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return subprocess.CompletedProcess(argv, 0, "", scene_log)
+
+    saved_tool, saved_run = frames._tool_exe, frames.subprocess.run
+    frames._tool_exe, frames.subprocess.run = (lambda name: name), fake_run
+    out, err = io.StringIO(), io.StringIO()
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            video = Path(d) / "talk.mkv"
+            video.write_bytes(b"\0")
+            folder = Path(d) / "1-talk"
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = frames.main([str(video), "--out", str(folder)])
+            listed = folder / "frames.json"
+            written = json.loads(listed.read_text(encoding="utf-8")) if listed.exists() else None
+            files = sorted(p.name for p in folder.glob("*.jpg")) if folder.exists() else []
+    finally:
+        frames._tool_exe, frames.subprocess.run = saved_tool, saved_run
+    return code, written, files, out.getvalue(), err.getvalue()
+
+
+_PICTURE = {"codec_type": "video", "disposition": {"attached_pic": 0}}
+
+
+def test_a_frame_that_cannot_be_cut_is_skipped_and_the_rest_kept() -> None:
+    probe = {"streams": [_PICTURE], "format": {"duration": "180.0"}}
+    code, written, files, _, err = _main_with_ffmpeg(
+        probe, _scene_log([30.0, 60.0, 90.0, 120.0, 150.0, 175.0]), cuts=lambda t: t != 90.0)
+    assert code == 0
+    assert [r["t_sec"] for r in written] == [30.0, 60.0, 120.0, 150.0, 175.0]
+    assert [r["file"] for r in written] == files                # numbered without a gap
+    assert files[2] == "003_00-02-00.jpg"
+    assert "[warn]" in err and "1:30" in err
+
+
+def test_a_picture_with_no_duration_in_the_probe_gets_its_grid_from_the_packets() -> None:
+    probe = {"streams": [_PICTURE], "format": {}}
+    packets = "".join(f"{i * 0.04:.6f},0.040000\n" for i in range(int(300 / 0.04)))
+    code, written, files, out, _ = _main_with_ffmpeg(probe, scene_log="", packets=packets)
+    assert code == 0
+    assert written and all(r["score"] is None for r in written)
+    assert [r["t_sec"] for r in written] == frames.even_grid(300.0)
+    assert "no video stream" not in out
+
+
+def test_a_picture_that_yields_no_frame_is_an_error_not_an_audio_file() -> None:
+    probe = {"streams": [_PICTURE], "format": {}}
+    code, written, files, out, err = _main_with_ffmpeg(probe, scene_log="", packets="")
+    assert code == 1
+    assert written == [] and files == []
+    assert "no video stream" not in out and "video stream" in err
 
 
 def test_no_ffmpeg_is_an_error() -> None:

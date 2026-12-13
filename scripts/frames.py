@@ -14,11 +14,14 @@ How the frames are chosen:
   earlier frame wins a tie;
 - more than MAX_FRAMES left: the MAX_FRAMES highest scores, put back in time order;
 - fewer than MIN_FRAMES left: the scene frames give way to an even grid with a step of
-  max(duration / GRID_PARTS, WINDOW_SEC), each frame in the middle of its step.
+  max(duration / GRID_PARTS, WINDOW_SEC), each frame in the middle of its step. The duration
+  is the video stream's; when the probe names none, it is read off the stream's packets.
 
 A file with no video stream, or whose only picture is cover art (`attached_pic`), gets an empty
 frames.json and exit code 0: an audio-only input simply has no frames. A missing ffmpeg or
-ffprobe is an error.
+ffprobe is an error. A frame ffmpeg cannot cut (a seek past the picture's last frame) is left
+out with a [warn] and the rest are kept; a video stream that yields no frame at all is an error,
+exit code 1, so it is never mistaken for an audio-only file.
 
 The output directory is not emptied first, so a JPEG from an earlier run into the same directory
 can lie beside the new ones; frames.json is the list of this run's frames.
@@ -171,33 +174,55 @@ def _scene_candidates(ffmpeg: str, video: Path, stream: int) -> list[tuple[float
     return [(max(0.0, t), score) for t, score in parse_scene_log(r.stderr)]
 
 
-def _extract(ffmpeg: str, video: Path, stream: int, t: float, out: Path) -> None:
+def packet_span(ffprobe: str, video: Path, stream: int) -> float | None:
+    """Length of video stream n read off its packets: the last packet's end less the first
+    packet's start. Demuxing only, no decoding; asked only when the probe names no duration."""
+    r = subprocess.run([ffprobe, "-v", "error", "-select_streams", f"v:{stream}",
+                        "-show_entries", "packet=pts_time,duration_time", "-of", "csv=p=0",
+                        str(video)],
+                       capture_output=True, text=True, encoding="utf-8", errors="replace")
+    starts, ends = [], []
+    for line in (r.stdout or "").splitlines():
+        pts, _, dur = line.partition(",")
+        if (p := _float(pts)) is not None:
+            starts.append(p)
+            ends.append(p + (_float(dur) or 0.0))
+    return max(ends) - min(starts) if starts and max(ends) > min(starts) else None
+
+
+def _extract(ffmpeg: str, video: Path, stream: int, t: float, out: Path) -> str | None:
+    """Cut one frame into `out`; None on success, else why not. A seek past the last frame
+    exits 0 and writes nothing, so the file itself is the proof."""
     r = subprocess.run([ffmpeg, "-v", "error", "-y", "-ss", f"{t:.3f}", "-i", str(video),
                         "-map", f"0:v:{stream}", "-frames:v", "1",
                         "-vf", f"scale='min({MAX_WIDTH},iw)':-2", "-q:v", str(JPEG_Q), str(out)],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
-    if r.returncode != 0 or not out.exists():
-        raise RuntimeError(f"ffmpeg could not cut the frame at {t:.3f} s: {r.stderr.strip()[:300]}")
+    if r.returncode == 0 and out.exists():
+        return None
+    return f"exit {r.returncode}, {r.stderr.strip()[:200] or 'no frame written'}"
 
 
-def run(video: Path, out_dir: Path) -> list[dict]:
-    """Choose, cut and list the frames; returns what frames.json holds."""
+def run(video: Path, out_dir: Path) -> tuple[list[dict], bool]:
+    """Choose, cut and list the frames: (what frames.json holds, whether the file has a
+    picture at all). A frame that cannot be cut is skipped with a [warn], never the whole run."""
     ffprobe, ffmpeg = _tool_exe("ffprobe"), _tool_exe("ffmpeg")
     probe = _probe(ffprobe, video)
     out_dir.mkdir(parents=True, exist_ok=True)
     stream = picture_stream(probe)
     rows: list[dict] = []
     if stream is not None:
-        duration = picture_duration(probe, stream)
+        duration = picture_duration(probe, stream) or packet_span(ffprobe, video, stream)
         cands = _scene_candidates(ffmpeg, video, stream)
-        for n, (t, score) in enumerate(select_frames(cands, duration), 1):
-            name = file_name(n, t)
-            _extract(ffmpeg, video, stream, t, out_dir / name)
+        for t, score in select_frames(cands, duration):
+            name = file_name(len(rows) + 1, t)
+            if why := _extract(ffmpeg, video, stream, t, out_dir / name):
+                print(f"[warn] no frame at {clock(t)} ({t:.3f} s): {why}", file=sys.stderr)
+                continue
             rows.append({"t_sec": round(t, 3), "clock": clock(t), "file": name,
                          "score": None if score is None else round(score, 3)})
     (out_dir / "frames.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2) + "\n",
                                          encoding="utf-8")
-    return rows
+    return rows, stream is not None
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -209,12 +234,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {args.video} is not a file", file=sys.stderr)
         return 2
     try:
-        rows = run(args.video, args.out)
+        rows, has_picture = run(args.video, args.out)
     except RuntimeError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
-    if not rows:
+    if not has_picture:
         print(f"{args.video.name}: no video stream, no frames · {args.out / 'frames.json'}")
+    elif not rows:
+        print(f"error: {args.video.name} has a video stream, but no frame was chosen or cut "
+              "(see the [warn] lines; with none, its length could not be read)", file=sys.stderr)
+        return 1
     else:
         kind = "even grid" if rows[0]["score"] is None else "scene changes"
         print(f"{args.video.name}: {len(rows)} frames ({kind}) · {args.out / 'frames.json'}")
