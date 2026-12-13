@@ -1,0 +1,148 @@
+{
+  "_rule": "alignment is the term the 2026-07-28 translation-layer audit names; the other 20 are the most frequent technical nouns of `term_drift.py --candidates` over the 55 videos of 2026-12-13 (word forms of 6+ letters in 3+ videos), taken top-down by count. Skipped on the way: generic words (system, process, problem, example), nouns whose senses translate apart (engine: game engine, search engine, motor; source; language: natural, programming), the adjective neural, and model, whose base form has 5 letters. `src` matches src_en case-insensitively, a hyphen counting as part of the word (pre-training is not training). Each variant is a list of patterns matched at a word start in text_ru, case-insensitively; `latin` is the src pattern itself. A word that sits beside the term's translation in one phrase, or translates a neighbouring word, is not a variant: мощности (вычислительные мощности for compute), сеть (the network beside the internet).",
+  "terms": {
+    "alignment": {
+      "src": "alignments?",
+      "variants": {
+        "согласова-": ["согласова", "согласу"],
+        "выравнива-": ["выравн", "выровн"],
+        "алайнмент": ["алайнмент", "элайнмент"]
+      }
+    },
+    "distance": {
+      "src": "distances?",
+      "variants": {
+        "расстояни-": ["расстоян"],
+        "дистанци-": ["дистанц"]
+      }
+    },
+    "training": {
+      "src": "training",
+      "variants": {
+        "обуч-": ["обуч"],
+        "трениров-": ["трениров"]
+      }
+    },
+    "programming": {
+      "src": "programming",
+      "variants": {
+        "программирова-": ["программир"],
+        "кодинг": ["кодинг"]
+      }
+    },
+    "vertex": {
+      "src": "vertex|vertices|vertexes",
+      "variants": {
+        "вершин-": ["вершин"],
+        "вертекс": ["вертекс"]
+      }
+    },
+    "learning": {
+      "src": "learning",
+      "variants": {
+        "обуч-": ["обуч"],
+        "изуч-": ["изуч"],
+        "уч-": ["учёб", "учеб", "учиться", "учится", "учатся", "учимся", "учишься", "учил", "научи", "выуч"]
+      }
+    },
+    "selection": {
+      "src": "selections?",
+      "variants": {
+        "выдел-": ["выдел"],
+        "выбор": ["выбор", "выбра", "выбир"],
+        "отбор": ["отбор"]
+      }
+    },
+    "function": {
+      "src": "functions?",
+      "variants": {
+        "функци-": ["функц"]
+      }
+    },
+    "software": {
+      "src": "software",
+      "variants": {
+        "программ-": ["программ"],
+        "софт": ["софт"],
+        "ПО": ["(?-i:ПО)(?!\\w)"]
+      }
+    },
+    "matrix": {
+      "src": "matrix|matrices|matrixes",
+      "variants": {
+        "матриц-": ["матриц", "матричн"]
+      }
+    },
+    "vector": {
+      "src": "vectors?",
+      "variants": {
+        "вектор-": ["вектор"]
+      }
+    },
+    "memory": {
+      "src": "memory|memories",
+      "variants": {
+        "памят-": ["памят"],
+        "воспоминани-": ["воспомин"],
+        "ОЗУ": ["(?-i:ОЗУ)(?!\\w)", "оперативк"]
+      }
+    },
+    "compute": {
+      "src": "compute",
+      "variants": {
+        "вычисл-": ["вычисл"]
+      }
+    },
+    "prompt": {
+      "src": "prompts?",
+      "variants": {
+        "промпт-": ["промпт"],
+        "запрос-": ["запрос"],
+        "подсказк-": ["подсказ"]
+      }
+    },
+    "token": {
+      "src": "tokens?",
+      "variants": {
+        "токен-": ["токен"]
+      }
+    },
+    "shader": {
+      "src": "shaders?",
+      "variants": {
+        "шейдер-": ["шейдер"]
+      }
+    },
+    "context": {
+      "src": "contexts?",
+      "variants": {
+        "контекст-": ["контекст"]
+      }
+    },
+    "surface": {
+      "src": "surfaces?",
+      "variants": {
+        "поверхност-": ["поверхн"]
+      }
+    },
+    "agent": {
+      "src": "agents?",
+      "variants": {
+        "агент-": ["агент"]
+      }
+    },
+    "internet": {
+      "src": "internet",
+      "variants": {
+        "интернет": ["интернет"]
+      }
+    },
+    "computer": {
+      "src": "computers?",
+      "variants": {
+        "компьютер-": ["компьютер"],
+        "ПК": ["(?-i:ПК)(?!\\w)"]
+      }
+    }
+  }
+}
