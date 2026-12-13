@@ -88,15 +88,17 @@ the lines under the digest use it, and so does the source list of a digest of se
      cutting nothing on your own. Read hands over a scan's pages as images too; ask the user for
      the text only when the pages cannot be read. The page of a `[с. N]` is the page as Read
      counts it, from 1, not the number printed on the page.
-   - An article is fetched with WebFetch, asking for the article's complete text unchanged, its
-     headings as Markdown headings, and its title, author and publication date. A page that gives
+   - An article is fetched with WebFetch, asking for every claim, argument and example of the
+     article paragraph by paragraph in its order, its headings as Markdown headings, and its title,
+     author and publication date. WebFetch's model retells a page and refuses to copy it verbatim,
+     so a request for the unchanged text comes back as a short summary. A page that gives
      no article (a paywall, a page built by JavaScript, an error) drops out: the final report names
      it and asks for the text to be pasted. There is no browser automation.
    - A text's title, author and date come from the text itself: its title page, byline or first
      heading. A date the user stated counts; the date a file has on disk does not.
-   - A text's headings, for `[§ …]`, are its Markdown headings (lines opening with `#`), in a file,
-     in pasted text or in the article as WebFetch returns it. A text without them gets no place
-     marks.
+   - A PDF's place is its page, whatever headings its pages show. Another text's headings, for
+     `[§ …]`, are its Markdown headings (lines opening with `#`), in a file, in pasted text or in
+     the article as WebFetch returns it; such a text without them gets no place marks.
 
    If no transcript and no text remain, write no digest.
 5. **Apply the prompt** in `prompt.md` beside this file, treating the transcripts and texts as the
@@ -120,16 +122,19 @@ the lines under the digest use it, and so does the source list of a digest of se
 7. **Save** with Write, then print the same text in the chat:
    - one video with an id: `digests/<YYYY-MM-DD>-<id>.md`;
    - anything else: `digests/<YYYY-MM-DD>-<slug>.md`, with today's date and a short Latin slug.
-     For one text the slug comes from its title, else from its file name; otherwise it names the
-     topic. When that file exists already, the name gets `-2` (then `-3`, and so on).
+     For one text the slug comes from its title, else from its file name; pasted text with no
+     title, and a digest of several sources, get a slug naming the topic. When that file exists
+     already, the name gets `-2` (then `-3`, and so on); look with Glob right before the Write,
+     because Write overwrites without a word.
 
    `digests/` is at the repo root, never under `work/`: a cleanup may empty `work/` at any moment,
    and a digest judged as of its date cannot be regenerated later.
 
 ## After the run
 
-The digest itself is the answer. Under it, one line each: the path to the digest, then one line per
-source, opening with its number `<n>` when there are several:
+The digest itself is the answer. Under it, one line each, in Russian: the path to the digest (or
+that none was written), then one line per source, opening with its number `<n>` when the run had
+several inputs:
 - a video: the duration and speaker count from its transcript header and any `[warn]`;
 - a text: what it is (pasted text, the file's path, the article's URL); for a PDF of more than 10
   pages, how many of its pages were read, «прочитано N из M стр.»;
@@ -148,7 +153,8 @@ Then every input that was dropped or rejected, with the reason.
   an idea only roughly.
 - A text has no timecodes and no speakers: its places are pages and headings, and a text with
   neither has none.
-- WebFetch may shorten an article: a digest of a long one may miss ideas the page holds.
+- WebFetch hands over a retelling of an article, not its text, and may shorten it: a digest of a
+  long one may miss ideas the page holds.
 - A PDF is read to page 100 at most; more needs the user's separate consent.
 - Several speakers (interview, panel): the diarizer's ids are not names. Name a speaker only when
   the title or description names the guests and the transcript makes the match plain; otherwise do
