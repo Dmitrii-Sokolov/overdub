@@ -8,7 +8,8 @@ The Latin spelling left in `text_ru` is a variant of its own (`latin`, the src p
 is read on its written side: a `[[written|spoken]]` span counts as what it shows.
 
 Pairing is per sentence: a variant counts only in the `text_ru` of a sentence whose `src_en` holds
-the term, so the same Russian word used for something else elsewhere in the file is not counted.
+the term, so the same Russian word used for something else elsewhere in the file is not counted,
+and a variant counts at most as many times in a sentence as the term occurs in its `src_en`.
 A sentence with the term and no mapped variant goes to `unmatched`, which is printed and never
 counts as a variant (an omission, a pronoun, or a gap in the map: `--unmatched TERM` lists them).
 
@@ -120,7 +121,7 @@ def tally(translation: list, term: Term) -> Tally:
         ru = written_form(s.get("text_ru") or "")
         hit = False
         for label, rx in term.variants.items():
-            n = len(rx.findall(ru))
+            n = min(len(rx.findall(ru)), occ)
             if n:
                 t.add(label, n, s.get("id"))
                 hit = True

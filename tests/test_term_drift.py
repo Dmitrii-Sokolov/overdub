@@ -82,6 +82,13 @@ def test_sentence_without_a_mapped_variant_is_unmatched_not_a_variant() -> None:
     assert not t.drifts()
 
 
+def test_variant_counts_once_per_occurrence_of_the_term() -> None:
+    # the stem repeats beyond the term's one occurrence: one rendering, not three
+    t = _tally([("Alignment.", "Согласование, согласовать, согласованный."),
+                ("Two alignments and alignment.", "Согласование, согласование, согласование.")])
+    assert t.seen["согласова-"] == [3, 0]
+
+
 def test_fewer_than_three_occurrences_never_drift() -> None:
     t = _tally([("Alignment.", "Согласование."), ("Alignment.", "Выравнивание.")])
     assert not t.eligible() and not t.drifts()

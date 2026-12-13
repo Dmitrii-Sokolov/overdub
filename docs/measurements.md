@@ -703,7 +703,8 @@ the largest. The other 4 count at the file grain only. The series is the channel
 The terms: «alignment», the one term the audit above names, plus the 20 most frequent technical
 nouns of `--candidates` (word forms of 6+ letters in 3+ of the 55 videos). The list and the
 variants of each term are in `scripts/term_drift_map.json`. A variant counts only in the `text_ru`
-of a sentence whose `src_en` holds the term, and Latin left in `text_ru` is a variant of its own.
+of a sentence whose `src_en` holds the term, at most once per occurrence of the term there, and
+Latin left in `text_ru` is a variant of its own.
 A file drifts on a term when the term occurs 3+ times and gives 2+ variants. Drift is found when
 some term drifts in 20%+ of the files (channels) where it occurs 3+ times.
 
@@ -713,14 +714,14 @@ Share of files that drift, both classes together (drifting / eligible), with an 
 |---|---|---|
 | learning | 24/25 96.0% | `477qF6QNSvc`: «уч-» #70 (verb «is learning»), «обуч-» #68 |
 | vertex | 8/10 80.0% | `5epxvUlBRgs`: Latin #751 (code name `get vertex arc`), «вершин-» #41 |
-| software | 18/24 75.0% | `vagyIcmIGOQ`: «софт» 43 #123, «программ-» 20 #117 |
-| selection | 5/8 62.5% | `4G8Ov9ZN6Rs`: «выдел-» 34 #113, «выбор» 5 #3510 |
+| software | 18/24 75.0% | `vagyIcmIGOQ`: «софт» 43 #123, «программ-» 19 #117 |
+| selection | 5/8 62.5% | `4G8Ov9ZN6Rs`: «выдел-» 31 #113, «выбор» 4 #3510 |
 | memory | 11/20 55.0% | `8Aoq6mJeAXI`: «памят-» 20 #99, «воспоминани-» 11 #0 |
 | prompt | 11/21 52.4% | `7xTGNNLPyMI`: «промпт-» 46 #550, «запрос-» 7 #619 |
 | shader | 5/12 41.7% | `bIEivGo2Ybw`: Latin 9 #61, «шейдер-» 9 #79 |
-| training | 7/18 38.9% | `GDN3mPqJdvo`: «обуч-» 30 #343, «трениров-» 1 #345 |
+| training | 7/18 38.9% | `GDN3mPqJdvo`: «обуч-» 28 #343, «трениров-» 1 #345 |
 | distance | 6/18 33.3% | `5epxvUlBRgs`: «расстояни-» 9 #184, «дистанци-» 10 #449 |
-| compute | 6/22 27.3% | `4G8Ov9ZN6Rs`: «вычисл-» 20 #393, Latin 3 #176 |
+| compute | 6/22 27.3% | `4G8Ov9ZN6Rs`: «вычисл-» 18 #393, Latin 3 #176 |
 | agent | 4/17 23.5% | `8Aoq6mJeAXI`: «агент-» 20 #1, Latin 15 #2 |
 | alignment | 1/5 20.0% | `SyHM5hNPAEo`: Latin #1 (Alignment Research Center), «согласова-» 9 #4 |
 | programming | 4/23 17.4% | `g12XptqbrVU`: «программирова-» 20 #319, «кодинг» 1 #319 |
@@ -740,7 +741,7 @@ pooled), 18 over the 7 channels with 2+ files.
 NEEDED.** The same for each class taken alone. The rule counts one stray rendering as drift, so
 the script also prints `minor` as a reading aid: only drift whose variants other than the most
 frequent one take 10%+ of the matches. The verdict holds under it too: software 17/24, selection
-5/8, memory 10/20, prompt 8/21, vertex 4/10. What the drift is made of, by the examples: a second
+5/8, memory 10/20, prompt 7/21, vertex 4/10. What the drift is made of, by the examples: a second
 Russian word for the same thing (софт / программное обеспечение, промпт / запрос, расстояние /
 дистанция), Latin left for a UI or code name and for a proper name, and senses the English word
 merges (learning as a verb, memory against memories, selection as the UI selection against a
@@ -750,7 +751,7 @@ choice). The last kind is not drift a glossary fixes, and learning is all of it.
 channel drifts as soon as one of its files does. The drift that lies between the files of a channel
 alone (`ch2+ between`: the channel drifts, none of its files does) reaches 20% on 3 of 21 terms,
 each on one channel and on a handful of words: alignment on Freya Holmér (6 occurrences over 4
-files, «railway alignment» among them), surface on Freya Holmér (1 Latin against 263
+files, «railway alignment» among them), surface on Freya Holmér (1 Latin against 262
 «поверхност-»), prompt on Claude (3 «промпт-» against 1 «запрос-»). The one clean split between
 the files of a series is «alignment» on Dwarkesh Patel: `f-D4266zN_U` says «выравнива-» 7 times,
 `SyHM5hNPAEo` «согласова-» 9 times; the column misses it because `SyHM5hNPAEo` also keeps one
