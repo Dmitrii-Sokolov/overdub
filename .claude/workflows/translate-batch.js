@@ -143,7 +143,8 @@ draft when an agent dies is accepted (decided 2026-08-20): it costs that one vid
 is cheaper than paying the extra turns on every video.
 
 A split write goes into the draft ITSELF: write the first batch as the whole file, then append each
-next batch to it with an edit just before the closing ]. Write no batch, part or merge file
+next batch to it with an edit just before the closing ], putting a comma after the record that
+was last until then so the file stays valid JSON. Write no batch, part or merge file
 anywhere else, and above all never into a scratchpad or temp folder: every translator of this wave
 runs in parallel and shares that folder. On 2026-10-28, 18 of 20 translators of one wave wrote
 their batches there under the same names (p1.json, p2.json ...), merged files the others had written

@@ -74,7 +74,8 @@ again, not re-echoed. A draft with no `en` at all builds with a warning that it 
 spoken-Russian line.
 
 The draft is written into its own folder and nowhere else. A write split into batches appends
-each batch to the draft itself (the chunked path: to its chunk file); no batch, part or merge file
+each batch to the draft itself (the chunked path: to its chunk file), just before the closing `]`
+and after a comma, so the file stays valid JSON; no batch, part or merge file
 goes into a scratchpad or temp folder, which every translator of a wave shares. On 2026-10-28
 translators that kept same-named batch files there merged each other's batches, and two dubs
 shipped with most of their lines from other videos.

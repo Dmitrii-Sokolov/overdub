@@ -183,6 +183,22 @@ def test_an_honest_draft_with_scattered_miscopies_builds_with_a_warning() -> Non
         assert warn.startswith("[warn] 7/700") and "[50, 150, 250" in warn, warn
 
 
+def test_one_or_two_miscopied_echoes_never_refuse_on_their_own() -> None:
+    # A two-sentence video, and a draft where only two records carry `en`: both miss and warn.
+    for english, recs in ((_EN[:2], [_foreign(0), _foreign(1)]),
+                          (_EN, [_foreign(0), _foreign(1)]
+                           + [{k: v for k, v in _own(i).items() if k != "en"} for i in range(2, 20)])):
+        with tempfile.TemporaryDirectory() as d:
+            work = _video(Path(d), english, recs)
+            why, out = _main(Path(d))
+            assert why is None and work.translation.exists(), why
+            assert "[warn] 2/" in out, out
+    with tempfile.TemporaryDirectory() as d:              # three of three is a run
+        work = _video(Path(d), _EN[:3], [_foreign(i) for i in range(3)])
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why) and not work.translation.exists(), why
+
+
 def test_an_honest_echo_that_drops_a_filler_or_spells_out_slang_matches() -> None:
     en = "Um, so I'm gonna show you the drivers today."
     for echo in ("I am going", "so I'm gonna", "Um so I'm", "I'm going to"):

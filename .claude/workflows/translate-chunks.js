@@ -164,7 +164,8 @@ scripts/build_translation.py, and a hand-spelled text_tts silently breaks ASR ve
 the directory first if it does not exist.
 
 Write the file incrementally — batches of ~50 entries per edit, never one giant single-shot write.
-Every batch goes into that file itself: write no batch, part or merge file anywhere else, and above
+Every batch goes into that file itself, the next one just before the closing ] with a comma after
+the record that was last until then: write no batch, part or merge file anywhere else, and above
 all never into a scratchpad or temp folder, which every translator running in parallel shares — on
 2026-10-28 translators that kept their batches there under the same names merged each other's, and
 two dubs shipped with most of their lines taken from other videos.

@@ -177,6 +177,7 @@ _ECHO_MIN_WORDS = 2
 _ECHO_SPAN = 6
 _ECHO_RUN = 10
 _ECHO_RUN_BAD = 7
+_ECHO_RUN_FLOOR = 3
 _WORD = re.compile(r"\w+")
 _APOSTROPHE = re.compile(r"[’`ʼ‘]")
 # Spoken shortenings written out, on both sides alike, so "I'm gonna" and "I am going to" read
@@ -219,10 +220,11 @@ def _echo_matches(echo: str, src_en: str) -> bool | None:
 def _echo_run(bad: list[bool]) -> tuple[int, int] | None:
     """(first, last) position of the first window of _ECHO_RUN consecutive checked lines that
     holds _ECHO_RUN_BAD mismatches or more, or None. A video shorter than the window is one
-    window, held to the same share."""
+    window, held to the same share but never to fewer than _ECHO_RUN_FLOOR mismatches: one or two
+    miscopied echoes in a tiny video, or in a draft where only those records carry `en`, warn."""
     n = len(bad)
     width = min(_ECHO_RUN, n)
-    need = -(-_ECHO_RUN_BAD * width // _ECHO_RUN)            # ceil: the same share of a short window
+    need = max(_ECHO_RUN_FLOOR, -(-_ECHO_RUN_BAD * width // _ECHO_RUN))   # ceil of the same share
     for start in range(n - width + 1):
         if width and sum(bad[start:start + width]) >= need:
             return start, start + width - 1
@@ -258,11 +260,11 @@ def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str, str | None]
         src = rec.get("src") if isinstance(rec, dict) else None
         note = rec.get("src_note") if isinstance(rec, dict) else None
         if src is not None and not isinstance(src, str):
-            print(f"[warn] draft record {i}: src is not a string ({src!r}) -> unscanned")
+            print(f"[warn] {who} record {i}: src is not a string ({src!r}) -> unscanned")
             src = None
         if not isinstance(note, str):
             if note is not None:
-                print(f"[warn] draft record {i}: src_note is not a string -> dropped")
+                print(f"[warn] {who} record {i}: src_note is not a string -> dropped")
             note = ""
         echo = rec.get("en")
         if echo is not None and not isinstance(echo, str):
