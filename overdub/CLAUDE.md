@@ -36,8 +36,12 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   `EwJFSZE2kws` went 78.34 → 89.34 s and `rtf` 0.332 → 0.379 for work unrelated to the dub
   (scratch copy, 2026-10-31). And the mux interval union above removes mux-over-mux overlap only:
   drain's background mux runs beside the next video's tail stages and is still counted in both.
-- Transcribe's wall varies 35× on identical work and no transcribe figure is quotable until
-  the variance is explained (`../docs/measurements.md`, "Transcribe wall variance").
+- Transcribe's time on one wav spread 2.5 to 14.1 s per decode (195 s of audio, 2026-12-13,
+  OVD-86), with every outlier in the Silero VAD, which runs on the CPU, and none in the decode;
+  the VAD is also two thirds of the worker's work on ten videos. The older 35× (238 s,
+  2026-08-07) did not reproduce and predates the phase split. A transcribe figure is quoted
+  with its spread and its `vad_sec` / `decode_sec` split, never alone
+  (`../docs/measurements.md`, "Transcribe wall variance").
 - Retired figures (F5-era stage shares, pre-2026-07-22 wall-clock derivatives): DECISIONS
   2026-08-24 lists them; do not re-quote.
 

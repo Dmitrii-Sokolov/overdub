@@ -22,8 +22,11 @@ sentence is.
 Three facts about this model that shape the code:
   * timestamps land on an 80 ms grid (10 ms features x8 subsampling), so `seg_end` and word
     durations are coarser than whisper's ~20 ms. Nothing here rounds them further.
-  * greedy TDT is DETERMINISTIC — re-running a video reproduces it byte for byte. That is why
-    `--force` exists but no repeat/averaging machinery does.
+  * greedy TDT is deterministic inside one process and NOT across processes. Measured
+    2026-12-13 on one 195 s wav: 22 decodes in two processes gave one text and one set of
+    timestamps per process, while 12 processes gave 4 different word streams (`TOPS.` vs
+    `tops.`, `80 GB` vs `80GB`: 340 against 339 words). A re-run in a new process can move a
+    word or two; nothing here repeats or averages decodes.
   * language is auto-detected and CANNOT be forced. An English source coming back in another
     script is a real failure mode; this worker records the text as-is and lets compare count it.
 """
