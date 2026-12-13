@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import sys
 import tempfile
 from pathlib import Path
@@ -53,6 +54,38 @@ def test_outside_diff_ignores_a_fixed_name_but_counts_other_words() -> None:
     assert nb.diff_count(a, b) == 0
     c = nb.outside(_w("I", "used", "Claude", "Code", "daily"), mask)
     assert nb.diff_count(a, c) == 2
+
+
+def test_outside_diff_ignores_a_list_word_in_its_possessive_without_apostrophe() -> None:
+    mask = nb.mask_set(nb.FIXED_PHRASES)
+    a = nb.outside(_w("like", "anthropics", "models,"), mask)
+    b = nb.outside(_w("like", "Anthropics", "models,"), mask)
+    assert a == b == ["like", "models,"]
+
+
+def test_a_retried_decode_replaces_its_error_and_an_error_is_not_done() -> None:
+    err = {"rep": 0, "video": V1, "branch": "a2.0", "error": "exit 1"}
+    ok = _row(V1, "a2.0", 0, 3)
+    assert (0, V1, "a2.0") in nb.pending(3, [err])
+    assert (0, V1, "a2.0") not in nb.pending(3, [err, ok])
+    assert nb.latest_rows([err, ok]) == [ok]
+    assert nb.latest_rows([ok, err]) == [err]
+
+
+def test_fold_only_needs_no_wav_and_takes_the_list_from_the_rows() -> None:
+    stock = {V1: [0, 0, 0], V2: [30, 30, 30], CTRL: [4, 4, 4]}
+    meta = {"nemo_version": "2.7.3", "stock_strategy": "greedy_batch",
+            "stock_decoding": {"strategy": "greedy_batch"},
+            "used_decoding": {"strategy": "greedy_batch"}}
+    rows = [dict(r, phrases=nb.FIXED_PHRASES, **meta) for r in _rows(stock, stock)]
+    with tempfile.TemporaryDirectory() as tmp, contextlib.redirect_stdout(io.StringIO()), \
+            contextlib.redirect_stderr(io.StringIO()):
+        (Path(tmp) / "rows.jsonl").write_text(
+            "".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+        assert nb.main(["--data-root", tmp, "--out", tmp, "--fold-only"]) == 0
+        summary = json.loads((Path(tmp) / "summary.json").read_text(encoding="utf-8"))
+    assert summary["phrases"][V1] == nb.FIXED_PHRASES
+    assert summary["fold"]["verdict"] == "не внедрять"
 
 
 def _row(vid, branch, rep, claude, text=("a", "b", "c"), error=None):

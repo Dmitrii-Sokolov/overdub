@@ -36,7 +36,8 @@ way as candidate mishearings, each apart, in every casing and again capitalised 
 relabelling of "cloud computing").
 
 Noise and damage: the words outside the list are the decode's raw word texts minus every word
-that normalises to a word of the name list or to a candidate mishearing. A diff between two
+that normalises to a word of the name list (also with a bare trailing s, Parakeet's possessive
+without an apostrophe) or to a candidate mishearing. A diff between two
 decodes is the number of words difflib's opcodes replace, insert or delete between their outside
 sequences. Noise of a branch on a video: the diffs of every pair of its decodes. Damage: the diffs
 of every (branch decode, stock decode) pair.
@@ -137,9 +138,12 @@ def phrase_list(title: str, channel: str) -> list[str]:
 
 
 def mask_set(phrases: list[str]) -> set[str]:
-    """Normalised words that the outside-the-list diff ignores: the list's words and the
-    candidate mishearings (a Cloud -> Claude fix is the wanted change, not damage)."""
-    return {norm(w) for p in phrases for w in p.split()} | set(CANDIDATES)
+    """Normalised words that the outside-the-list diff ignores: the list's words, each also with
+    a bare trailing s (Parakeet writes "Anthropics models", a possessive without its apostrophe,
+    which `norm` cannot tell from a plural), and the candidate mishearings (a Cloud -> Claude fix
+    is the wanted change, not damage)."""
+    words = {norm(w) for p in phrases for w in p.split()}
+    return words | {w + "s" for w in words} | set(CANDIDATES)
 
 
 def count_names(words: list[dict], phrases: list[str]) -> dict:
@@ -264,6 +268,21 @@ def config_diff(stock_cfg: dict, biased_cfg: dict) -> dict:
     """{key: [stock, biased]} for every flattened decoding key whose value differs."""
     a, b = flatten(stock_cfg), flatten(biased_cfg)
     return {k: [a.get(k), b.get(k)] for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)}
+
+
+def latest_rows(rows: list[dict]) -> list[dict]:
+    """The last row of each (rep, video, branch): a decode retried after an error replaces it,
+    and one that failed again keeps the newer error. rows.jsonl keeps every attempt."""
+    last = {}
+    for r in rows:
+        last[(r["rep"], r["video"], r["branch"])] = r
+    return list(last.values())
+
+
+def pending(reps: int, rows: list[dict]) -> list[tuple[int, str, str]]:
+    """The plan minus the decodes whose latest row succeeded; a failed one is run again."""
+    done = {(r["rep"], r["video"], r["branch"]) for r in latest_rows(rows) if not r.get("error")}
+    return [t for t in plan(reps) if t not in done]
 
 
 def plan(reps: int) -> list[tuple[int, str, str]]:
@@ -445,17 +464,24 @@ def main(argv: list[str] | None = None) -> int:
     rows_path = out / "rows.jsonl"
     guard_start = None if args.fold_only else host_guard.require_idle(allow_busy=args.allow_busy_gpu)
 
-    phrases, sources = {}, {}
-    for vid, rel in VIDEOS.items():
-        if not (data_root / rel).exists():
-            raise SystemExit(f"{vid}: no wav at {data_root / rel} — --help says how to fetch it")
-        phrases[vid], sources[vid] = video_phrases(data_root, vid)
-
     rows = []
     if rows_path.exists():
         rows = [json.loads(ln) for ln in rows_path.read_text(encoding="utf-8").splitlines() if ln]
-    done = {(r["rep"], r["video"], r["branch"]) for r in rows}
-    todo = [] if args.fold_only else [t for t in plan(args.reps) if t not in done]
+
+    phrases, sources = {}, {}
+    for vid, rel in VIDEOS.items():
+        # A fold reads rows only: the wav may be gone (work-exp/ is consumable), and the list
+        # each decode ran with is in its row.
+        recorded = next((r["phrases"] for r in reversed(rows)
+                         if r["video"] == vid and r.get("phrases")), None)
+        if args.fold_only and recorded:
+            phrases[vid], sources[vid] = recorded, {"info": "rows.jsonl"}
+            continue
+        if not args.fold_only and not (data_root / rel).exists():
+            raise SystemExit(f"{vid}: no wav at {data_root / rel} — --help says how to fetch it")
+        phrases[vid], sources[vid] = video_phrases(data_root, vid)
+
+    todo = [] if args.fold_only else pending(args.reps, rows)
     for k, (rep, vid, branch) in enumerate(todo, 1):
         guard = settle_or_stop(args.allow_busy_gpu)
         alpha = BRANCHES[branch]
@@ -480,6 +506,7 @@ def main(argv: list[str] | None = None) -> int:
                  f"claude {row['counts']['claude']} cloud {row['counts']['cloud']} "
                  f"words {row['n_words']} fusion {row['fusion_engaged']}"), file=sys.stderr)
 
+    rows = latest_rows(rows)
     ok = [r for r in rows if not r.get("error")]
     stock_row = next((r for r in ok if r["branch"] == "stock"), None)
     biased_row = next((r for r in ok if r["branch"] != "stock"), None)
