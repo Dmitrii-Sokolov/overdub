@@ -29,7 +29,8 @@ the totals leaves out the videos named with --apart; each of them gets its own r
 The sheet draws up to --per-class long replies and shards with a seeded random generator,
 shards first, at most --per-video rows from one video across the sheet, from workdirs that
 still hold source.wav. Each row's `classes` lists every class on that change and on the
-sentence after it, and its `ss` is three seconds before the change, the clip start.
+sentence after it; a shard row adds the classes of the change out of the shard, prefixed
+`out:`. Its `ss` is three seconds before the change, the clip start.
 
 Run with the .venv-asr python from the repo root:
 
@@ -249,7 +250,11 @@ def sample(population: list[tuple[Tally, list[dict], bool]], apart: set[str], se
                 continue
             sents = by_vid[vid]
             start = float(sents[k]["start"])
-            rows.append({"class": cls, "classes": ",".join(classes_at[vid][k]),
+            classes = list(classes_at[vid].get(k, []))
+            if cls == "shard":
+                classes += ["out:" + c for c in classes_at[vid].get(k + 1, [])
+                            if c in CHANGE_CLASSES]
+            rows.append({"class": cls, "classes": ",".join(classes),
                          "video": vid, "time": f"{start:.2f}",
                          "ss": f"{max(0.0, start - 3):.2f}",
                          "before": _clean(sents[k - 1]["text"]),

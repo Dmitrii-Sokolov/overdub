@@ -783,8 +783,11 @@ Per video, 2026-12-13 (`n (share of the video's changes)`):
 `--sample`, 2026-12-13): 30 shards and 30 long replies after an unfinished sentence, seed 0,
 shards drawn first, at most 3 rows per video across the sheet, only from the 73 workdirs of the
 denominator that still hold `source.wav`; 60 rows from 35 videos. `classes` lists every class
-the row's change and its `after` sentence fall into: none of the 30 shards follows an unfinished
-sentence (29 are also one-word sentences), and 11 of the 30 long replies are also late or early
+the row's change and its `after` sentence fall into, and for a shard also those of the change
+out of it, prefixed `out:`. None of the 30 shards follows an unfinished sentence, 29 are one-word
+sentences, and 8 are themselves unfinished («And», «But», «Я», «Во», «I think», «Ну», «Um»,
+«You»), so the change out of them is `out:unfinished,out:long_reply` and none of them a late or
+early cut. 11 of the 30 long replies are also late or early
 cuts (late 8, early 3), so the ear verdict on long replies covers OVD-94's class too unless it is
 read per `classes`. `before` / `after` are the two
 sentences of the change (for a shard, the one before it and the shard itself), `next` the one

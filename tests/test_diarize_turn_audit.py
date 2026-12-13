@@ -196,6 +196,17 @@ def test_sample_skips_no_wav_and_apart_and_reports_shortfall() -> None:
     assert float(r["ss"]) == max(0.0, float(r["time"]) - 3)
 
 
+def test_shard_row_lists_the_classes_of_the_change_out_of_it() -> None:
+    sents = _sents([(0, "Long sentence here."), (1, "And", 0.24), (0, "we went on and on."),
+                    (0, "Fine.")])
+    pop = [(dta.classify("v", sents, None), sents, True)]
+    rows, _ = dta.sample(pop, set(), 0, 30, 3)
+    shard = next(r for r in rows if r["class"] == "shard")
+    assert shard["classes"] == "shard,one_word,one_word_turn,out:unfinished,out:long_reply"
+    reply = next(r for r in rows if r["class"] == "long_reply")
+    assert not any(c.startswith("out:") for c in reply["classes"].split(","))
+
+
 def test_scan_reads_only_multi_speaker_labelled_workdirs() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
