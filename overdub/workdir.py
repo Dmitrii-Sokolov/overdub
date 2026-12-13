@@ -45,127 +45,6 @@ def translation_fingerprint(doc) -> str:
     return hashlib.sha256(canon.encode("utf-8")).hexdigest()
 
 
-def jpeg_size(path: Path) -> tuple[int, int] | None:
-    """(width, height) out of a JPEG's frame header, or None for anything unreadable.
-
-    Lives here rather than in the report script because BOTH ends of the preview need it:
-    ensure_thumb_local below asks "is the thumb.jpg on disk wider than the width I produce"
-    before deciding to re-scale it, and queue_report needs the real ratio to give the preview's
-    box an aspect-ratio -- it is painted as a CSS background so one copy of the bytes can serve
-    the page, and a background never sizes its own box.
-
-    A PARSE, not an assumption: previews are scaled to a fixed width with a derived height, so
-    the ratio follows the SOURCE. 16:9 covers nearly every YouTube preview and is a fine caller's
-    fallback, but a 4:3 frame guessed as 16:9 gets cropped.
-
-    NEVER RAISES. The preview is the one artifact nothing else depends on, so every failure here
-    is a None the caller falls back on, not an exception that costs a report."""
-    try:
-        data = path.read_bytes()
-    except OSError:
-        return None
-    if not data.startswith(b"\xff\xd8"):
-        return None
-    i, n = 2, len(data)
-    while i + 9 < n:
-        if data[i] != 0xFF:
-            i += 1
-            continue
-        marker = data[i + 1]
-        if marker == 0xFF:                                  # fill byte, skip one and re-read
-            i += 1
-            continue
-        if marker in (0x01, 0xD8, 0xD9) or 0xD0 <= marker <= 0xD7:      # standalone, no length
-            i += 2
-            continue
-        seg = int.from_bytes(data[i + 2:i + 4], "big")
-        if seg < 2:                                         # malformed: a length must cover itself
-            return None
-        # SOF0..SOF15 carry the frame header. C4/C8/CC share the range and are NOT frame headers
-        # (Huffman table, JPEG extension, arithmetic coding conditioning) -- reading dimensions
-        # out of one of those yields two plausible-looking numbers that are not the image's size.
-        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
-            h = int.from_bytes(data[i + 5:i + 7], "big")
-            w = int.from_bytes(data[i + 7:i + 9], "big")
-            return (w, h) if w and h else None
-        i += 2 + seg
-    return None
-
-
-THUMB_W = 160
-"""Width every preview is normalized to, in pixels — the ONE number that governs thumb.jpg.
-
-Lives here, beside `jpeg_size`, for the same reason that function does: both ENDS of the preview
-need it and neither owns the other. The download stage produces the file;
-`scripts/queue_report.py` renders it.
-
-HARD RULE: this must stay >= the width queue_report renders at, or the page upscales the file
-into a wider slot and the result is soft. Everything else about the number is page weight — the
-rationale for 160 specifically (and for rejecting a 2x hi-DPI source) is DECISIONS 2026-07-21."""
-
-
-def scale_thumb(src: Path, dst: Path) -> bool:
-    """ffmpeg-scale `src` to THUMB_W wide → `dst`, atomically. True when dst was written.
-
-    NEVER RAISES and never leaves a half-written destination: the preview is the one artifact
-    nothing depends on, so every failure here degrades to a row without a picture, never to a lost
-    download or a lost report.
-
-    The output always goes through a temp beside `dst`, because ffmpeg cannot read and write one
-    path and the re-scale case passes src == dst (a wider preview is its own best source — see
-    ensure_thumb_local below)."""
-    out = dst.with_suffix(".out.jpg")
-    try:
-        subprocess.run(
-            ["ffmpeg", "-y", "-loglevel", "error", "-i", str(src),
-             "-vf", f"scale={THUMB_W}:-2", "-q:v", "6", str(out)],
-            check=True)
-        # exit 0 with no output file is a real ffmpeg shape (a decode that produced no frame),
-        # and the flip would then raise FileNotFoundError out of a function whose whole contract
-        # is that it cannot. Checked rather than caught, so the [warn] says what happened.
-        if not out.exists():
-            raise OSError("ffmpeg wrote no output")
-        replace_retry(out, dst)
-    except (OSError, subprocess.CalledProcessError) as e:
-        print(f"[warn] {dst.parent.name}: preview scale failed ({e}) — row renders without one")
-        out.unlink(missing_ok=True)
-        return False
-    return True
-
-
-def ensure_thumb_local(work: "WorkDir") -> bool:
-    """Normalize whatever preview already sits in the workdir into thumb.jpg at THUMB_W. Offline.
-
-    True when thumb.jpg is present and at most THUMB_W wide afterwards. Three cases, in order:
-    an existing thumb.jpg that is already narrow enough (or whose header will not parse) is left
-    alone; a WIDER one is re-scaled from itself; otherwise yt-dlp's `source*.jpg` sidecar is
-    scaled into place.
-
-    The glob is `source*.jpg`, not `source.audio*.jpg`: the sidecar's name follows the -o
-    template, so an audio-only fetch lands `source.audio.jpg` and a full video fetch lands
-    `source.jpg`. Matching only the first shape once cost every fully-fetched video its preview.
-    Nothing else in a workdir is named `source*.jpg` — thumb.out.jpg is this function's own
-    temporary and deliberately does not start with `source`.
-
-    NO NETWORK, by design. This is called from the download stage, where a fetch just happened
-    anyway — the pipeline never grows a second reason to talk to YouTube, and the report
-    surfaces stay network-free. A pre-sidecar workdir simply renders without a preview."""
-    if work.thumb.exists():
-        wh = jpeg_size(work.thumb)
-        # unreadable header -> leave it alone. The bytes may still decode in a browser, and
-        # re-encoding something we cannot measure could as easily make it worse as better.
-        if wh is None or wh[0] <= THUMB_W:
-            return True
-        return scale_thumb(work.thumb, work.thumb)
-    src = next((p for p in sorted(work.root.glob("source*.jpg"))), None)
-    if src is None:
-        return False
-    ok = scale_thumb(src, work.thumb)
-    if ok:
-        src.unlink(missing_ok=True)                # the full-size original is scrap once scaled
-    return ok
-
-
 # /live/ and /v/ are path segments any site uses, so they count only where the URL's own HOST is
 # youtube.com, youtube-nocookie.com or a subdomain of one — the host opens the string, after an
 # optional http(s) scheme, and is read in any letter case — and only when the segment is exactly
@@ -368,9 +247,6 @@ class WorkDir:
 
     @property
     def transcript_view(self) -> Path: return self.root / "transcript_view.json"  # --transcribe-only: the diarized cut of a finished dub
-
-    @property
-    def thumb(self) -> Path: return self.root / "thumb.jpg"               # queue report: 160px preview, data-URI'd into the page
 
     @property
     def translation(self) -> Path: return self.root / "translation.json"  # translate (final)

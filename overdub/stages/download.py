@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .. import timings
 from ..pipeline import Context
-from ..workdir import ensure_thumb_local, replace_retry
+from ..workdir import replace_retry
 from .mux import smaller_picture_refusal
 
 
@@ -223,20 +223,11 @@ class DownloadStage:
                 "-f", "bv*[ext=mp4]+ba[ext=m4a]/bv*+ba/b",
                 "--merge-output-format", "mkv",
                 "--write-info-json",
-                # Same one-request preview the audio-only fetch takes, for the same reason and
-                # with the same tolerance for failure. It is here because a video fetched in full
-                # once had no preview anywhere: the flags lived only on the audio branch, so the
-                # queue page rendered those rows pictureless (INBOX 2026-07-22). The -o template
-                # is source.mkv, so the sidecar lands as `source.jpg` — matched by
-                # ensure_thumb_local's `source*.jpg` glob, which is deliberately wider than the
-                # old audio-only one.
-                "--write-thumbnail", "--convert-thumbnails", "jpg",
                 "-o", str(w.source_video),
                 ctx.url,
             ],
             before_fallback=clear_failed_attempt,
         )
-        ensure_thumb_local(w)                          # cosmetic, never fatal, never networked
         _extract_wav(w.source_video, w.source_audio)
 
     def _fetch_audio(self, ctx: Context) -> None:
@@ -276,11 +267,6 @@ class DownloadStage:
                 *_SINGLE_VIDEO_ARGV,
                 "-f", "bestaudio",
                 "--write-info-json",
-                # the queue report shows a preview beside each title; grabbing it while we are
-                # already talking to YouTube costs one request and keeps the report surfaces
-                # offline. Failure to fetch it must never fail the video: --no-abort-on-error
-                # would be too broad, so the file's absence is simply tolerated downstream.
-                "--write-thumbnail", "--convert-thumbnails", "jpg",
                 "-o", str(w.root / "source.audio.%(ext)s"),
                 ctx.url,
             ],
@@ -288,10 +274,7 @@ class DownloadStage:
         )
         self._normalize_info_json(w)
         media = [p for p in sorted(w.root.glob("source.audio.*"))
-                 # .jpg is the --write-thumbnail/--convert-thumbnails sidecar (ensure_thumb_local
-                 # globs source*.jpg for exactly this file) — a preview, never the fetched media,
-                 # so it must not count toward the one-file invariant.
-                 if not p.name.endswith(".info.json") and p.suffix.lower() != ".jpg"]
+                 if not p.name.endswith(".info.json")]
         if len(media) != 1:
             # Picking the first would silently transcribe whichever container sorted lowest —
             # and on a two-file glob one of them is by definition not what yt-dlp just fetched.
@@ -299,7 +282,6 @@ class DownloadStage:
                                f"got {[p.name for p in media]} — yt-dlp output template changed?")
         print(f"       [audio] {media[0].stat().st_size / 1e6:.1f} MB "
               f"({media[0].suffix or 'n/a'}) → source.wav")
-        ensure_thumb_local(w)                          # cosmetic, never fatal, never networked
         _extract_wav(media[0], w.source_audio)
         media[0].unlink(missing_ok=True)               # the wav is the artifact; the container scrap
 

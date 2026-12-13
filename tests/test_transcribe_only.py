@@ -411,6 +411,7 @@ def test_audio_ytdlp_argv() -> None:
         assert yt[yt.index("--retry-sleep") + 1].startswith("exp=")
         # a `watch?v=X&list=…` queue line must fetch X alone, not the playlist over one workdir
         assert "--no-playlist" in yt
+        assert "--write-thumbnail" not in yt and "--convert-thumbnails" not in yt
 
 
 def test_audio_ffmpeg_argv_and_atomic_write() -> None:
@@ -532,34 +533,7 @@ def test_audio_download_fails_loud_on_an_ambiguous_media_glob() -> None:
     assert "source.audio.m4a" in msg and "source.audio.webm" in msg
 
 
-def test_thumbnail_does_not_trip_the_ambiguous_media_glob() -> None:
-    # Regression: --write-thumbnail --convert-thumbnails jpg lands its output on the SAME
-    # source.audio.%(ext)s template as the audio fetch, so a real run produces both
-    # source.audio.webm and source.audio.jpg. Only the jpg is a preview; the media picker must
-    # ignore it rather than counting it as a second candidate. The audio fetch must still land
-    # its wav — that is what the picker feeds.
-    calls: list = []
-    with tempfile.TemporaryDirectory() as d:
-        ctx = _ctx(Path(d))
-
-        def body(dl):
-            dl.subprocess.run = _fake_ytdlp(calls, ctx.work.root, extra=["source.audio.jpg"])
-            _quiet(DownloadStage(audio_only=True).run, ctx)
-
-        _with_fake_subprocess(body)
-        assert ctx.work.source_audio.exists()
-        # The sidecar is CONSUMED by the stage (2026-07-22): ensure_thumb_local scales it
-        # into thumb.jpg and drops the full-size original. Under the fake subprocess no real
-        # scaling happens — what is pinned here is that the stage reaches for the sidecar at
-        # all, not the pixels.
-        assert not (ctx.work.root / "source.audio.jpg").exists()
-
-
-def test_the_full_download_asks_for_a_thumbnail_too() -> None:
-    # INBOX 2026-07-22: these flags lived only on the audio branch, so a fully-fetched video had
-    # no preview bytes anywhere on disk and the queue page rendered it pictureless.
-    # The -o template is source.mkv, so the sidecar lands as source.jpg — which is why
-    # ensure_thumb_local globs `source*.jpg` and not the old audio-only shape.
+def test_the_full_download_fetches_one_video_and_no_preview() -> None:
     calls: list = []
     with tempfile.TemporaryDirectory() as d:
         ctx = _ctx(Path(d))
@@ -570,9 +544,8 @@ def test_the_full_download_asks_for_a_thumbnail_too() -> None:
 
         _with_fake_subprocess(body)
         yt = next(c for c in calls if c[0] == "yt-dlp")
-        assert "--write-thumbnail" in yt
-        assert yt[yt.index("--convert-thumbnails") + 1] == "jpg"
         assert "--no-playlist" in yt                     # same guard as the audio-only branch
+        assert "--write-thumbnail" not in yt and "--convert-thumbnails" not in yt
 
 
 def test_audio_download_cleans_a_stale_audio_file_before_fetching() -> None:
@@ -862,7 +835,7 @@ def test_status_falls_back_to_sentence_ends_for_duration() -> None:
 
 
 def test_finish_sweep_writes_no_run_json_and_no_output() -> None:
-    # The property the queue page depends on: build_run_report returns None and
+    # The property the run report depends on: build_run_report returns None and
     # self-clears run.json when report.json and translation.json are both absent, which is
     # exactly a transcript-only workdir's shape.
     trace: list = []
