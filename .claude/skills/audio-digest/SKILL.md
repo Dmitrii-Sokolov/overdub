@@ -1,6 +1,6 @@
 ---
 name: audio-digest
-description: "A digest → a spoken Russian mp3 in the pipeline's main TTS voice: takes a digest from digests/ (or runs digest first for a URL or media file), retells the whole of it as connected prose a voice can read, and synthesizes it with scripts/narrate.py. Saves digests/<name>.narration.txt and digests/<name>.mp3. Trigger on '/audio-digest <digest file, URL or media file>', 'озвучь выжимку', 'выжимка голосом', 'аудио-выжимка', 'сделай выжимку и озвучь', 'read the digest aloud'. For the written digest alone use digest; for a dub of the video itself use overdub-sonnet-batch."
+description: "A digest → a spoken Russian mp3 in the pipeline's main TTS voice: takes a digest from digests/ (or runs digest first for anything else it takes: a video URL or media file, pasted text, a .txt / .md / .pdf file, an article link), retells the whole of it as connected prose a voice can read, and synthesizes it with scripts/narrate.py. Saves digests/<name>.narration.txt and digests/<name>.mp3. Trigger on '/audio-digest <digest file, URL, file or text>', 'озвучь выжимку', 'выжимка голосом', 'аудио-выжимка', 'сделай выжимку и озвучь', 'read the digest aloud'. For the written digest alone use digest; for a dub of the video itself use overdub-sonnet-batch."
 ---
 
 # audio-digest — a digest → an mp3
@@ -9,15 +9,17 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
 
 ## Steps
 
-1. **The digest.** A `digests/*.md` argument is used as it is. For a URL or a media file run the
-   `digest` skill first, in full, its printed digest and footer included, and continue with the
-   file it saved.
+1. **The digest.** A `digests/*.md` argument is used as it is. For anything else the `digest`
+   skill takes (a video URL or a media file, pasted text, a `.txt`, `.md` or `.pdf` file outside
+   `digests/`, an article link) run that skill first, in full, its printed digest and footer
+   included, and continue with the file it saved.
 2. **Write the narration** with Write to `digests/<digest name>.narration.txt`. It is the digest
    retold for the ear, not a new text:
    - Source: the whole digest, in its own order, whatever headings it has. Nothing the digest
      does not say, and no idea of its list dropped. What is for the eye is left out: timecodes,
-     links, source numbers, the «Опущено» line and a chronological outline with time ranges where
-     an older digest has one.
+     page and heading marks (`[с. 12]`, `[§ Хранение]`, `[2, с. 5]`), links, source numbers,
+     the «Опущено» line and a chronological outline with time ranges where an older digest has
+     one.
    - Open with what the talk is and the date the digest was assessed on: its checks and caveats
      hold as of that date, not as of the day the narration is written. The date stands in the
      header line under the digest's title, before the link, as «оценка на ДД.ММ.ГГГГ». An older
