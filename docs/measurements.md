@@ -620,6 +620,60 @@ count in `translate.n_failed` — not in `flags_actionable`, `runreport._ADVISOR
 subtracts them. The 12 `runaway` flags of the same queue are voiced too; 3 sampled were one-word
 "So" units at ×4.2-4.3.
 
+### The length_short share at the build — `translation-completeness-tail` (OVD-40)
+
+**The share per video, 2026-12-13.** Every `work/*/translation.json` holding a non-empty list
+(892 videos, 313 201 sentences) put through `completeness.check()` on `text_ru` at
+`completeness_len_ratio_min` 0.45 — the input `build_translation.py` now counts. 836 lines are
+`length_short`, on 117 videos. The 936 videos of the grooming count came from `report.json`; the
+line and video counts agree.
+
+| share of the video's lines | videos |
+|---|---|
+| 0 | 775 |
+| above 0, under 1% | 102 |
+| 1% to under 2% | 9 |
+| 2% to under 3% | 2 |
+| 3% to under 5% | 2 |
+| 5% to under 15% (`[warn]`) | 0 |
+| 15% and more (refusal) | 2 |
+
+The two refused are the drafts that carried another video's lines on 2026-10-28: `Wo95ob_s_NI`
+175/770 (22.7%) and `rYXeQbTuVl0` 141/749 (18.8%). The highest clean ones: `Zdhh63ycoNw` 1/24
+(4.2%), `cc5l66FwpQ4` 86/2379 (3.6%), `UiTq9Z0Q8ww` 4/157 (2.5%), `n1E9IZfvGMA` 37/1482 (2.5%).
+On a video of 20 lines or fewer one short line is 5% and warns, and on one of 6 lines or fewer it
+refuses; `Zdhh63ycoNw` is the only video under 40 lines with any.
+
+A scratch copy of `Wo95ob_s_NI`'s `sentences.json` and draft, built with a fresh `translate.done`:
+refused at 22.7% (175/770), nothing written.
+
+**The cross-folder check, 2026-12-13**, over the 1018 folders of `work/`: lines of 30+ characters
+of a video's `translation.json`, found in another folder's `translation.json` or
+`translation.draft.json`, warned from 10% of the video's lines. Seven videos would be warned:
+
+| video | lines | shared with |
+|---|---|---|
+| `Wo95ob_s_NI` | 770 | `rYXeQbTuVl0` 320, `XCLODgdCmKA` 182, `aR20FWCCjAs` 176, `bc6uFV9CJGg` 155 |
+| `rYXeQbTuVl0` | 749 | `XCLODgdCmKA` 365, `Wo95ob_s_NI` 321, `bc6uFV9CJGg` 122 |
+| `XCLODgdCmKA` | 1204 | `rYXeQbTuVl0` 365, `Wo95ob_s_NI` 183 |
+| `bc6uFV9CJGg` | 834 | `Wo95ob_s_NI` 156, `rYXeQbTuVl0` 123 |
+| `aR20FWCCjAs` | 1047 | `Wo95ob_s_NI` 176 |
+| `0pe4xJbouhE` | 28 | `P03bQlczlK0` 5 |
+| `xatyxfEevZA` | 13 | `qrhPJNbRT-Q` 2 |
+
+The grooming count for `XCLODgdCmKA` was 405 and 206 lines; this rule finds 365 and 183, and how
+the first pair was counted is not recorded. None of the five large pairs shares its ENGLISH (0 to
+10 lines of 30+ characters), so the shared Russian is copied, and the 2026-10-28 contamination drew
+on `aR20FWCCjAs` and `bc6uFV9CJGg` as well as on `XCLODgdCmKA`: `Wo95ob_s_NI` shares 182 + 176 +
+155 lines with those three (a line held by two of them counted twice), against the 175 lines
+`length_short` sees. Which of `aR20FWCCjAs` and `bc6uFV9CJGg` gave
+lines and which took them is not settled here (OVD-89); both stand under 1.2% `length_short`. The
+two small videos were not read.
+
+**Cost:** 3.0-3.6 s per build over those 1018 folders with the files in the OS cache; the first
+read of the day took 11.4 s, before the loop stopped resolving markup on lines without `[[`. The
+drain pays it once per video it builds.
+
 ## Pronunciation and TTS input
 
 ### Dotted tokens, ranges after a unit, decades — `normalize-polish` (OVD-29)
