@@ -13,6 +13,8 @@ The failure classes this pins:
     silently loses a Sonnet translation.
   * A RE-CUT KEEPS A STALE TRANSLATION. When sentences.json changes, translation.json describes
     sentences that no longer exist — it must be preserved aside and removed, not left in place.
+  * A TURN CUTS A PHRASE. A diarizer edge a word late or early leaves "…difficult. I" / "agree
+    with that…"; the change must move to the phrase end next to it, and never erase a reply.
   * A REPAIR IS UNDONE. A --repair-asr transcript is not derivable from words.json, so a re-cut
     from the words would silently revert it.
 """
@@ -160,14 +162,15 @@ class _FakeSession:
         return self._d
 
 
-def _ctx(tmp: Path, segments, *, translated: bool = True) -> Context:
+def _ctx(tmp: Path, segments, *, translated: bool = True, words: "list[dict] | None" = None) -> Context:
+    words = WORDS if words is None else words
     cfg = Config()
     cfg.work_root = tmp
     work = WorkDir(root=tmp / "vid")
     work.root.mkdir(parents=True, exist_ok=True)
-    work.words.write_text(json.dumps(WORDS), encoding="utf-8")
+    work.words.write_text(json.dumps(words), encoding="utf-8")
     sf.write(str(work.source_audio), np.zeros(16000 * 7, dtype=np.int16), 16000)
-    work.sentences.write_text(json.dumps(resegment(_flat(WORDS, [None] * len(WORDS))), indent=2),
+    work.sentences.write_text(json.dumps(resegment(_flat(words, [None] * len(words))), indent=2),
                               encoding="utf-8")
     if translated:
         work.translation.write_text('[{"id": 0, "text_ru": "x"}]', encoding="utf-8")
@@ -341,6 +344,50 @@ def test_silence_yields_no_timbre_rather_than_a_voice() -> None:
         assert info == [{"speaker": 0, "words": len(WORDS), "share": 1.0, "main": True,
                          "f0_hz": None, "delta_f_hz": None, "voiced_frames": 0, "pool": None,
                          "gender": "unknown"}], info
+
+
+def _cut(words: list[dict], segments) -> list[tuple[int, str]]:
+    """(speaker, text) per sentence after the stage re-cut `words` under `segments`."""
+    with tempfile.TemporaryDirectory() as d:
+        ctx = _ctx(Path(d), segments, translated=False, words=words)
+        DiarizeStage().run(ctx)
+        return [(s.get("speaker"), s["text"])
+                for s in json.loads(ctx.work.sentences.read_text(encoding="utf-8"))]
+
+
+def test_a_change_one_word_late_moves_back_to_the_phrase_end() -> None:
+    # f-D4266zN_U 108/109: "…extremely difficult. I" / "agree with that…", 0.32 s after "difficult."
+    words = _words("That is extremely difficult.", 0.0) + _words("I agree with that point.", 1.5)
+    segs = [_seg(0.0, 1.7, "a"), _seg(1.7, 3.5, "b")]       # "I" overlaps a more than b
+    assert _cut(words, segs) == [(0, "That is extremely difficult."),
+                                 (1, "I agree with that point.")]
+
+
+def test_a_change_one_word_early_moves_on_to_the_pause() -> None:
+    # P03bQlczlK0 144/145: "Introducing Mars" / "X. It's a little pitchy…"; "X." reads as an
+    # initial, so the phrase end is the pause after it, nearer than "can." two junctions back
+    words = (_words("Now you can.", 0.0) + _words("Introducing Mars X.", 1.2)
+             + _words("It's a little weird.", 2.35))
+    segs = [_seg(0.0, 1.78, "a"), _seg(1.78, 4.0, "b")]     # "X." overlaps b only
+    cut = _cut(words, segs)
+    assert cut[-1] == (1, "It's a little weird."), cut
+    assert {spk for spk, _ in cut[:-1]} == {0}, cut
+
+
+def test_a_change_with_no_phrase_end_in_reach_stays() -> None:
+    words = _words("we went to the shop and then they came back home quickly", 0.0)
+    segs = [_seg(0.0, 1.78, "a"), _seg(1.78, 4.0, "b")]     # six words each, no mark, no pause
+    assert _cut(words, segs) == [(0, "we went to the shop and"),
+                                 (1, "then they came back home quickly")]
+
+
+def test_a_move_never_erases_a_short_reply() -> None:
+    # the change out of "Yes" has its nearest phrase end after "done." — moving there would hand
+    # the whole reply back to the first speaker
+    words = _words("It is done. Yes so we carry on with the plan.", 0.0)
+    segs = [_seg(0.0, 0.88, "a"), _seg(0.88, 1.18, "b"), _seg(1.18, 4.0, "a")]
+    assert _cut(words, segs) == [(0, "It is done."), (1, "Yes"),
+                                 (0, "so we carry on with the plan.")]
 
 
 def test_diarize_off_is_done_without_an_artifact() -> None:

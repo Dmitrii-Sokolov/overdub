@@ -5,6 +5,11 @@ Sortformer, up to 4 speakers). Its artifact is `diar.json` — the raw speaker s
 speaker count — and that file is also what marks a workdir as diarized: a workdir from before
 this stage has none, so a re-run diarizes it without re-decoding a word.
 
+A word's speaker comes from three passes, in this order: assign_speakers (the speaker whose
+segments overlap the word most), snap_turns (a change moved to the nearest phrase end within two
+junctions, so a turn does not keep the other speaker's first or last word) and smooth_islands (a
+run of up to three words inside an unfinished sentence handed back to the speaker it interrupts).
+
 ONE SPEAKER CHANGES NOTHING. The transcript, and everything built on it, is left byte-for-byte
 as it was; only diar.json appears. That is the case for nearly the whole corpus, which was picked
 single-speaker on purpose, so an old video costs one diarization pass and no new translation.
@@ -36,8 +41,12 @@ import sys
 import time
 
 from ..pipeline import Context
-from .transcribe import W, _ends_sentence, resegment
+from .transcribe import MIN_PAUSE_SEC, W, _ends_sentence, resegment
 
+SNAP_JUNCTIONS = 2      # how far snap_turns looks for a phrase end on either side of a change. Of
+                        # six cut phrases read on 2026-12-11, five had the change a word late or
+                        # early with the phrase end one junction away; the sixth was three words
+                        # early and stays out of reach.
 ISLAND_MAX_WORDS = 3    # a run of another speaker this short, starting inside an unfinished
                         # sentence, is the diarizer's error, not a turn. On the 2026-10-27 test
                         # videos every such island was the speaker's own word under the listener's
@@ -111,13 +120,63 @@ def _renumber(labels: list) -> list[int]:
     return [order[label] for label in labels]
 
 
+def _phrase_end(flat: list[W], j: int) -> "tuple[int, float] | None":
+    """Whether the junction before word j ends a phrase: (0, gap) for a terminator, (1, gap) for
+    a pause of MIN_PAUSE_SEC or more after word j-1, None for neither. The pause is read off the
+    word times alone; a segment end is not asked for."""
+    gap = flat[j].start - flat[j - 1].end
+    if _ends_sentence(flat[j - 1], flat[j]):
+        return 0, gap
+    if gap >= MIN_PAUSE_SEC:
+        return 1, gap
+    return None
+
+
+def snap_turns(flat: list[W]) -> None:
+    """Move each speaker change to the nearest phrase end within SNAP_JUNCTIONS junctions, in place.
+
+    A diarizer segment edge a word off the junction cuts "…extremely difficult. I" / "agree with
+    that…" into two units the translator marks truncated. A change already on a phrase end stays. Otherwise the nearest junction that ends a
+    phrase wins: a terminator before a pause at equal distance, the longer gap between two of a
+    kind, the earlier junction when that ties too. With none in reach the change stays where the
+    diarizer put it. Only the words between the old and the new junction change speaker, and a
+    junction that would hand the whole run of one side to the other is not a candidate, so a
+    short reply is never erased. Left to right over the live labels, before smooth_islands.
+    """
+    n = len(flat)
+    b = 1
+    while b < n:
+        left, right = flat[b - 1].speaker, flat[b].speaker
+        if left is None or right is None or left == right:
+            b += 1
+            continue
+        a = b - 1                                   # first word of the left run
+        while a > 0 and flat[a - 1].speaker == left:
+            a -= 1
+        e = b                                       # last word of the right run
+        while e + 1 < n and flat[e + 1].speaker == right:
+            e += 1
+        best = None
+        for j in range(max(a + 1, b - SNAP_JUNCTIONS), min(e, b + SNAP_JUNCTIONS) + 1):
+            end = _phrase_end(flat, j)
+            if end is not None:
+                key = (abs(j - b), end[0], -end[1], j)
+                if best is None or key < best[0]:
+                    best = (key, j)
+        j = b if best is None else best[1]
+        for k in range(min(j, b), max(j, b)):
+            flat[k].speaker = right if j < b else left
+        b = max(j, b) + 1
+
+
 def smooth_islands(flat: list[W]) -> None:
     """Give a short run of another speaker back to the one it interrupts, in place.
 
     A speaker may change mid-sentence only with a real turn — more than ISLAND_MAX_WORDS words.
     A change right after a finished sentence is never touched, so "Right." / "Nice." between two
     of the other person's sentences keep their own speaker. Left to right, so a chain of islands
-    ("Mac" / "minis.") resolves to the speaker before the first of them.
+    ("Mac" / "minis.") resolves to the speaker before the first of them. Runs after snap_turns,
+    so it sees changes already moved to phrase ends; an island is what snap_turns left alone.
     """
     i = 1
     while i < len(flat):
@@ -195,6 +254,7 @@ class DiarizeStage:
             segments, meta = [], {"skipped": "no words"}     # no speech: nothing to attribute
         flat = [W(w["text"], float(w["start"]), float(w["end"]), bool(w.get("seg_end")), lab)
                 for w, lab in zip(words, assign_speakers(words, segments))]
+        snap_turns(flat)
         smooth_islands(flat)
         if flat and flat[0].speaker is not None:
             for w, lab in zip(flat, _renumber([w.speaker for w in flat])):
