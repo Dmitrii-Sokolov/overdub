@@ -26,7 +26,8 @@ confidently wrong dub is worse than shipping none.
 
 SUBTITLES ONLY (AssembleStage(subs_only=True), the --subs-only run). The same two source-timed
 tracks as the no-synthesis exit, but as the intended result: stamped `assemble.subs_only`, not
-`degraded`, and written whatever dub_ru.wav or manifest is on disk, neither of which is read. An
+`degraded`, and written whatever dub_ru.wav or manifest is on disk, neither of which is read. The
+completeness check of the translation, verify's in an ordinary run, runs here. An
 empty translation still takes the no-speech exit above. Over an export that is not dub-less it
 raises mux's refusal before writing anything.
 """
@@ -50,6 +51,7 @@ from ..tts import engine_sample_rate
 from ..workdir import TRANSLATION_FINGERPRINT, replace_retry, translation_fingerprint
 from .mux import shipped_tracks, subs_only_refusal
 from .synthesize import units_of
+from .verify import completeness_line, completeness_pass
 
 _BROKEN = 1.8   # combined compression factor at/above which a unit is "candidate broken"
 _FADE_SEC = 0.010
@@ -350,7 +352,10 @@ def _subs_only(ctx: Context, segs) -> None:
     because the export carries no dub whose placement a cue could follow. The stamp REPLACES the
     previous assemble block for the reason _degraded's does, and one reason more: a kept
     units_key and fingerprint would let the next ordinary run skip assemble over these
-    source-timed tracks and let mux vouch for them as the dub's."""
+    source-timed tracks and let mux vouch for them as the dub's.
+
+    verify does not run in this mode, so its completeness check of the translation runs here:
+    the text it checks is the text ru.srt ships."""
     w = ctx.work
     en = source_timed_rows(turn_marked(segs, "src_en"), "src_en")
     ru = source_timed_rows(turn_marked(segs, "text_ru"), "text_ru")
@@ -362,9 +367,12 @@ def _subs_only(ctx: Context, segs) -> None:
         _write_srt(w.ru_srt, ru)
         wrote.append("ru.srt")
     rep = report.load(w.report)
+    comp = completeness_pass(rep, segs, ctx.cfg)
+    report.prune(rep, {s["id"] for s in segs})
     rep["assemble"] = {"subs_only": True, "wrote": wrote}
     report.save(w.report, rep)
     print(f"       subtitles only — no dub built; wrote {' + '.join(wrote) or 'nothing'}")
+    print(completeness_line(comp))
 
 
 class AssembleStage:

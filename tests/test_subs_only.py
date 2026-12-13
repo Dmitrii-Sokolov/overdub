@@ -33,7 +33,7 @@ import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from overdub import cli, workdir                                     # noqa: E402
+from overdub import cli, runreport, workdir                          # noqa: E402
 from overdub.config import Config                                    # noqa: E402
 from overdub.pipeline import Context, run_pipeline                   # noqa: E402
 from overdub.stages import subs_only_stages                          # noqa: E402
@@ -262,6 +262,28 @@ def test_the_export_carries_the_subtitles_and_no_dub_whatever_the_workdir_holds(
         # translate only checked: the seam's wall is untouched
         stages = json.loads((w.root / "timings.json").read_text(encoding="utf-8"))["stages"]
         assert stages["translate"] == SEAM_WALL and "synthesize" not in stages
+
+
+def test_the_completeness_check_runs_on_the_text_the_subtitles_ship(monkeypatch) -> None:
+    # verify is not in this list, and it is where the check runs in an ordinary run: without it
+    # here a lost number in ru.srt would reach the report as zeros, or as an earlier run's counts
+    _fake_media(monkeypatch)
+    lost = [dict(TRANS[0], src_en="I have 5 cats.", text_ru="У меня есть кошки."), TRANS[1]]
+    with tempfile.TemporaryDirectory() as td:
+        ctx = _translated(td)
+        w = ctx.work
+        w.translation.write_text(json.dumps(lost, ensure_ascii=False), encoding="utf-8")
+        w.report.write_text(json.dumps({"completeness": {"n_sentences": 9, "n_flagged": 0}}),
+                            encoding="utf-8")
+        _run(ctx)
+        rep = json.loads(w.report.read_text(encoding="utf-8"))
+        run = runreport.build_run_report(w, ctx.cfg)
+    assert rep["completeness"]["n_sentences"] == 2 and rep["completeness"]["n_num_loss"] == 1
+    seg0 = next(s for s in rep["segments"] if s["id"] == 0)
+    assert "num_loss" in seg0["completeness_flags"]
+    # num_loss is advisory: counted and printed, not a reason to open the video
+    assert run["subs_only"] is True and run["completeness"]["n_flagged"] == 1
+    assert run["completeness"]["n_advisory"] == 1 and run["needs_triage"] is False
 
 
 def test_a_second_run_over_its_own_export_goes_through_and_force_re_muxes(monkeypatch) -> None:

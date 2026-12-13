@@ -64,7 +64,8 @@ def subs_only_stages(cfg: Config, *, force: bool = False) -> list[Stage]:
     both subtitle tracks and no dub, as the intended result rather than a degradation.
 
     translate only checks that translation.json is there; assemble writes the two srt tracks off
-    the translation's source timings and nothing else; mux ships the container without a dub.
+    the translation's source timings and runs the completeness check verify would have run; mux
+    ships the container without a dub.
     separate, synthesize and verify are left out, and so are the stages before the seam: the
     seam cannot be crossed in one call, so download and transcribe are route B's steps 1-2.
 
