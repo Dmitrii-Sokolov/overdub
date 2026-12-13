@@ -222,9 +222,11 @@ translation contract is no longer pasted into anything either: the sub-agent rea
 per spawn) under a MANDATORY-READ rule, and an agent that cannot read it returns `CONTRACT-MISSING`
 and stops instead of translating to its own taste.
 
-It returns `{done, failed, incomplete, unclear, total}`, all by id. `failed` is a dropped agent or
-a `CONTRACT-MISSING`; `incomplete` is an agent that could not cover every id; `unclear` is a status
-line that did not parse — **not a failure**, and the disk decides.
+It returns `{done, failed, incomplete, unclear, dropped, errors, total}`, the lists by id.
+`failed` is a `CONTRACT-MISSING`; `incomplete` is an agent that could not cover every id; `unclear`
+is an answer whose status line did not parse — **not a failure**, and the disk decides; `dropped` is
+an agent with no result at all (it returned nothing, or the runtime lost it). `errors` maps each
+`unclear` id to the first 200 characters of what its agent returned.
 
 ### Then DRAIN the queue while the wave runs (added 2026-08-06) — replaces the two steps below
 
@@ -428,7 +430,7 @@ the videos with nothing to translate. Neither kind has a `translation.json` at t
 them into the second wave and hand a video of 190 000 characters or more to one agent after all,
 the attempt the size line exists to skip.
 
-**A second wave is for a DROPPED or `CONTRACT-MISSING` agent, and for a build refused on
+**A second wave is for a `dropped` or `CONTRACT-MISSING` agent, and for a build refused on
 `length_short` — not for an `INCOMPLETE` one, and not for one that ended on the output limit.** An `INCOMPLETE` video goes straight to the chunked
 path below, and so does a video whose agent ended with
 `API Error: Claude's response exceeded the 64000 output token maximum` and left no
@@ -436,10 +438,11 @@ path below, and so does a video whose agent ended with
 before the re-run.
 
 The workflow's result does not name the second kind: it sorts ids by the status line an agent
-returned, and an agent that died on the limit returned none, so its id arrives in `failed` or
-`unclear` beside the dropped ones. What tells them apart is the error line itself, in that agent's
-output in the workflow run. So for every `failed` or `unclear` id with no
-`translation.draft.json`, read how its agent ended before it goes into a second wave.
+returned, and an agent that died on the limit returned none, so its id arrives in `unclear` when the
+agent returned the error as text, or in `dropped` when it returned nothing. What tells it apart is
+the error line itself: `errors[<id>]` for an `unclear` one, the agent's output in the workflow run
+for a `dropped` one. So for every `dropped` or `unclear` id with no `translation.draft.json`, read
+how its agent ended before it goes into a second wave.
 
 ### When one agent cannot cover the video (added 2026-08-05)
 

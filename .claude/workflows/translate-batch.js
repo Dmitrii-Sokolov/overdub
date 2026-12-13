@@ -211,7 +211,10 @@ const results = await parallel(IDS.map((id) => () =>
   // regardless. On 2026-07-27 the same instruction ("report the count written") produced a mean of
   // 2.4k chars and a worst case of 13.5k, so the instruction alone is not a mechanism.
   }).then((text) => {
-    const full = String(text || '')
+    // null is an agent that produced nothing (an operator skip, a terminal API error): kept apart
+    // from text that merely did not parse, which may still say why the agent stopped.
+    if (text == null) return { id, dropped: true }
+    const full = String(text)
     return { id, status: parseStatus(full), text: full.slice(0, 200).trim() }
   })
 ))
@@ -219,30 +222,39 @@ const results = await parallel(IDS.map((id) => () =>
 // Buckets, by id rather than by count: the operator's next move is per video — respawn THIS one.
 // `unclear` is NOT failure. It is an agent whose status line we could not parse, whose artifact may
 // well be perfect; the skill resolves it from disk, because an agent's account of what it DID is
-// worth less than the file it left behind (2026-07-20).
+// worth less than the file it left behind (2026-07-20). `dropped` is an agent with no result at
+// all — agent() returned null, or the runtime left its slot empty.
 const done = []
 const failed = []
 const incomplete = []
 const unclear = []
+const dropped = []
+const errors = {}
 
 IDS.forEach((id, i) => {
   const r = results[i]
-  if (!r) failed.push(id)                                      // runtime dropped the agent
+  if (!r || r.dropped) dropped.push(id)
   else if (r.status === 'contract') failed.push(id)
   else if (r.status === 'incomplete') incomplete.push(id)
   else if (r.status === 'ok') done.push(id)
-  else unclear.push(id)
+  else {
+    unclear.push(id)
+    errors[id] = r.text                                        // the first 200 characters
+  }
 })
 
 log(`translated ${done.length}/${IDS.length}` +
     (incomplete.length ? ` — INCOMPLETE: ${incomplete.join(', ')}` : '') +
     (failed.length ? ` — FAILED: ${failed.join(', ')}` : '') +
-    (unclear.length ? ` — unclear status (check on disk): ${unclear.join(', ')}` : ''))
+    (unclear.length ? ` — unclear status (check on disk): ${unclear.join(', ')}` : '') +
+    (dropped.length ? ` — DROPPED, no result: ${dropped.join(', ')}` : ''))
 
 // A worklist, not a result. The artifacts on disk are the contract; build_translation.py runs after
 // this returns (a workflow script has no filesystem or shell access, and the helper has to run per
-// video anyway). Deliberately no prose from any agent is carried out of here.
+// video anyway). No prose from an agent that returned a status is carried out of here; `errors`
+// holds the capped text of the unclear ones only, because that text is all that can say why an
+// agent stopped without a status.
 return {
-  done, failed, incomplete, unclear,
+  done, failed, incomplete, unclear, dropped, errors,
   total: { translate: IDS.length },
 }
