@@ -140,16 +140,17 @@ def _float(v) -> float | None:
         return None
 
 
-def _scene_candidates(ffmpeg: str, video: Path, stream: int, start: float
-                      ) -> list[tuple[float, float]]:
+def _scene_candidates(ffmpeg: str, video: Path, stream: int) -> list[tuple[float, float]]:
+    """Without -copyts ffmpeg already counts pts_time from the file's start (a .ts muxed at a
+    100 s offset printed 30 for its cut at 30 s, 2026-12-13), the clock `-ss` seeks on too, so
+    the times are used as printed."""
     vf = f"select='gt(scene,{SCENE_THRESHOLD})',showinfo,metadata=print:key=lavfi.scene_score"
     r = subprocess.run([ffmpeg, "-hide_banner", "-nostats", "-i", str(video), "-map",
                         f"0:v:{stream}", "-vf", vf, "-an", "-f", "null", "-"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise RuntimeError(f"ffmpeg scene pass exit {r.returncode}: {r.stderr.strip()[-300:]}")
-    # pts_time is the container's own clock; the frames are cut and cited from the file's start.
-    return [(max(0.0, t - start), score) for t, score in parse_scene_log(r.stderr)]
+    return [(max(0.0, t), score) for t, score in parse_scene_log(r.stderr)]
 
 
 def _extract(ffmpeg: str, video: Path, stream: int, t: float, out: Path) -> None:
@@ -169,10 +170,8 @@ def run(video: Path, out_dir: Path) -> list[dict]:
     stream = picture_stream(probe)
     rows: list[dict] = []
     if stream is not None:
-        fmt = probe.get("format") or {}
-        start = _float(fmt.get("start_time")) or 0.0
-        duration = _float(fmt.get("duration"))
-        cands = _scene_candidates(ffmpeg, video, stream, start)
+        duration = _float((probe.get("format") or {}).get("duration"))
+        cands = _scene_candidates(ffmpeg, video, stream)
         for n, (t, score) in enumerate(select_frames(cands, duration), 1):
             name = file_name(n, t)
             _extract(ffmpeg, video, stream, t, out_dir / name)

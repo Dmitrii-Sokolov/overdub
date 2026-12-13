@@ -180,6 +180,37 @@ def test_a_file_whose_only_picture_is_cover_art_gives_an_empty_list_and_exit_0()
     assert [c[0] for c in calls] == ["ffprobe"]
 
 
+def test_frame_times_are_used_as_ffmpeg_prints_them_whatever_the_start_time() -> None:
+    # ffmpeg already counts pts_time from the file's start, so a container start_time must not
+    # be subtracted a second time: here it would push every frame to 0.
+    pts = [30.0, 60.0, 90.0, 120.0, 150.0]
+    log = "".join(f"[Parsed_showinfo_1 @ 1] n: {i} pts: 1 pts_time:{t}\n"
+                  f"[Parsed_metadata_2 @ 2] lavfi.scene_score=0.5\n" for i, t in enumerate(pts))
+    probe = {"streams": [{"codec_type": "video", "disposition": {"attached_pic": 0}}],
+             "format": {"start_time": "101.400000", "duration": "180.0"}}
+    seeks: list = []
+
+    def fake_run(argv, **kw):
+        if argv[0] == "ffprobe":
+            return subprocess.CompletedProcess(argv, 0, json.dumps(probe), "")
+        if "-ss" in argv:
+            seeks.append(float(argv[argv.index("-ss") + 1]))
+            Path(argv[-1]).write_bytes(b"jpg")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return subprocess.CompletedProcess(argv, 0, "", log)
+
+    saved_tool, saved_run = frames._tool_exe, frames.subprocess.run
+    frames._tool_exe, frames.subprocess.run = (lambda name: name), fake_run
+    try:
+        with tempfile.TemporaryDirectory() as d:
+            rows = frames.run(Path(d) / "capture.ts", Path(d) / "1-capture")
+    finally:
+        frames._tool_exe, frames.subprocess.run = saved_tool, saved_run
+    assert [r["t_sec"] for r in rows] == pts
+    assert seeks == pts
+    assert rows[0]["file"] == "001_00-00-30.jpg" and rows[0]["clock"] == "0:30"
+
+
 def test_no_ffmpeg_is_an_error() -> None:
     probe = {"streams": [{"codec_type": "audio"}], "format": {"duration": "600.0"}}
     code, calls, written = _run_main(probe, missing="ffmpeg")
