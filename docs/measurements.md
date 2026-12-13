@@ -1076,7 +1076,8 @@ three lengths before drawing anything.
 - **The encode was the stage.** `xAfdSak2fs8` (2.66 h), 2026-10-29: the AAC encode was 575 of
   621 s of mux (94%), everything else ~40 s, the video copy 1.9 s. On a 20-min mix twoloop took
   72.4 s against 15.2 s for `-aac_coder fast` (×4.8). Ear verdict (user, 60 s A/B at 192k):
-  difference negligible. Shipped; old exports are not re-muxed for it.
+  difference negligible. Shipped; old exports are not re-muxed for it. Since 2026-12-13 it is the
+  default of the `dub_codec` / `dub_bitrate` keys (OVD-91).
 - **The core decided the speed.** The final ffmpeg is single-threaded: a 3-min twoloop encode ran
   5.9 s pinned to a P-core against 11.4 s on an E-core (i9-13900HX, 2026-10-29) — the likely
   cause of `xAfdSak2fs8` mux reading 348 s in the 2026-10-26 batch and 621 s re-profiled on an
@@ -1228,6 +1229,28 @@ guard takes back: it fired on every original at −17.8 LUFS or louder and on no
 quieter, and 9 of the 15 originals scanned for the pick are louder than −18.
 Closing that gap needs a limiter other than one linear scale; the card ruled a true-peak limiter
 out, so the gap stays and is recorded in `report.json` as `peak_limit_db`.
+
+### Dub track codec, aac-fast against Opus — `dub-track-polish` (OVD-91)
+
+**Measured 2026-12-13.** One PCM mix per video, the one mux builds (`MuxStage.run` on a scratch
+copy of the workdir, `dub_mix = bed`, `clean_after_mux = false`, `_mix_ru.wav` copied out before
+the encode). Then mux's own final ffmpeg (`mux_args`, video copied, original copied, no
+subtitles) over `source.mkv` and that mix, pinned to the P-cores as mux pins it, in the order
+aac, opus, opus, aac. Wall is that one process; it includes the video and original-audio copy.
+aac is `-aac_coder fast -b:a 192k`, opus is `libopus -application audio -b:a 128k` (VBR).
+
+| video | length | aac-fast 192k, s | opus 128k, s |
+|---|---|---|---|
+| `MI6vwl_ZHN8` | 20.3 min | 12.8, 11.5 | 10.8, 9.3 |
+| `rM_rDBWQTBk` | 122.4 min | 89.5, 125.7 | 96.0, 99.5 |
+
+**The machine was not free.** Other sessions' agents were running test suites beside it; the
+whole machine's CPU was 25-34% busy during the 20-min runs and 29-48% during the 2-h runs
+(GetSystemTimes over each run). On the 2-h video the two aac runs differ by 36 s, more than any
+gap between the codecs, so that video does not say which codec is faster. On the 20-min video
+opus came out faster in both mirrored pairs, by 2.0 and 2.2 s, against a same-codec spread of
+1.3 s (aac) and 1.5 s (opus). The exports are 10 MB (20-min) and 66 MB (2-h) smaller with opus
+128k.
 
 ## Triage and reporting
 
