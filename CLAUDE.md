@@ -211,8 +211,11 @@ diverge from it.
   `text_ru`, so a translation changed in `text_ru` only and synthesized again
   keeps it while `ru.srt` is still the old text. Two gates carry such a change
   through without `--force`: `synthesize` runs when the manifest's fingerprint
-  differs from that of `translation.json`, reuses every unit whose `text_tts` is
-  unchanged and writes the manifest under the new one; `assemble` runs when its
+  differs from that of `translation.json`, reuses every unit and writes the
+  manifest under the new one — only where that run renders nothing (the config's
+  `synth_key` and grouping, every unit wav on disk, none flagged `synth_error`),
+  so a subtitle edit never turns a key or grouping warning into a resynthesis;
+  `assemble` runs when its
   stamp's fingerprint differs from the manifest's and writes `ru.srt` and
   `dub_ru.wav` again, which re-muxes. `assemble` compares with the manifest, not
   with the file, so a translation built again after `synthesize` passed waits for

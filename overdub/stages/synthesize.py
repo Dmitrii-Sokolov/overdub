@@ -175,14 +175,6 @@ class SynthesizeStage:
                 print("       [info] synthesize: translation changed since manifest — "
                       "re-synthesizing stale units", file=sys.stderr)
                 return False
-            # The same text_tts under another translation (a text_ru-only edit): every unit is
-            # reused, and the run rewrites the manifest under the new fingerprint, which wakes
-            # assemble to write ru.srt again. A fingerprint missing on either side is no answer.
-            rendered = doc.get(TRANSLATION_FINGERPRINT)
-            if isinstance(rendered, str) and rendered != translation_fingerprint(segs):
-                print("       [info] synthesize: translation changed outside text_tts — "
-                      "re-stamping the manifest, units reused", file=sys.stderr)
-                return False
             # a unit's voice follows diar.json and the palettes, neither of which is in synth_key
             voice = voice_for(ctx)
             spk = {s["id"]: s.get("speaker") for s in segs}
@@ -190,6 +182,17 @@ class SynthesizeStage:
                    for u in units if u.get("text_tts")):
                 print("       [info] synthesize: a unit's voice changed since manifest — "
                       "re-synthesizing those units", file=sys.stderr)
+                return False
+            # The same text_tts under another translation (a text_ru-only edit): the run rewrites
+            # the manifest under the new fingerprint, which wakes assemble to write ru.srt again.
+            # Only where that run would render nothing — a subtitle edit must not turn the
+            # synth_key and grouping warnings below into a resynthesis. A fingerprint missing on
+            # either side is no answer.
+            rendered = doc.get(TRANSLATION_FINGERPRINT)
+            if (isinstance(rendered, str) and rendered != translation_fingerprint(segs)
+                    and self._reuses_every_unit(ctx, doc, segs, units)):
+                print("       [info] synthesize: translation changed outside text_tts — "
+                      "re-stamping the manifest, units reused", file=sys.stderr)
                 return False
         except Exception:
             pass                                           # unreadable translation.json →
@@ -216,6 +219,20 @@ class SynthesizeStage:
         except Exception:
             pass
         return True
+
+    @staticmethod
+    def _reuses_every_unit(ctx: Context, doc: dict, segs: list[dict], units: list[dict]) -> bool:
+        """run() over this manifest would render no unit: the synth_key and the grouping are the
+        config's, and every unit wav is on disk with no synth_error flag. Called once the text
+        and voice of every unit are known to match."""
+        cfg = ctx.cfg
+        if (doc.get("synth_key") or _legacy_key(doc)) != synth_key(cfg):
+            return False
+        grouped = build_units(segs, cfg.group_gap_max, cfg.group_span_max, cfg.group_chars_max)
+        if [u["ids"] for u in grouped] != [u["ids"] for u in units]:
+            return False
+        return all(u.get("flag") != "synth_error" and ctx.work.seg_wav(u["ids"][0]).exists()
+                   for u in units)
 
     def run(self, ctx: Context) -> None:
         from .. import timings

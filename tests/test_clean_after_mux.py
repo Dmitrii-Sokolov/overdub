@@ -627,6 +627,42 @@ def test_a_text_ru_change_wakes_nothing_where_a_fingerprint_is_missing(monkeypat
             assert ctx.work.output.read_bytes() == b"muxed 1", gone
 
 
+def test_a_text_ru_change_never_wakes_synthesize_into_rendering_units(monkeypatch) -> None:
+    # a synth_key or grouping that no longer matches the config only warns without --force; the
+    # fingerprint wakes synthesize only where the run would reuse every unit and re-stamp
+    def manifest_with(**fields):
+        def edit(ctx):
+            man, _ = _records(ctx.work)
+            man.update(fields)
+            ctx.work.seg_manifest.write_text(json.dumps(man, ensure_ascii=False),
+                                             encoding="utf-8")
+        return edit
+
+    def unit_flagged(ctx):
+        man, _ = _records(ctx.work)
+        man["units"][1]["flag"] = "synth_error"
+        ctx.work.seg_manifest.write_text(json.dumps(man, ensure_ascii=False), encoding="utf-8")
+
+    def regrouped(ctx):
+        ctx.cfg.group_gap_max = 5.0                        # the two sentences would now join
+
+    def wav_gone(ctx):
+        ctx.work.seg_wav(1).unlink()
+
+    for name, change in (("synth_key", manifest_with(synth_key="other-engine|key")),
+                         ("grouping", regrouped), ("synth_error", unit_flagged),
+                         ("wav", wav_gone)):
+        with tempfile.TemporaryDirectory() as td:
+            ctx, engine = _shipped_uncleaned(td, monkeypatch)
+            change(ctx)
+            man = ctx.work.seg_manifest.read_bytes()
+            _retext_ru(ctx.work, "Раз.")
+            assert SynthesizeStage().done(ctx) is True, name
+            run_pipeline(ctx, [SynthesizeStage()])
+            assert engine.calls == ["Один.", "Два."], name
+            assert ctx.work.seg_manifest.read_bytes() == man, name
+
+
 def test_a_run_over_an_unchanged_translation_skips_synthesize_assemble_and_mux(
         monkeypatch) -> None:
     with tempfile.TemporaryDirectory() as td:

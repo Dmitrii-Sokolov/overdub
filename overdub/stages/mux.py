@@ -476,8 +476,8 @@ def built_from(work, man: dict) -> str | None:
     alone and synthesized again keeps its units_key while ru.srt still carries the old text.
 
     The stage gates close that last case without --force: synthesize runs when the manifest's
-    fingerprint differs from translation.json's (reusing every unit and re-stamping the
-    manifest), assemble runs when its stamp's fingerprint differs from the manifest's and writes
+    fingerprint differs from translation.json's and the run would render no unit (it re-stamps
+    the manifest), assemble runs when its stamp's fingerprint differs from the manifest's and writes
     ru.srt and dub_ru.wav again, and the newer dub_ru.wav re-muxes under a matching pair. A
     fingerprint missing on either side of a gate wakes nothing there. On a workdir kept by
     clean_after_mux off, a None already stamped stays until something re-muxes: once the next
