@@ -93,7 +93,7 @@ from pathlib import Path
 # scripts/ is sys.path[0] when run as a file -- put the repo root first so `import overdub` resolves
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from overdub import pronounce                            # noqa: E402
+from overdub import completeness, pronounce              # noqa: E402
 from overdub.config import Config                       # noqa: E402
 from overdub.normalize import (                          # noqa: E402
     normalize_for_tts, spoken_form, written_form)
@@ -123,6 +123,18 @@ _DUAL_COUNT = re.compile(r"\[\[[^\[\]|]*\|[^\[\]|]*\]\]")
 _UNMARKED = re.compile(r"[A-Za-z0-9]")
 # A chunk draft or its last-action marker in work/<id>/translate/, whatever cut named it.
 _CHUNK_FILE = re.compile(r"\d+-\d+\.(json|done)")
+
+# The completeness share: the percentage of a video's lines completeness.check() flags
+# length_short. Both bounds inclusive (owner decision 2026-12-13). The two drafts that carried
+# another video's lines on 2026-10-28 stand at 22.7% and 18.8%; of the other 890 translated videos
+# on 2026-12-13 none reached 5%.
+_SHORT_WARN_PCT = 5
+_SHORT_REFUSE_PCT = 15
+# The cross-folder check: a line this long, found in another workdir under the same work_root,
+# counts as shared; a video that shares this percentage of its lines with one folder is named.
+# Shorter lines ("Да.", "Спасибо.") are said in every video and prove nothing.
+_SHARED_MIN_CHARS = 30
+_SHARED_WARN_PCT = 10
 
 
 def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str]]:
@@ -376,9 +388,72 @@ def announce_respawn(work: WorkDir, chunk_names: list[str] | None = None) -> lis
     return removed
 
 
-def build(work: WorkDir, draft_path: Path, cfg: Config
+def _shared_key(text: str) -> str:
+    """A line as the cross-folder check compares it: spacing collapsed, case folded."""
+    return " ".join(text.split()).casefold()
+
+
+def _folder_lines(folder: Path) -> set[str]:
+    """Keys of the lines in a workdir's translation.json and translation.draft.json that are long
+    enough to count. A draft's markup is resolved to its written side, as translation.json holds
+    it. A file that is absent, half-written or not a list of records adds nothing: this check only
+    warns, so nothing it reads may stop a build."""
+    keys: set[str] = set()
+    for name in ("translation.json", "translation.draft.json"):
+        try:
+            recs = json.loads((folder / name).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(recs, list):
+            continue
+        for rec in recs:
+            text = rec.get("text_ru") if isinstance(rec, dict) else None
+            if isinstance(text, str) and len(text) >= _SHARED_MIN_CHARS:
+                # a thousand folders are read on every build: resolve markup only where it is
+                key = _shared_key(written_form(text) if "[[" in text else text)
+                if len(key) >= _SHARED_MIN_CHARS:
+                    keys.add(key)
+    return keys
+
+
+def shared_with_siblings(work: WorkDir, lines: list[str], work_root: Path
+                         ) -> list[tuple[str, int]]:
+    """(folder name, lines shared) for every other workdir under `work_root` that holds at least
+    _SHARED_WARN_PCT percent of this video's `lines` -- the written text_ru, one per sentence.
+
+    A line counts when it has _SHARED_MIN_CHARS characters or more and the other folder's
+    translation.json or translation.draft.json holds the same line, spacing and case aside. The
+    percentage is of ALL the video's lines. Only the siblings inside work_root are read: a workdir
+    built from anywhere else compares nothing, and the video's own files are never compared.
+
+    A warning and never a refusal: the video the lines were taken FROM shares them just as much --
+    on 2026-10-28 the source shared 206 and 405 lines with the two drafts that copied it -- and so
+    do the deliberate copies kept outside work_root. Nothing on disk tells which side copied."""
+    try:
+        root, base = work.root.resolve(), Path(work_root).resolve()
+        if root.parent != base:
+            return []
+        siblings = sorted(p for p in base.iterdir() if p.is_dir() and p.name != root.name)
+    except OSError:
+        return []
+    ours = [k for k in map(_shared_key, lines) if len(k) >= _SHARED_MIN_CHARS]
+    if not ours:
+        return []                                        # nothing to look for: read no file
+    hits: list[tuple[str, int]] = []
+    for folder in siblings:
+        theirs = _folder_lines(folder)
+        n = sum(k in theirs for k in ours)
+        if n and n * 100 >= _SHARED_WARN_PCT * len(lines):
+            hits.append((folder.name, n))
+    return hits
+
+
+def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool = False
           ) -> tuple[int, int, int, int, list[tuple[int, str, str, str]]]:
     """Write work/<id>/translation.json from the draft.
+
+    Refuses, writing nothing, when _SHORT_REFUSE_PCT percent of the lines or more are
+    length_short -- unless `allow_incomplete`, which bypasses that refusal and no other.
 
     Returns (total, flagged, source_anomalies, scanned, anomaly_rows) -- the rows are
     (id, kind, note, src_en) so main() can print each anomaly WITH its English source at the
@@ -399,6 +474,7 @@ def build(work: WorkDir, draft_path: Path, cfg: Config
     n_fail = 0
     n_scanned = n_anom = 0
     n_dual = n_unmarked = 0
+    n_short = 0
     audit_src: list[dict] = []
     anom_rows: list[tuple[int, str, str, str]] = []
     for s in sentences:                                  # sentence order is the source of truth
@@ -433,8 +509,13 @@ def build(work: WorkDir, draft_path: Path, cfg: Config
         n_dual += len(_DUAL_COUNT.findall(raw_ru))
         if _UNMARKED.search(spoken):
             n_unmarked += 1                              # normalize_for_tts still nets these
+        # The verify stage's own rule, on the same written side it reads, so the share below
+        # counts exactly what verify would flag line by line.
+        n_short += "length_short" in completeness.check(src_en, text_ru, cfg)["flags"]
         if reason is not None:
-            rec["flag"] = reason                         # flagged, never hidden, never blocking
+            # flagged, never hidden; a flagged line never blocks the build on its own -- only the
+            # length_short share of the whole video does
+            rec["flag"] = reason
             n_fail += 1
         if src is not None:
             n_scanned += 1
@@ -462,6 +543,32 @@ def build(work: WorkDir, draft_path: Path, cfg: Config
     ids = [o["id"] for o in out]
     if ids != list(range(len(sentences))):               # never-drop invariant (mirrors TranslateStage)
         sys.exit(f"[FAIL] translation ids not contiguous (never-drop invariant): {ids}")
+
+    shared = shared_with_siblings(work, [o["text_ru"] for o in out], cfg.work_root)
+    if shared:
+        print(f"[warn] lines shared with another workdir: "
+              f"{', '.join(f'{name} {n}/{len(out)}' for name, n in shared)} -- lines of "
+              f"{_SHARED_MIN_CHARS}+ characters found as they are (case and spacing aside) in "
+              f"that folder's translation.json or translation.draft.json. A draft taken from "
+              f"another folder looks like this, and so does the folder it was taken from: read "
+              f"both against their English")
+    # Integer comparison: the bounds are inclusive, and 0.15 * 20 is not 3 in floating point.
+    share = f"{100 * n_short / len(out) if out else 0:.1f}% of lines ({n_short}/{len(out)})"
+    refuse = bool(out) and n_short * 100 >= _SHORT_REFUSE_PCT * len(out)
+    warn = bool(out) and n_short * 100 >= _SHORT_WARN_PCT * len(out)
+    if allow_incomplete:
+        print("[warn] completeness check bypassed")
+    print(f"[{'warn' if warn else 'ok'}] length_short: {share}"
+          + (f" -- from {_SHORT_WARN_PCT}% read those lines against their English; from "
+             f"{_SHORT_REFUSE_PCT}% the build refuses" if warn else ""))
+    if refuse and not allow_incomplete:
+        # One line: drain.py reports the last line of a failed build, and this is the reason.
+        sys.exit(f"[FAIL] {work.root.name}: length_short on {share}, at least "
+                 f"{_SHORT_REFUSE_PCT}% -- the Russian of that many lines is under "
+                 f"{cfg.completeness_len_ratio_min} of the length of its English, the shape of a "
+                 f"draft that is not this video's translation, is retold, or was taken from "
+                 f"another folder. translation.json not written, translate.pending left as it "
+                 f"was: translate the video again, or build it anyway with --allow-incomplete")
 
     tmp = work.translation.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -512,6 +619,9 @@ def main(argv: list[str] | None = None) -> None:
                         "call -- and stop: create translate.pending, delete each named chunk's "
                         ".done and translate.done. Needs the --chunk-chars the cut was planned "
                         "with.")
+    p.add_argument("--allow-incomplete", action="store_true",
+                   help=f"build even when {_SHORT_REFUSE_PCT}%% of the lines or more are "
+                        f"length_short; bypasses that refusal and no other")
     args = p.parse_args(argv)
     if args.respawn or args.respawn_chunks:
         # Two spellings on purpose: with one flag taking an optional list, an EMPTY job list would
@@ -579,7 +689,8 @@ def main(argv: list[str] | None = None) -> None:
                      f"chunk files is built with --join instead). Nothing written.")
 
     total, n_fail, n_anom, n_scanned, anom_rows = build(work, draft_path,
-                                                        Config.load(args.config))
+                                                        Config.load(args.config),
+                                                        args.allow_incomplete)
     # translation.json now holds the new text, so the re-translate the orchestrator announced is
     # over. Removed here and nowhere else: every refusal above leaves the mark in place, and the
     # video stays held back until a build goes through.
