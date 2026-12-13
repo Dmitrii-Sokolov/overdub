@@ -1370,11 +1370,12 @@ None of the 984 workdirs with a sidecar has both sidecar names on disk.
 
 **Measured 2026-12-13** by `scripts/duration_flag_corpus.py` over every
 `work/<id>/segments/manifest.json` whose `synth_key` names `v5_5_ru` and `breaks=0` (683
-manifests, all of `work/`). The ratio is a unit's `duration` over `chars / rate + fixed`, with the
-rate of the unit's own voice from `overdub.tts._VOICE_RATE` (a formant variant takes its base
-voice's rate) and `+` not counted. `work-exp/` (21 such manifests, copies of `work/` videos run
-for experiments) and `work-silero-v5/` (5 manifests, one per voice, no `breaks=` in the key) were left
-out, so no video counts twice.
+manifests, all of `work/`; 19 of them hold no unit). The ratio is a unit's `duration` over
+`chars / rate + fixed`, with the rate of the unit's own voice from `overdub.tts._VOICE_RATE` (a
+formant variant takes its base voice's rate) and `+` not counted. Left out: `work-exp/`, whose 21
+such manifests are 11 videos of `work/`, 10 of them rendered twice for an identity experiment
+(on/off), so they would count more than once; and `work-silero-v5/`, 5 manifests of a voice comparison whose key names
+no `breaks=`.
 
 - **92459 units of 664 videos**, 4 skipped (`synth_error`; no unit lacked a rate). Voices: eugene
   66059, aidar 20391, eugene+formant=1.12 2945, xenia 2871, aidar+formant=1.12 167, eugene+formant=0.88
@@ -1384,11 +1385,12 @@ out, so no video counts twice.
   (characters, p0.1 / p50 / p99.9 / max): 1-10 (3099 units) 0.977 / 1.472 / 2.373 / 2.544;
   11-20 (1629) 0.918 / 1.173 / 1.935 / 1.975; 21-40 (4058) 0.867 / 1.073 / 1.857 / 1.942; 41-80
   (7834) 0.856 / 1.047 / 1.654 / 1.962; 81+ (75839) 0.883 / 1.018 / 1.374 / 1.639. The fixed 163 ms
-  undercounts Silero's edge padding on a unit of a word or two — every unit above 2.0 has at most
-  15 characters, and "Я" alone is 16 of them. Above that, the outliers are units dense in sentence
-  breaks ("пи энд джи. Где пи энд джи? Вот так. Вот так. Так.", 1.962), where the voice pauses at
-  each mark. A flat upper bound inside the 1-10 tail would flag only interjections: at 0.85 / 2.0,
-  62 units (33 distinct texts, 36 videos), all of at most 15 characters.
+  undercounts Silero's edge padding on a unit of a word or two — every one of the 58 units above
+  2.0 has at most 15 characters, and the 30 units "Я" alone run 1.757-2.063. Above that, the
+  outliers are units dense in sentence breaks ("пи энд джи. Где пи энд джи? Вот так. Вот так.
+  Так.", 1.962), where the voice pauses at each mark. A flat upper bound inside the 1-10 tail
+  flags only interjections on that side: at 0.85 / 2.0, 62 units of 36 videos (33 distinct
+  texts) — the 4 short ones and those 58.
 - **The shipped bounds** (`overdub/tts/__init__.py`): short below 0.85, long above 1.9 on units of
   at least 11 characters. On this corpus they flag 14 units, 0.15 per 1000 — 4 short, 10 long.
   Per side and length floor: long above 1.8 / 1.9 / 2.0 flags 30 / 10 / 0 units at 11+ characters,

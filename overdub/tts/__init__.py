@@ -87,7 +87,7 @@ def unit_rate(voice: str | None) -> tuple[float, float] | None:
 # breaks=0, 2026-12-13, scripts/duration_flag_corpus.py): the ratio ran 0.822..2.544, p0.1 0.878,
 # p99.9 1.882. The long tail is the duration model's own error, not broken audio: the fixed
 # 163 ms per unit undercounts Silero's edge padding on a unit of a word or two ("Я" renders
-# 2-2.4x its model, median 1.47 over units of 1-10 characters), so the long side skips units
+# 1.76-2.06x its model, median 1.47 over units of 1-10 characters), so the long side skips units
 # shorter than DURATION_LONG_MIN_CHARS; above that the outliers are units dense in sentence
 # breaks, where the voice pauses at each one (up to 1.975). At these values the corpus flags
 # 4 units short and 10 long — 0.15 per 1000.
