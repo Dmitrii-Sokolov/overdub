@@ -1672,6 +1672,9 @@ opus came out faster in both mirrored pairs, by 2.0 and 2.2 s, against a same-co
 1.3 s (aac) and 1.5 s (opus). The exports are 10 MB (20-min) and 66 MB (2-h) smaller with opus
 128k.
 
+**Ear verdict** (user, 2026-12-13): opus 128k and aac-fast 192k sound the same. 60 s of the RU
+track from 600 s of each export above (`ffmpeg -ss 600 -t 60 -i <export> -map 0:a:1`).
+
 ## Triage and reporting
 
 ### `needs_triage` — `needs-triage-recalibration` (OVD-6)
