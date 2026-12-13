@@ -110,8 +110,12 @@ the lines under the digest use it, and so does the source list of a digest of se
    `<n>` is the input's position in the arguments, so two files with one name from different
    folders do not overwrite each other.
 
-   This route reads the first audio track and gives no metadata and no speaker labels. For a file
-   whose id has a workdir, take the title, channel and date from `work/<id>/source.info.json` or
+   This route reads the first audio track and gives no speaker labels. Its header carries what the
+   container says about itself: `Title:`, `Artist:`, `Album:`, `Date:` and `Comment:` lines from
+   the format tags (a long comment under `## Comment` instead), and the container's chapters
+   become `### [t] title` headings in the text. The date is whatever the tagger wrote. A file
+   with no tags gets none of these lines, and a `[warn]` says when ffprobe could not read the file
+   at all. For a file whose id has a workdir, take the title, channel and date from `work/<id>/source.info.json` or
    `work/<id>/source.mkv.info.json`, whichever exists. A date the user stated counts; the date the
    file has on disk does not, it says nothing about publication.
 4. **Read** every transcript and every text in full, paging with `offset`/`limit` where needed.

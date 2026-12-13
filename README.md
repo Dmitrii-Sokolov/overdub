@@ -271,6 +271,15 @@ Writes `D:\In\clip.transcript.md` (override with `--out`): a header carrying the
 `asr_key` that decoded it, then one timecoded line per sentence. A file with no speech gets a
 document that says so, never an empty one.
 
+The header also carries what the container says about itself, read with `ffprobe` from its
+format tags: a `Title:`, `Artist:`, `Album:`, `Date:` (as written) and `Comment:` line each, keys
+matched in any case; a comment too long for one line gets a `## Comment` section instead. The
+container's chapters become `### [t] title` headings before the first sentence at or after their
+start, an unnamed one as «Глава N». A file with no tags keeps the bare header. Without `ffprobe`,
+or on a file it cannot read, the transcript is still written, with the bare header and one
+`[warn]`. A source that already is a 16 kHz mono wav is not probed, so it still needs no external
+tool.
+
 **Not EN→RU.** There is no translation here, so the source language is whatever the file happens to
 be: Parakeet detects it and cannot be told otherwise, and on `asr_engine = "whisper"` the decode
 asks for whisper's own detector rather than `source_lang`.
