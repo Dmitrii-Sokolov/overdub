@@ -128,13 +128,17 @@ def _compact(n: int) -> str:
 
 def _facts(info: dict) -> str:
     """The channel / date / popularity line. Every field is optional: a missing or mistyped one is
-    left out rather than printed as `None` or `0`, since the sidecar may come from an old backfill."""
+    left out rather than printed as `None` or `0`, since the sidecar may come from an old backfill.
+
+    The author is the channel, else the uploader: Vimeo and podcast hosts name no channel. The
+    follower count is a channel's, so it is printed beside a channel name only."""
     parts: list[str] = []
-    channel = info.get("channel")
-    if isinstance(channel, str) and channel:
-        followers = _count(info, "channel_follower_count")
-        parts.append(f"{channel} ({_compact(followers)} subscribers)" if followers is not None
-                     else channel)
+    key = next((k for k in ("channel", "uploader")
+                if isinstance(info.get(k), str) and info[k].strip()), None)
+    if key:
+        followers = _count(info, "channel_follower_count") if key == "channel" else None
+        parts.append(f"{info[key]} ({_compact(followers)} subscribers)" if followers is not None
+                     else info[key])
     date = info.get("upload_date")
     if isinstance(date, str) and len(date) == 8 and date.isdigit():
         parts.append(f"{date[:4]}-{date[4:6]}-{date[6:]}")

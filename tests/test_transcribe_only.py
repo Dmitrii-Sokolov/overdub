@@ -8,9 +8,10 @@ is the CONTRACT (which argv, which artifacts, which gate) and never a real fetch
 
 The failure classes guarded here, in the order they would actually bite:
 
-  SILENT FULL DOWNLOAD — `-f bestaudio` must carry no '/best' tail. The fallback pulls a
-    progressive VIDEO stream at ~20x the bytes, i.e. the mode doing the exact thing it exists
-    to prevent.
+  SILENT FULL DOWNLOAD — on YouTube `-f bestaudio` must carry no '/best' tail. The fallback
+    pulls a progressive VIDEO stream at ~20x the bytes, i.e. the mode doing the exact thing it
+    exists to prevent. Another host gets `bestaudio/best`, since a podcast page or a Vimeo video
+    may have no audio-only format at all, and a fetch that fell back says so with a `[warn]`.
   DESYNCHRONIZED MODE — a truncated stage list with a FULL download (100 GB for a transcript
     pass) or a full list with an audio-only download (mux fails eight hours in).
     transcribe_only_stages constructs both facts in one expression; the stage-list tests pin
@@ -344,7 +345,7 @@ def test_audio_download_fast_skips_when_source_wav_exists() -> None:
 # --- download argv / artifacts ------------------------------------------------------
 
 def _fake_ytdlp(calls, tmp_root: Path, *, ext: str = "webm", sidecar: bool = True,
-                extra: list[str] | None = None):
+                extra: list[str] | None = None, info: dict | None = None):
     """subprocess.run stand-in: records argv and writes what the real tool would leave behind."""
     def run(argv, **kw):
         calls.append(list(argv))
@@ -354,7 +355,8 @@ def _fake_ytdlp(calls, tmp_root: Path, *, ext: str = "webm", sidecar: bool = Tru
             media.write_bytes(b"\0" * 1234567)
             if sidecar:
                 (media.parent / f"{media.name}.info.json").write_text(
-                    json.dumps({"title": "Fetched Title", "duration": 2530.0}), encoding="utf-8")
+                    json.dumps(info or {"title": "Fetched Title", "duration": 2530.0}),
+                    encoding="utf-8")
             for name in (extra or []):
                 (media.parent / name).write_bytes(b"\0" * 10)
         else:                                            # ffmpeg
@@ -412,6 +414,75 @@ def test_audio_ytdlp_argv() -> None:
         # a `watch?v=X&list=…` queue line must fetch X alone, not the playlist over one workdir
         assert "--no-playlist" in yt
         assert "--write-thumbnail" not in yt and "--convert-thumbnails" not in yt
+
+
+def _audio_fetch(url: str, **fake) -> tuple[list, str]:
+    """One audio-only download of `url` under the fake yt-dlp: (yt-dlp argv, printed output)."""
+    calls: list = []
+    with tempfile.TemporaryDirectory() as d:
+        ctx = _ctx(Path(d), url=url)
+
+        def body(dl):
+            dl.subprocess.run = _fake_ytdlp(calls, ctx.work.root, **fake)
+            return _quiet(DownloadStage(audio_only=True).run, ctx)[1]
+
+        out = _with_fake_subprocess(body)
+    return next(c for c in calls if c[0] == "yt-dlp"), out
+
+
+def _fmt(argv: list) -> str:
+    return argv[argv.index("-f") + 1]
+
+
+def test_another_host_may_fall_back_to_a_stream_with_video() -> None:
+    # A podcast page, a Vimeo video, a direct file link: none is promised an audio-only format,
+    # and without one a bare `bestaudio` fails the video out of the digest.
+    for url in ("https://player.vimeo.com/video/76979871",
+                "https://example.com/podcast/episode-12.mp3",
+                "HTTPS://Media.Example.org/a/b"):
+        yt, _ = _audio_fetch(url)
+        assert _fmt(yt) == "bestaudio/best", (url, yt)
+
+
+def test_every_youtube_url_keeps_bestaudio_with_no_fallback() -> None:
+    # Pages with no video id hash their workdir like any other site, yet stay YouTube: the
+    # fallback there would pull a full video stream for nothing.
+    for url in ("https://youtu.be/vid00000001",
+                "https://www.youtube.com/watch?v=vid00000001&list=PL1",
+                "https://www.youtube.com/@somechannel/live",
+                "https://www.youtube.com/playlist?list=PLabc",
+                "https://music.YouTube.com/channel/UCabc",
+                "https://youtu.be/",
+                "youtu.be/short",
+                "https://www.youtube-nocookie.com/somewhere"):
+        yt, _ = _audio_fetch(url)
+        assert _fmt(yt) == "bestaudio", (url, yt)
+
+
+def test_a_fallback_to_video_warns_beside_the_audio_line() -> None:
+    url = "https://player.vimeo.com/video/76979871"
+    for fake in ({"ext": "mp4", "info": {"title": "T", "vcodec": "avc1.64001F"}},
+                 {"ext": "webm", "info": {"title": "T", "vcodec": "vp9"}},
+                 {"ext": "mp4", "info": {"title": "T"}}):        # no vcodec: the extension says
+        _, out = _audio_fetch(url, **fake)
+        lines = out.splitlines()
+        audio = next(i for i, ln in enumerate(lines) if "[audio]" in ln)
+        assert "1.2 MB" in lines[audio], lines                    # the line itself is unchanged
+        assert lines[audio + 1].startswith("[warn]") and "video" in lines[audio + 1], (fake, lines)
+
+
+def test_an_audio_only_answer_does_not_warn() -> None:
+    for url, fake in (
+            ("https://example.com/ep.mp3", {"ext": "mp3", "info": {"title": "T", "vcodec": "none"}}),
+            ("https://example.com/ep.mp3", {"ext": "mp3", "info": {"title": "T"}}),
+            # an audio-only answer in an extension a video could have: vcodec decides
+            ("https://example.com/ep", {"ext": "mp4", "info": {"title": "T", "vcodec": "none"}}),
+            ("https://example.com/ep", {"ext": "webm", "info": {"title": "T"}}),
+            # YouTube never falls back, so there is nothing to warn about
+            ("https://youtu.be/vid00000001", {"ext": "mp4", "info": {"title": "T", "vcodec": "avc1"}}),
+    ):
+        _, out = _audio_fetch(url, **fake)
+        assert "[audio]" in out and "[warn]" not in out, (url, fake, out)
 
 
 def test_audio_ffmpeg_argv_and_atomic_write() -> None:

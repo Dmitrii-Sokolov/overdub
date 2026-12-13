@@ -330,6 +330,23 @@ def test_audio_mode_gets_the_same_fallback() -> None:
         assert _client(ctx) == "default"
 
 
+def test_another_host_keeps_its_format_fallback_on_the_second_attempt() -> None:
+    # The second process asks for what the first did, the format choice included: only the
+    # client pin is dropped, and for a host other than YouTube that choice is `bestaudio/best`.
+    calls: list = []
+    url = "https://example.com/podcast/episode-12.mp3"
+    with tempfile.TemporaryDirectory() as d:
+        ctx = _ctx(Path(d))
+        ctx = Context(url=url, cfg=ctx.cfg, work=WorkDir.for_url(url, ctx.cfg.work_root))
+        with _patched(_fake(calls, [_nothing, "mp3"])):
+            _quiet(DownloadStage(audio_only=True).run, ctx)
+        first, second = calls
+        i = first.index(PIN[0])
+        assert second == first[:i] + first[i + 2:]
+        assert first[first.index("-f") + 1] == second[second.index("-f") + 1] == "bestaudio/best"
+        assert ctx.work.source_audio.exists() and _client(ctx) == "default"
+
+
 # --- the stamp reaches run.json -------------------------------------------------
 
 def test_the_client_reaches_run_json() -> None:

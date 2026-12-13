@@ -110,6 +110,21 @@ def test_the_facts_line_prints_only_what_is_there() -> None:
     assert "C · 999 views" in part and "None" not in part and "likes" not in part
 
 
+def test_the_uploader_stands_in_for_a_missing_channel() -> None:
+    # Vimeo and podcast hosts name an uploader and no channel. The follower count belongs to a
+    # channel, so beside an uploader it is left out even when the sidecar carries one.
+    def facts(info: dict) -> str:
+        return render_transcript([_s(0, 0.0, 1.0, "Hi.", 0)], title="T", duration=None, info=info)
+
+    md = facts({"uploader": "Vimeo", "channel_follower_count": 1_000, "upload_date": "20131008"})
+    assert "Vimeo · 2013-10-08" in md and "subscribers" not in md
+    assert "Vimeo · 2013-10-08" in facts({"channel": "", "uploader": "Vimeo",
+                                           "upload_date": "20131008"})
+    full = {"channel": "Lex Fridman", "uploader": "lexfridman", "channel_follower_count": 5_070_000}
+    md = facts(full)
+    assert "Lex Fridman (5.1M subscribers)" in md and "lexfridman" not in md
+
+
 def test_chapters_become_headings_and_repeat_the_speaker() -> None:
     sents = [_s(0, 0.0, 5.0, "Intro.", 0), _s(1, 70.0, 75.0, "Topic.", 0),
              _s(2, 75.0, 80.0, "Reply.", 1)]

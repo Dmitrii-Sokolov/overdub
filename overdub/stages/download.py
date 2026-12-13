@@ -7,10 +7,11 @@ import subprocess
 import sys
 import time
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from .. import timings
 from ..pipeline import Context
-from ..workdir import replace_retry
+from ..workdir import _YT_ID, replace_retry
 from .mux import smaller_picture_refusal
 
 
@@ -88,6 +89,32 @@ _CLIENT_ARGV = ["--extractor-args", f"youtube:player_client={_PINNED_CLIENT}"]
 # the queue line was written (the CLI dedupes by id but passes the line on unchanged), so this is
 # the one place that covers every route and every hand-made queue.
 _SINGLE_VIDEO_ARGV = ["--no-playlist"]
+
+_YOUTUBE_DOMAINS = ("youtube.com", "youtu.be", "youtube-nocookie.com")
+
+# Extensions that hold a picture when the sidecar names no vcodec. `.webm` is left out: an
+# audio-only opus stream is a webm too.
+_VIDEO_EXTS = {".mp4", ".m4v", ".mkv", ".mov", ".avi", ".flv", ".wmv", ".ts", ".3gp",
+               ".mpg", ".mpeg"}
+
+
+def _is_youtube(url: str) -> bool:
+    """A YouTube video id in the URL, or a host on a YouTube domain or a subdomain of one. A page
+    with no video on it (a channel, a playlist, `/@name/live`) is YouTube too, although its workdir
+    is named by a hash like any other site's."""
+    if _YT_ID.search(url):
+        return True
+    host = urlsplit(url if "//" in url else "//" + url).hostname or ""
+    return any(host == d or host.endswith("." + d) for d in _YOUTUBE_DOMAINS)
+
+
+def _holds_video(info: dict | None, media: Path) -> bool:
+    """Did the fetch deliver a stream with a picture? The sidecar's vcodec answers when it names
+    one; a sidecar without it (a direct file link) leaves the answer to the extension."""
+    vcodec = info.get("vcodec") if isinstance(info, dict) else None
+    if isinstance(vcodec, str) and vcodec:
+        return vcodec != "none"
+    return media.suffix.lower() in _VIDEO_EXTS
 
 
 def _run_ytdlp(ctx: Context, args: list[str], *, before_fallback=None) -> None:
@@ -235,11 +262,16 @@ class DownloadStage:
         a later promotion re-runs the full download. Writing a partial container here would pass
         that gate and hand mux a video-less file.
 
-        `-f bestaudio` with NO '/best' tail, unlike the video branch's '/b'. The fallback would
-        pull a full progressive VIDEO stream on a source with no audio-only format — the mode
-        silently doing the exact thing it exists to prevent, at ~20x the bytes. A hard failure
-        there is correct and loud: the video drops out of the batch with a FAIL and the
-        operator runs it in full mode deliberately. YouTube always has audio-only formats.
+        On YouTube, `-f bestaudio` with NO '/best' tail, unlike the video branch's '/b'. The
+        fallback would pull a full progressive VIDEO stream on a source with no audio-only
+        format — the mode silently doing the exact thing it exists to prevent, at ~20x the bytes.
+        A hard failure there is correct and loud: the video drops out of the batch with a FAIL
+        and the operator runs it in full mode deliberately. YouTube always has audio-only formats.
+
+        Every other host gets `bestaudio/best`: a Vimeo video or a podcast page is promised no
+        audio-only format, and without the tail such a link could not be transcribed at all.
+        When the tail was taken, the stream holds a picture, and a `[warn]` beside the `[audio]`
+        line says so; only its first audio track reaches source.wav either way.
 
         Provenance note, so nobody "fixes" the rewrite later: this wav is decoded from
         bestaudio (typically opus/webm), a promoted video's wav from the ba[ext=m4a] inside the
@@ -261,11 +293,12 @@ class DownloadStage:
                 stale.unlink(missing_ok=True)
 
         clear_scraps()
+        fallback = not _is_youtube(ctx.url)
         _run_ytdlp(
             ctx,
             [
                 *_SINGLE_VIDEO_ARGV,
-                "-f", "bestaudio",
+                "-f", "bestaudio/best" if fallback else "bestaudio",
                 "--write-info-json",
                 "-o", str(w.root / "source.audio.%(ext)s"),
                 ctx.url,
@@ -282,6 +315,9 @@ class DownloadStage:
                                f"got {[p.name for p in media]} — yt-dlp output template changed?")
         print(f"       [audio] {media[0].stat().st_size / 1e6:.1f} MB "
               f"({media[0].suffix or 'n/a'}) → source.wav")
+        if fallback and _holds_video(w.info(), media[0]):
+            print("[warn] audio download: no audio-only format, so yt-dlp fetched a video stream; "
+                  "only its audio goes into source.wav")
         _extract_wav(media[0], w.source_audio)
         media[0].unlink(missing_ok=True)               # the wav is the artifact; the container scrap
 
