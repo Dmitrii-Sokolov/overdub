@@ -175,6 +175,14 @@ class SynthesizeStage:
                 print("       [info] synthesize: translation changed since manifest — "
                       "re-synthesizing stale units", file=sys.stderr)
                 return False
+            # The same text_tts under another translation (a text_ru-only edit): every unit is
+            # reused, and the run rewrites the manifest under the new fingerprint, which wakes
+            # assemble to write ru.srt again. A fingerprint missing on either side is no answer.
+            rendered = doc.get(TRANSLATION_FINGERPRINT)
+            if isinstance(rendered, str) and rendered != translation_fingerprint(segs):
+                print("       [info] synthesize: translation changed outside text_tts — "
+                      "re-stamping the manifest, units reused", file=sys.stderr)
+                return False
             # a unit's voice follows diar.json and the palettes, neither of which is in synth_key
             voice = voice_for(ctx)
             spk = {s["id"]: s.get("speaker") for s in segs}

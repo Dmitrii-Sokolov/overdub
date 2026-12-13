@@ -26,6 +26,9 @@ source_bed.wav, dub_ru.wav and segments/. The failure classes this pins:
     container speaks. The stamp takes the fingerprint synthesize left in its manifest, and none
     at all when the dub was not assembled from that manifest or assemble wrote the subtitles
     from another text.
+  A SUBTITLE EDIT LOST IN A KEPT WORKDIR — with clean_after_mux off every stage reads as done,
+    and a text_ru-only edit leaves units_key alone. The manifest's fingerprint wakes synthesize
+    (every unit reused) and then assemble, so ru.srt and the container follow the text.
   A SMALLER PICTURE OVER THE EXPORT — the rebuild's fetch can come back at 640x360 with exit 0,
     and mux copies the video stream. A source.mkv with a shorter short side than output.mkv's is
     refused before anything is written.
@@ -41,6 +44,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -486,44 +490,154 @@ def test_a_mux_that_cannot_tell_which_translation_its_dub_speaks_stamps_none(mon
         assert _mux_stamp(ctx.work) == stamp
 
 
+def _records(work: WorkDir) -> tuple[dict, dict]:
+    """The manifest and assemble's stamp: the two fingerprints mux compares."""
+    return (json.loads(work.seg_manifest.read_text(encoding="utf-8")),
+            json.loads(work.report.read_text(encoding="utf-8"))["assemble"])
+
+
+def _shipped_uncleaned(td: str, monkeypatch) -> tuple[Context, _Engine]:
+    """A video the real stages dubbed and muxed with clean_after_mux off: every binary stays."""
+    cfg = _cfg(td, atempo_floor=1.0, dub_lowpass_hz=0, clean_after_mux=False)
+    _fake_media(monkeypatch)
+    ctx = _ctx(td, cfg)
+    ctx.work.source_video.write_bytes(b"video")
+    ctx.work.source_bed.write_bytes(b"bed")
+    ctx.work.translation.write_text(TEXT["translation.json"], encoding="utf-8")
+    engine = _Engine(cfg.tts_sample_rate)
+    ctx.session.tts_engine = lambda _cfg: engine           # type: ignore[method-assign]
+    run_pipeline(ctx, [SynthesizeStage(), VerifyStage(), AssembleStage(), MuxStage()])
+    assert ctx.work.output.read_bytes() == b"muxed 1"
+    assert _mux_stamp(ctx.work)[FINGERPRINT] == ctx.work.translation_fingerprint()
+    # into the past, the container still newer than what it was muxed from: a file written later
+    # in the test is newer than output.mkv on any clock tick
+    for dep in (ctx.work.dub_audio, ctx.work.source_bed, ctx.work.en_srt, ctx.work.ru_srt):
+        _backdate(dep, 20)
+    _backdate(ctx.work.output, 10)
+    return ctx, engine
+
+
+def _backdate(path: Path, seconds: float) -> None:
+    t = time.time() - seconds
+    os.utime(path, (t, t))
+
+
+def _retext_ru(work: WorkDir, ru: str) -> None:
+    """The translation with the subtitle text of its first sentence alone edited."""
+    changed = [dict(TRANS[0], text_ru=ru), TRANS[1]]
+    work.translation.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
+
+
+_TAIL = (SynthesizeStage, VerifyStage, AssembleStage, MuxStage)
+
+
 def test_a_resynthesis_over_a_text_ru_only_change_does_not_vouch_for_the_old_subtitles(
         monkeypatch) -> None:
-    # units_key covers text_tts and survives this change; ru.srt is assemble's, and stays old
-    def records(work: WorkDir) -> tuple[dict, dict]:
-        return (json.loads(work.seg_manifest.read_text(encoding="utf-8")),
-                json.loads(work.report.read_text(encoding="utf-8"))["assemble"])
+    # units_key covers text_tts and survives this change; the manifest's fingerprint does not,
+    # so synthesize re-stamps it, assemble writes ru.srt again and mux ships it
+    with tempfile.TemporaryDirectory() as td:
+        ctx, engine = _shipped_uncleaned(td, monkeypatch)
+        man, _ = _records(ctx.work)
+        _retext_ru(ctx.work, "Раз.")
+        assert SynthesizeStage().done(ctx) is False
+
+        run_pipeline(ctx, [st() for st in _TAIL])           # no --force
+        assert engine.calls == ["Один.", "Два."]           # no unit rendered again
+        again, assembled = _records(ctx.work)
+        assert again["units_key"] == man["units_key"]
+        new = ctx.work.translation_fingerprint()
+        assert again[FINGERPRINT] == assembled[FINGERPRINT] == new != man[FINGERPRINT]
+        assert "Раз." in ctx.work.ru_srt.read_text(encoding="utf-8")
+        assert ctx.work.output.read_bytes() == b"muxed 2"
+        stamp = _mux_stamp(ctx.work)
+        assert stamp["cleaned"] is False and stamp["tracks"]["dub"] is True
+        assert stamp[FINGERPRINT] == new
+
+
+def test_a_translation_built_again_after_synthesize_passed_reaches_the_stamp_next_run(
+        monkeypatch) -> None:
+    # the rebuild lands between synthesize's gate and assemble's: assemble compares with the
+    # manifest, not with translation.json, so it waits for synthesize to re-stamp the manifest,
+    # and the next run carries the new text through with a pair mux can vouch for
+    class Rebuild:
+        name = "rebuild"
+
+        def done(self, ctx) -> bool:
+            return False
+
+        def run(self, ctx) -> None:
+            _retext_ru(ctx.work, "Раз.")
 
     with tempfile.TemporaryDirectory() as td:
-        cfg = _cfg(td, atempo_floor=1.0, dub_lowpass_hz=0)
-        _fake_media(monkeypatch)
-        ctx = _ctx(td, cfg)
-        ctx.work.source_video.write_bytes(b"video")
-        ctx.work.source_bed.write_bytes(b"bed")
-        ctx.work.translation.write_text(TEXT["translation.json"], encoding="utf-8")
-        engine = _Engine(cfg.tts_sample_rate)
-        ctx.session.tts_engine = lambda _cfg: engine       # type: ignore[method-assign]
-        run_pipeline(ctx, [SynthesizeStage(), VerifyStage(), AssembleStage()])
-        first = ctx.work.translation_fingerprint()
-        man, assembled = records(ctx.work)
-        assert man[FINGERPRINT] == assembled[FINGERPRINT] == first
-        ru_srt = ctx.work.ru_srt.read_bytes()
-        assert "Один." in ru_srt.decode("utf-8")
+        ctx, engine = _shipped_uncleaned(td, monkeypatch)
+        shipped = _mux_stamp(ctx.work)
+        run_pipeline(ctx, [SynthesizeStage(), Rebuild(), VerifyStage(), AssembleStage(),
+                           MuxStage()])
+        assert ctx.work.output.read_bytes() == b"muxed 1"  # nothing ran past the rebuild
+        assert _mux_stamp(ctx.work) == shipped
 
-        changed = [dict(TRANS[0], text_ru="Раз."), TRANS[1]]
-        ctx.work.translation.write_text(json.dumps(changed, ensure_ascii=False), encoding="utf-8")
-        run_pipeline(ctx, [SynthesizeStage()], force=True, only={"synthesize"})
-        again, _ = records(ctx.work)
-        assert engine.calls == ["Один.", "Два."]           # every unit reused, --force or not
-        assert again["units_key"] == man["units_key"]
-        assert again[FINGERPRINT] == ctx.work.translation_fingerprint() != first
-        assert AssembleStage().done(ctx) is True           # so a run goes on to mux without it
-        assert ctx.work.ru_srt.read_bytes() == ru_srt
-
-        run_pipeline(ctx, [AssembleStage(), MuxStage()])
+        run_pipeline(ctx, [st() for st in _TAIL])
+        assert engine.calls == ["Один.", "Два."]
+        assert "Раз." in ctx.work.ru_srt.read_text(encoding="utf-8")
+        assert ctx.work.output.read_bytes() == b"muxed 2"
         stamp = _mux_stamp(ctx.work)
-        assert stamp["tracks"] == {"dub": True, "en_srt": True, "ru_srt": True}
-        assert stamp["cleaned"] is True and stamp[FINGERPRINT] is None
-        assert cli._shipped_skip(ctx.work, force=False, only=None, transcribe_only=False) is None
+        assert stamp[FINGERPRINT] is not None
+        assert stamp[FINGERPRINT] == ctx.work.translation_fingerprint() != shipped[FINGERPRINT]
+
+
+def test_a_text_ru_change_wakes_nothing_where_a_fingerprint_is_missing(monkeypatch) -> None:
+    # missing, null and not a string read alike: no fingerprint, no comparison
+    for gone in ("missing", None, 7):
+        # the manifest names no translation: neither synthesize nor assemble wakes
+        with tempfile.TemporaryDirectory() as td:
+            ctx, engine = _shipped_uncleaned(td, monkeypatch)
+            man, _ = _records(ctx.work)
+            if gone == "missing":
+                del man[FINGERPRINT]
+            else:
+                man[FINGERPRINT] = gone
+            ctx.work.seg_manifest.write_text(json.dumps(man), encoding="utf-8")
+            ru_srt = ctx.work.ru_srt.read_bytes()
+            _retext_ru(ctx.work, "Раз.")
+            assert SynthesizeStage().done(ctx) is True, gone
+            assert AssembleStage().done(ctx) is True, gone
+            run_pipeline(ctx, [st() for st in _TAIL])
+            assert ctx.work.ru_srt.read_bytes() == ru_srt, gone
+            assert ctx.work.output.read_bytes() == b"muxed 1", gone
+
+        # assemble's stamp names no translation: assemble does not wake, whatever the manifest
+        # says — synthesize compares the manifest with translation.json, a comparison of its own
+        with tempfile.TemporaryDirectory() as td:
+            ctx, engine = _shipped_uncleaned(td, monkeypatch)
+            rep = json.loads(ctx.work.report.read_text(encoding="utf-8"))
+            if gone == "missing":
+                del rep["assemble"][FINGERPRINT]
+            else:
+                rep["assemble"][FINGERPRINT] = gone
+            ctx.work.report.write_text(json.dumps(rep, ensure_ascii=False), encoding="utf-8")
+            ru_srt = ctx.work.ru_srt.read_bytes()
+            _retext_ru(ctx.work, "Раз.")
+            run_pipeline(ctx, [SynthesizeStage()])          # re-stamps the manifest, renders nothing
+            assert engine.calls == ["Один.", "Два."], gone
+            man, _ = _records(ctx.work)
+            assert man[FINGERPRINT] == ctx.work.translation_fingerprint()
+            assert AssembleStage().done(ctx) is True, gone
+            run_pipeline(ctx, [st() for st in _TAIL])
+            assert ctx.work.ru_srt.read_bytes() == ru_srt, gone
+            assert ctx.work.output.read_bytes() == b"muxed 1", gone
+
+
+def test_a_run_over_an_unchanged_translation_skips_synthesize_assemble_and_mux(
+        monkeypatch) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        ctx, engine = _shipped_uncleaned(td, monkeypatch)
+        before = {p: p.read_bytes() for p in (ctx.work.seg_manifest, ctx.work.report,
+                                              ctx.work.ru_srt, ctx.work.dub_audio)}
+        assert all(st().done(ctx) for st in _TAIL)
+        run_pipeline(ctx, [st() for st in _TAIL])
+        assert engine.calls == ["Один.", "Два."]
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+        assert {p: p.read_bytes() for p in before} == before
 
 
 def test_assemble_stamps_the_translation_it_wrote_the_subtitles_from() -> None:
