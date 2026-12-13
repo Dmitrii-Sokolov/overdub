@@ -63,9 +63,10 @@ A JSON list, one entry per sentence, covering **every** id in `sentences.json`:
 ignored otherwise. `en` is REQUIRED on every record: the **first three words** of that id's
 English `text`, copied as they stand (the whole text when it is shorter). The helper compares it
 with `sentences.json` at the record's id, case and punctuation aside, spoken shortenings ("I'm",
-"gonna") spelled out, a dropped filler tolerated. Every line that does not start like its own
-English is warned with its id, and the helper **refuses** the draft when 7 of them fall within 10
-lines in a row: such lines were written for other sentences, another video's or shifted off their
+"gonna") spelled out, a dropped filler or two tolerated, and all three words must be found at the
+start of the English. Every line that does not start like its own English is warned with its id,
+and the helper **refuses** the draft when 7 of them fall within 10 lines in a row or they are 20%
+of the video: such lines were written for other sentences, another video's or shifted off their
 ids, and the id alone cannot show it. Type `en` beside each line as you translate it: never
 generate, fill in or correct it with a script from `sentences.json`, which would make the check
 pass over a line that belongs elsewhere, and a record whose `en` does not match is translated

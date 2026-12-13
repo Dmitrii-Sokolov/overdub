@@ -212,7 +212,8 @@ merged batches the others had written over theirs, and two dubs shipped with mos
 taken from other videos at the same ids. So every agent writes its batches into its own draft (or
 chunk file) and nowhere else. The build warns every line whose echo does not match, with its id,
 and refuses a draft where 7 of them fall within 10 lines in a row — the shape of a foreign batch
-or a shift, not of an honest translator's scattered miscopies; `--allow-echo-mismatch` builds it
+or a shift — or where they are 20% of the video, foreign lines mixed in, naming every mismatched
+id; an honest translator's scattered miscopies only warn. `--allow-echo-mismatch` builds it
 anyway, by hand, after a human has read it. A draft with no `en` at all, one written before the
 echo, builds with a warning that it was not checked.
 

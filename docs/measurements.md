@@ -1096,10 +1096,11 @@ video's text but its own one id late: the Russian at id N translates id N+1 (dra
 **The guard.** The cause was the prompt, so the prompts now send every batch into the agent's own
 draft or chunk file and forbid the scratchpad. That still rests on the agent, so the build checks
 the result: every record carries `en`, the first three words of the English it translates. A line
-matches when two of its echo's words appear in order among the first six words of its English,
-spoken shortenings spelled out on both sides; every mismatch is warned, and the build refuses when
-7 fall within 10 lines in a row (a video under 10 lines is held to the same share, never to fewer
-than 3 lines). The echo travels with the line it was written beside, so a batch
+matches when all three of its echo's words (fewer only when the echo or the English is shorter)
+are found in order within the first six words of its English, spoken shortenings spelled out on
+both sides. Every mismatch is warned; the build refuses when 7 fall within 10 lines in a row (a
+video under 10 lines is held to the same share), or when they are 20% of the video, never on fewer
+than 3 lines, and the refusal names every mismatched id. The echo travels with the line it was written beside, so a batch
 filed under the wrong video brings the wrong video's words, and a shift like `cc5l66FwpQ4`'s moves
 every line after it. Three words rather than the sentence: the whole English would double what an
 agent writes, and the chunk budget was set by the 64000-token output limit.
@@ -1111,21 +1112,39 @@ not observed behaviour. "Before" is the rule the guard first shipped with: the e
 prefix of the English, at least two of them, refused from 3 mismatched lines that are also 1% of
 the video.
 
-| echo | lines that miss | videos refused | before |
-|---|---|---|---|
-| the first three words as they stand | 1 | 0 | 0 |
-| fillers dropped from the start ("Um, so", "Yeah,") | 3 658 | 0 | 846 |
-| shortenings spelled out ("I am going to" for "I'm gonna") | 2 | 0 | 835 |
-| both | 3 662 | 0 | 877 |
-| both, and 3% of the lines another line's echo | — | 0 | — |
-| a 50-line block of another video's echoes, 187 videos of 400+ lines | — | 187 | — |
-| a 50-line block shifted one id, the same 187 | — | 187 | — |
+| echo | lines that miss | largest share in one video | videos refused | before |
+|---|---|---|---|---|
+| the first three words as they stand | 0 | 0% | 0 | 0 |
+| fillers dropped from the start ("Um, so", "Yeah,") | 648 | 3.1% | 0 | 846 |
+| shortenings spelled out ("I am going to" for "I'm gonna") | 0 | 0% | 0 | 835 |
+| both | 1 055 | 3.1% | 0 | 877 |
+| both, and 3% of the lines another line's echo | — | 17.4% | 0 | — |
 
-`XCLODgdCmKA`'s echoes put under `Wo95ob_s_NI` ids 0-199 miss on 196 of 200 lines and are
-refused, under `rYXeQbTuVl0` ids 0-399 on 380 of 400; the lines that pass are ones whose openings
-happen to share two words. Before the "before" rule, an exact three-word match with the same bar
-refused 9 videos on the faithful copier alone: a bare symbol among the three words ("With 10 %")
-leaves fewer than three words to compare.
+The worst ten lines in a row of an honest video hold 3 mismatches ("both") and 4 ("both" with 3%
+noise), against the 7 that refuse. A line of fillers alone is echoed as it stands, and a line
+that drops four fillers ("And um and and that's hard") misses.
+
+What it catches, on the 187 videos of 400+ lines, faithful echoes put in the wrong place:
+
+| foreign lines | refused | a shift of the same length, refused |
+|---|---|---|
+| a block of 50 | 187 | 187 |
+| a block of 20 | 187 | 187 |
+| a block of 10 | 187 | 186 |
+| a block of 7 | 187 | 161 |
+| a block of 5 | 0 | 0 |
+| one line in 2, all through the video | 187 | — |
+| one line in 3 | 187 | — |
+| one line in 5 | 100 | — |
+
+A foreign block under 7 lines, and foreign lines under 20% of the video, are warned with their ids
+and not refused. Line by line, over all 346 603 lines with a word: the next line's echo passes as
+this line's on 2.16% of them and a random line of another video's on 0.15%; the rule before this
+one, two echo words in order among the first six, passed 8.44% and 1.91%. `XCLODgdCmKA`'s echoes
+put under `Wo95ob_s_NI` ids 0-199 miss on 200 of 200 lines, under `rYXeQbTuVl0` ids 0-399 on 398
+of 400. Before the "before" rule, an exact three-word match with the same bar refused 9 videos on
+the faithful copier alone: a bare symbol among the three words ("With 10 %") leaves fewer than
+three words to compare.
 
 ## Pronunciation and TTS input
 

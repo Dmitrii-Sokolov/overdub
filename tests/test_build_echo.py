@@ -8,8 +8,9 @@ split the draft into batch files in the scratchpad every agent of the wave share
 batch files another agent had written over theirs under the same names. Every record had a
 well-formed id, so no structural check could see it. Each draft record now carries `en`, the first
 words of the English it translates, and the build compares it with sentences.json at that id.
-Every mismatch warns; 7 of them within 10 lines in a row -- a foreign batch, a shift -- refuse,
-and --allow-echo-mismatch builds anyway. The real line is in
+Every mismatch warns; 7 of them within 10 lines in a row -- a foreign batch, a shift -- or 20% of
+the video -- foreign lines mixed in -- refuse, naming every mismatched id, and
+--allow-echo-mismatch builds anyway. The real line is in
 fixtures/cross-video-contamination/id5.json.
 """
 
@@ -157,14 +158,43 @@ def test_one_foreign_batch_inside_an_own_draft_is_refused_and_its_ids_named() ->
         work = _video(Path(d), _EN, recs)
         why, out = _main(Path(d))
         assert _refused_for_echo(why), why
-        assert "ids 2-11" in why and "7/20 lines" in why, why
-        assert "[5, 6, 7, 8, 9, 10, 11]" in out, out          # the warning names each one
+        assert "7/20 lines" in why and "7+ of 10 lines in a row" in why, why
+        assert "ids 5-11 --" in why, why
         assert not work.translation.exists() and work.translate_pending.exists()
-    recs[11] = _own(11)                                   # six in a row: warned, built
+
+
+def test_the_refusal_names_every_foreign_stretch_not_only_the_first() -> None:
+    # Two foreign batches: a chunked video re-runs every chunk the message names, so both must be.
+    en = [f"Wo{i}a wo{i}b wo{i}c talks about cooling the workstation for a while." for i in range(60)]
+    other = [f"Re{i}a re{i}b re{i}c adds a pinch of salt and stirs it once again." for i in range(60)]
+    recs = [{"text_ru": _RU[i % 20], "en": _head((other if 3 <= i <= 12 or 40 <= i <= 49
+                                                   else en)[i]), "src": "ok"} for i in range(60)]
+    with tempfile.TemporaryDirectory() as d:
+        _video(Path(d), en, recs)
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why), why
+        assert "ids 3-12, 40-49 --" in why, why
+
+
+def test_foreign_lines_mixed_in_among_the_video_s_own_are_refused_on_their_share() -> None:
+    # Every other line foreign: no ten lines in a row hold seven, but half the video is not its own.
+    recs = [_foreign(i) if i % 2 else _own(i) for i in range(20)]
     with tempfile.TemporaryDirectory() as d:
         work = _video(Path(d), _EN, recs)
         why, _ = _main(Path(d))
-        assert why is None and work.translation.exists(), why
+        assert _refused_for_echo(why), why
+        assert "50% of the 20 lines checked" in why and "ids 1, 3, 5" in why, why
+        assert not work.translation.exists()
+
+
+def test_a_common_opening_pair_does_not_make_another_sentence_s_echo_match() -> None:
+    # "So the" opens both: only the echo's third word tells the two sentences apart.
+    en = [f"So the w{i}x part cools the workstation down for quite a while." for i in range(20)]
+    recs = [{"text_ru": _RU[i], "en": f"So the r{i}y", "src": "ok"} for i in range(20)]
+    with tempfile.TemporaryDirectory() as d:
+        _video(Path(d), en, recs)
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why), why
 
 
 def test_an_honest_draft_with_scattered_miscopies_builds_with_a_warning() -> None:
@@ -180,7 +210,7 @@ def test_an_honest_draft_with_scattered_miscopies_builds_with_a_warning() -> Non
         assert why is None, why
         assert work.translation.exists() and not work.translate_pending.exists()
         warn = next(ln for ln in out.splitlines() if "'en'" in ln)
-        assert warn.startswith("[warn] 7/700") and "[50, 150, 250" in warn, warn
+        assert warn.startswith("[warn] 7/700") and "ids 50, 150, 250" in warn, warn
 
 
 def test_one_or_two_miscopied_echoes_never_refuse_on_their_own() -> None:
@@ -197,6 +227,7 @@ def test_one_or_two_miscopied_echoes_never_refuse_on_their_own() -> None:
         work = _video(Path(d), _EN[:3], [_foreign(i) for i in range(3)])
         why, _ = _main(Path(d))
         assert _refused_for_echo(why) and not work.translation.exists(), why
+        assert "3+ of 3 lines in a row" in why, why       # the bar it was held to, not 7 of 10
 
 
 def test_an_honest_echo_that_drops_a_filler_or_spells_out_slang_matches() -> None:
@@ -242,7 +273,7 @@ def test_a_stray_miscopied_echo_warns_and_builds() -> None:
         assert why is None, why
         assert work.translation.exists()
         warn = next(ln for ln in out.splitlines() if "'en'" in ln)
-        assert warn.startswith("[warn]") and "[4, 9]" in warn, warn
+        assert warn.startswith("[warn]") and "ids 4, 9 --" in warn, warn
 
 
 def test_the_echo_is_compared_by_words_not_by_bytes() -> None:
@@ -253,6 +284,10 @@ def test_the_echo_is_compared_by_words_not_by_bytes() -> None:
                                       "en": echo, "src": "ok"}] * 4)
             why, out = _main(Path(d))
             assert why is None and "'en'" not in out, (echo, why, out)
+    with tempfile.TemporaryDirectory() as d:              # a shortening typed with no apostrophe
+        _video(Path(d), ["I'm here."] * 4, [{"text_ru": "Я здесь.", "en": "Im here", "src": "ok"}] * 4)
+        why, out = _main(Path(d))
+        assert why is None and "'en'" not in out, (why, out)
 
 
 def test_three_words_that_hold_a_bare_symbol_still_match() -> None:
