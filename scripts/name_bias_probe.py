@@ -26,6 +26,9 @@ Videos and wavs (under --data-root):
   vLIDHi-1PVU   work-exp/name-bias/vLIDHi-1PVU/source.wav  (fetched audio-only, 16 kHz mono)
   2YCaBqP8muw   work-exp/parakeet/fixture/2YCaBqP8muw/source.wav
   RyvXxApfHkk   work-exp/parakeet/fixture/RyvXxApfHkk/source.wav  (the regression control)
+The first wav is not kept anywhere else; fetch it again with
+    yt-dlp -f bestaudio -o "work-exp/name-bias/vLIDHi-1PVU/source.audio.%(ext)s" <url>
+    ffmpeg -i <that file> -map 0:a:0 -vn -ac 1 -ar 16000 -c:a pcm_s16le -f wav <wav>
 
 Counting, per decode: a word counts as `claude` when, lower-cased and stripped of edge
 punctuation and a possessive 's, it is `claude`; `cloud`, `clawd` and `claud` are counted the same
@@ -445,7 +448,7 @@ def main(argv: list[str] | None = None) -> int:
     phrases, sources = {}, {}
     for vid, rel in VIDEOS.items():
         if not (data_root / rel).exists():
-            raise SystemExit(f"{vid}: no wav at {data_root / rel}")
+            raise SystemExit(f"{vid}: no wav at {data_root / rel} — --help says how to fetch it")
         phrases[vid], sources[vid] = video_phrases(data_root, vid)
 
     rows = []
