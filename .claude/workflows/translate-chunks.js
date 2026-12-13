@@ -156,7 +156,9 @@ EVERY id in your range, in order. Output only text_ru, en, src and (when src is 
 en is the FIRST THREE WORDS of that id's English text, copied as they stand (the whole text when it
 is shorter): build_translation.py compares them with sentences.json and refuses a draft whose lines
 do not start like their own English — the one check that sees a line filed under the wrong id or
-the wrong video. Do NOT add text_tts, do NOT respell numbers, do NOT touch timings, do NOT copy more
+the wrong video. Type en yourself, beside each line as you translate it; never generate, fill in or
+correct en with a script from sentences.json, which would make the check pass over a line that
+belongs elsewhere. Do NOT add text_tts, do NOT respell numbers, do NOT touch timings, do NOT copy more
 of the English back than those three words — all of that is filled deterministically by
 scripts/build_translation.py, and a hand-spelled text_tts silently breaks ASR verification. Create
 the directory first if it does not exist.
@@ -171,7 +173,8 @@ UTF-8 without a BOM: the helper reads it with json.loads and a BOM breaks that.
 THEN VERIFY YOUR OWN OUTPUT BEFORE ANSWERING. Read the file you just wrote back from disk and check
 four things: it holds exactly ${count} records; the ids run from ${job.from} to ${job.to} with no
 gaps and no duplicates; every record has a src; every record's en is the start of its own id's
-English. This check is the whole reason you are trusted with
+English. A record whose en is not means its line was written for another sentence: translate that
+id again, never just its en. This check is the whole reason you are trusted with
 a file — build_translation.py --join exits hard on a gap and that costs this chunk a respawn,
 whereas you can still fix it right now. It also exits hard when 15% of the video's lines or more
 come out under 0.45 of the length of their English: that is the shape of a retold chunk or of

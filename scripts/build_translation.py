@@ -158,14 +158,14 @@ _SHORT_REFUSE_PCT = 15
 # Shorter lines ("Да.", "Спасибо.") are said in every video and prove nothing.
 _SHARED_MIN_CHARS = 30
 _SHARED_WARN_PCT = 10
-# The echo: every draft record carries `en`, the first _ECHO_WORDS words of the English it
-# translates, and the build compares them with sentences.json at the record's id. A line written
-# for another sentence -- another video's, or one shifted off its id -- does not start like its own
-# English. The id cannot show that: a batch written for another video carries ids too. Words are
-# compared case-folded, apostrophes and punctuation aside. A stray miscopied echo warns; from _ECHO_REFUSE_MIN
-# lines that are also _ECHO_REFUSE_PCT percent of the video the build refuses. A batch file taken
-# from another video on 2026-10-28 was 200 lines.
-_ECHO_WORDS = 3
+# The echo: every draft record carries `en`, the first three words of the English it translates,
+# and the build compares them with sentences.json at the record's id. A line written for another
+# sentence -- another video's, or one shifted off its id -- does not start like its own English.
+# The id cannot show that: a batch written for another video carries ids too. Words are compared
+# case-folded, apostrophes and punctuation aside. A stray miscopied echo warns; from
+# _ECHO_REFUSE_MIN lines that are also _ECHO_REFUSE_PCT percent of the video the build refuses. A
+# batch file taken from another video on 2026-10-28 was 200 lines.
+_ECHO_MIN_WORDS = 2
 _ECHO_REFUSE_MIN = 3
 _ECHO_REFUSE_PCT = 1
 _WORD = re.compile(r"\w+")
@@ -179,12 +179,17 @@ def _words(text: str) -> list[str]:
 
 
 def _echo_matches(echo: str, src_en: str) -> bool | None:
-    """Does `echo` start like `src_en`? None when the English has no word to compare."""
+    """Does `echo` start like `src_en`? None when the English has no word to compare.
+
+    The echo's words must be the first words of the English, at least _ECHO_MIN_WORDS of them
+    (all of them when the English is shorter). A prefix rather than exactly three words: three
+    words copied as they stand ("With 10 %", "Jeff - это") hold fewer than three once a bare
+    symbol is dropped."""
     want = _words(src_en)
     if not want:
         return None
-    k = min(_ECHO_WORDS, len(want))
-    return _words(echo)[:k] == want[:k]
+    got = _words(echo)
+    return len(got) >= min(_ECHO_MIN_WORDS, len(want)) and got == want[:len(got)]
 
 
 def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str, str | None]]:

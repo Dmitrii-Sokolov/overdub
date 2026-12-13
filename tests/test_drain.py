@@ -724,6 +724,50 @@ def test_a_build_refused_on_length_short_fails_the_video_and_runs_no_tail() -> N
     assert "length_short on 50.0% of lines" in line, line
 
 
+def test_a_build_refused_on_the_echo_fails_the_video_and_runs_no_tail() -> None:
+    # A draft of another video's lines whose lengths fit, so length_short is quiet: only the echo
+    # -- each record's first words of the English it was written for -- tells them apart. The
+    # build child is the real script, run in process.
+    import build_translation
+    calls: list[str] = []
+
+    def run(argv):
+        if "build_translation.py" not in " ".join(argv):
+            calls.append("tail")
+            return 0, ""
+        calls.append("build")
+        out = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(out):
+                build_translation.main(argv[4:])
+        except SystemExit as e:
+            return (1, out.getvalue() + f"{e.code}\n") if e.code else (0, out.getvalue())
+        return 0, out.getvalue()
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        w = _work(tmp, VIDS[0])
+        w.sentences.write_text(json.dumps(
+            [{"id": i, "text": f"Sentence number {i} of the workstation video is about cooling.",
+              "start": i, "end": i + 1} for i in range(10)]), encoding="utf-8")
+        _draft(w, json.dumps([{"id": i, "en": "Step one of",
+                               "text_ru": f"Шаг {i} рецепта: добавьте щепотку соли и перемешайте."}
+                              for i in range(10)], ensure_ascii=False))
+        _done(w)
+        real = drain._run
+        drain._run = run
+        try:
+            code, out = _run(q, c)
+        finally:
+            drain._run = real
+        assert not w.translation.exists()
+    assert calls == ["build"] and code == 1
+    assert "0 drained, 1 failed, 1 pending" in out
+    line = next(ln for ln in out.splitlines() if VIDS[0] in ln and "build failed" in ln)
+    assert "10/10 lines carry an 'en'" in line, line
+
+
 def test_a_mux_child_halted_by_STOP_is_neither_drained_nor_failed() -> None:
     class _Proc:
         returncode = 3

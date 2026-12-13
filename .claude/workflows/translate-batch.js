@@ -128,7 +128,9 @@ order. Output only text_ru, en, src and (when src is not "ok") src_note. en is t
 WORDS of that id's English text, copied as they stand (the whole text when it is shorter):
 build_translation.py compares them with sentences.json and refuses a draft whose lines do not
 start like their own English — the one check that sees a line filed under the wrong id or the
-wrong video. Do NOT add text_tts, do NOT respell numbers, do NOT touch timings, do NOT copy more of
+wrong video. Type en yourself, beside each line as you translate it; never generate, fill in or
+correct en with a script from sentences.json, which would make the check pass over a line that
+belongs elsewhere. Do NOT add text_tts, do NOT respell numbers, do NOT touch timings, do NOT copy more of
 the English back than those three words — all of that is filled deterministically by
 scripts/build_translation.py, and a hand-spelled text_tts silently breaks ASR verification.
 
@@ -150,7 +152,8 @@ over theirs in the meantime, and two dubs shipped with most of their lines taken
 THEN VERIFY YOUR OWN OUTPUT BEFORE ANSWERING. Read the draft you just wrote back from disk and
 check four things: the record count equals the sentence count; the ids are contiguous from 0 to
 the highest id with no gaps and no duplicates; every record has a src; every record's en is the
-start of its own id's English. This check is the whole
+start of its own id's English. A record whose en is not means its line was written for another
+sentence: translate that id again, never just its en. This check is the whole
 reason you are trusted with a file — build_translation.py will exit hard on a gap and that costs a
 full respawn, whereas you can still fix it right now. It also exits hard when 15% of the lines or
 more come out under 0.45 of the length of their English: that is the shape of a retold draft or of

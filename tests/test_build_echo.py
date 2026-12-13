@@ -190,6 +190,25 @@ def test_the_echo_is_compared_by_words_not_by_bytes() -> None:
             assert why is None and "'en'" not in out, (echo, why, out)
 
 
+def test_three_words_that_hold_a_bare_symbol_still_match() -> None:
+    # Copied as they stand, "With 10 %" is two words once the symbol is dropped.
+    for en, echo in (("With 10 % off charms this weekend.", "With 10 %"),
+                     ("Jeff - это не конкурент.", "Jeff - это")):
+        with tempfile.TemporaryDirectory() as d:
+            _video(Path(d), [en] * 4, [{"text_ru": "Скидка десять процентов на подвески.",
+                                        "en": echo, "src": "ok"}] * 4)
+            why, out = _main(Path(d))
+            assert why is None and "'en'" not in out, (echo, why, out)
+
+
+def test_one_word_of_a_longer_sentence_is_not_an_echo() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        _video(Path(d), _EN, [{"text_ru": _RU[i], "en": "Sentence", "src": "ok"}
+                              for i in range(20)])
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why), why
+
+
 def test_a_sentence_shorter_than_three_words_is_echoed_whole() -> None:
     with tempfile.TemporaryDirectory() as d:
         _video(Path(d), ["Yeah."] * 4, [{"text_ru": "Ага.", "en": "Yeah.", "src": "ok"}] * 4)
