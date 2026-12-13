@@ -89,6 +89,20 @@ def test_residual_is_what_the_worker_clocks_leave_out() -> None:
     assert tv.fold_series([row], ref)["residual_sec"]["max"] == 7.0
 
 
+def test_processes_tell_a_stream_fixed_per_process_from_one_varying_inside() -> None:
+    a, b = _w("TOPS."), _w("tops.")
+    rows = [_row("warm", 0, a, 2.0), _row("warm", 1, a, 2.0),
+            _row("cold", 0, b, 2.0), _row("cold", 1, a, 2.0),
+            _row("load", 0, b, 2.0), _row("load", 1, b, 2.0)]
+    p = tv.fold_processes(rows)
+    assert p["processes"] == 4 and p["distinct_streams"] == 2
+    assert p["varies_inside_a_process"] == []
+    assert sorted(sorted(keys) for _, keys in p["streams"]) == [["cold-0", "load"],
+                                                                 ["cold-1", "warm"]]
+    rows.append(_row("warm", 2, b, 2.0))
+    assert tv.fold_processes(rows)["varies_inside_a_process"] == ["warm"]
+
+
 def test_pass_picks_videos_with_speech_of_a_bounded_length() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

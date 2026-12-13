@@ -136,6 +136,25 @@ def fold_series(rows: list[dict], ref_words: list[dict]) -> dict:
     return out
 
 
+def fold_processes(rows: list[dict]) -> dict:
+    """Word streams per worker PROCESS across every series: a warm or load series is one process,
+    each cold decode is its own. Says whether a stream is fixed inside a process and varies
+    between processes, which a per-series count against one reference cannot tell apart."""
+    procs: dict[str, list[tuple]] = {}
+    for r in rows:
+        key = f"cold-{r['i']}" if r["series"] == "cold" else r["series"]
+        procs.setdefault(key, []).append(tuple(w["text"] for w in r["words"]))
+    streams: dict[tuple, list[str]] = {}
+    for key, texts in procs.items():
+        for t in set(texts):
+            streams.setdefault(t, []).append(key)
+    return {"processes": len(procs),
+            "varies_inside_a_process": sorted(k for k, t in procs.items() if len(set(t)) > 1),
+            "distinct_streams": len(streams),
+            "streams": sorted(([len(t), keys] for t, keys in streams.items()),
+                              key=lambda s: -len(s[1]))}
+
+
 def pick_pass_ids(source_work: Path, n: int, first: str | None = None) -> list[str]:
     """Up to `n` workdirs under `source_work` worth a transcribe pass, sorted by id with `first`
     leading when it qualifies: a source.wav of 2 to 20 minutes and a sentences.json holding at
@@ -370,6 +389,13 @@ def report(summary: dict) -> str:
         lines.append(f"        words {s(f.get('n_words'))}  differ in text {f['differs_text']}/"
                      f"{f['runs']}  timing only {f['differs_timing_only']}  "
                      f"distinct streams {f['distinct_streams']}")
+    procs = summary.get("processes")
+    if procs:
+        lines.append(f"[processes] {procs['processes']}  distinct streams "
+                     f"{procs['distinct_streams']}  varying inside a process "
+                     f"{procs['varies_inside_a_process'] or 'none'}")
+        for n_words, keys in procs["streams"]:
+            lines.append(f"        {n_words} words  {', '.join(keys)}")
     for k, p in enumerate((summary.get("pass") or {}).get("passes", []), 1):
         lines.append(f"[pass {k}] exit {p['exit']}  wall {p['wall_sec']}s")
         for vid, v in p["videos"].items():
@@ -426,6 +452,7 @@ def main(argv: list[str] | None = None) -> int:
             return row
 
         ref = None
+        every: list[dict] = []
         for name in names:
             settle(SETTLE_SEC, clock_only=args.allow_busy_gpu)
             summary.setdefault("guard", {})[name] = host_guard.require_idle(
@@ -442,6 +469,8 @@ def main(argv: list[str] | None = None) -> int:
                 raise SystemExit(f"{args.wav} changed during the {name} series")
             ref = ref if ref is not None else rows[0]["words"]
             summary["series"][name] = fold_series(rows, ref)
+            every += rows
+        summary["processes"] = fold_processes(every)
 
     (out / "summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=2),
                                       encoding="utf-8")
