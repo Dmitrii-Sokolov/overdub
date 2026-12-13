@@ -15,7 +15,9 @@ the translate-seam contract never rides on an LLM's discipline:
                            (DECISIONS): text_tts is still DERIVED here, from a richer input,
                            and normalize_for_tts still nets whatever went unmarked.
   - status / flag          overdub.stages.translate._is_bad(...) gate -- the same reasons the
-                           gate flags (empty / no_cyrillic / english_echo / runaway / refusal)
+                           gate flags (empty / no_cyrillic / english_echo / runaway / refusal),
+                           all on the written side except english_echo, which reads the line
+                           with every span on its spoken side, so marked Latin is not an echo
   - id-contiguity          enforced (exit, never a silent drop) exactly like TranslateStage.run
   - pronounce_audit.json   pronounce.audit_summary(...) -- the audit-only operator-triage
                            artifact the pipeline expects; without it route B silently loses
@@ -410,8 +412,11 @@ def build(work: WorkDir, draft_path: Path, cfg: Config
         raw_ru = raw_ru.strip()
         text_ru = written_form(raw_ru)
         spoken = spoken_form(raw_ru)
-        reason = _is_bad(text_ru, src_en, cfg)           # the pipeline's own gate, on the
-        rec = {                                          # subtitle side, exactly as before
+        # The pipeline's own gate, on the subtitle side — except english_echo, which measures the
+        # line with each well-formed span replaced by its spoken side (before normalization), so
+        # Latin the translator marked on purpose does not count and unmarked Latin still does.
+        reason = _is_bad(text_ru, src_en, cfg, echo_text=spoken)
+        rec = {
             "id": sid, "start": s["start"], "end": s["end"], "src_en": src_en,
             "text_ru": text_ru, "text_tts": normalize_for_tts(spoken),
             "status": "ok" if reason is None else "failed", "attempts": 1,

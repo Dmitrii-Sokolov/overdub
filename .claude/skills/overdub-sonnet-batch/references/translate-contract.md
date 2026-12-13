@@ -195,14 +195,18 @@ from CMUdict phonemes instead (`via` `cmudict`).
 ## Gate — why a line comes back `status:"failed"`
 
 `scripts/build_translation.py` runs each `text_ru` through
-`overdub.stages.translate._is_bad(text_ru, src_en, cfg)` — the pipeline's own gate.
+`overdub.stages.translate._is_bad(text_ru, src_en, cfg, echo_text=...)` — the pipeline's own
+gate. Every check reads the written side `text_ru` except `english_echo`, which reads
+`echo_text`: the draft line with every well-formed `[[written|spoken]]` span replaced by its
+spoken side, before normalization. Latin you kept on purpose and marked is therefore not an echo;
+Latin left unmarked, or inside a broken span (unclosed `[[`, no `|`), still counts.
 Reasons (`flag` value), so you know what to fix in the draft:
 
 | flag | meaning | fix |
 |---|---|---|
 | `empty` | blank `text_ru` | the sentence has no translation — add one |
 | `no_cyrillic` | no Russian even after normalization (pure punctuation/garbage) | translate it for real |
-| `english_echo` | too many all-lowercase Latin runs (untranslated English left in) | actually translate. Runs on the RESOLVED written side, so a marked name is Latin and legitimate; what still flags is lowercase English prose you did not translate |
+| `english_echo` | too many all-lowercase Latin runs (untranslated English left in) | actually translate, or, if the Latin is meant to stay, mark it `[[written|spoken]]`. Marked spans count by their spoken side, so marked Latin never flags; what still flags is unmarked lowercase English prose |
 | `runaway` | `text_ru` > 3× the source length | over-translation/rambling — tighten it |
 | `refusal` | contains an "I cannot / как модель / не могу перевести" phrase | remove the meta-text, give the translation |
 

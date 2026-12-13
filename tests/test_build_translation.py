@@ -145,6 +145,37 @@ def test_a_real_echo_still_fails_when_it_ends_a_sentence() -> None:
         assert n_fail == 1 and out[0]["flag"] == "english_echo", echo
 
 
+def test_marked_latin_is_not_an_english_echo() -> None:
+    # Latin the translator kept on purpose and marked [[written|spoken]] is a correct translation
+    # (the 2026-10-30 queue: 22 such english_echo fires, 6 of 6 sampled were right). The same
+    # sentence with the Latin left unmarked must still fail — the markup alone decides.
+    pairs = [
+        ("Теперь выполни [[git clone|гит клон]].", "Теперь выполни git clone."),
+        ("Сначала скажем [[hello world|хеллоу ворлд]].", "Сначала скажем hello world."),
+    ]
+    marked = [m for m, _ in pairs]
+    plain = [p for _, p in pairs]
+    lines = marked + plain
+    out, total, n_fail = _build(
+        # src_en as long as the written side, so "runaway" cannot fire instead
+        [_sent(i, "x" * len(p)) for i, p in enumerate(plain + plain)],
+        [{"id": i, "text_ru": t} for i, t in enumerate(lines)],
+    )
+    assert (total, n_fail) == (len(lines), len(plain)), [o.get("flag") for o in out]
+    for i in range(len(pairs)):
+        m, p = out[i], out[len(pairs) + i]
+        assert m["text_ru"] == p["text_ru"] == plain[i]   # same subtitle text either way
+        assert m["status"] == "ok" and "flag" not in m, m
+        assert p["status"] == "failed" and p["flag"] == "english_echo", p
+
+
+def test_broken_markup_does_not_exempt_latin() -> None:
+    # An unclosed span or one without `|` is not markup: its Latin counts as before.
+    for bad in ("Скажи [[hello world|хеллоу ворлд.", "Скажи [[hello world]]."):
+        out, _, n_fail = _build([_sent(0, "x" * len(bad))], [{"id": 0, "text_ru": bad}])
+        assert n_fail == 1 and out[0]["flag"] == "english_echo", bad
+
+
 def test_missing_id_exits() -> None:
     # draft misses id 1 → LOUD exit, never a partial translation.json
     assert _exits(

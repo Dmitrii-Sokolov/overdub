@@ -99,8 +99,11 @@ _REFUSAL = re.compile(
 )
 
 
-def _is_bad(text_ru: str, src_en: str, cfg) -> str | None:
+def _is_bad(text_ru: str, src_en: str, cfg, echo_text: str | None = None) -> str | None:
     """Return a reason string if the translation is unusable, else None.
+
+    `echo_text` is the string english_echo measures, and only english_echo; it defaults to
+    `text_ru`. Every other check reads `text_ru`.
 
     english_echo counts only ALL-LOWERCASE Latin runs: ALL-CAPS (GPU, RTX) read as acronyms and
     Capitalised runs (Minecraft, RuneScape) as proper names — neither is an untranslated echo.
@@ -118,6 +121,14 @@ def _is_bad(text_ru: str, src_en: str, cfg) -> str | None:
     a wrong translation — and they scored up to 0.70 here. The case rules cannot see that class;
     the punctuation around the run can.
 
+    FOURTH exemption since 2026-12-11 (owner decision): Latin inside well-formed
+    [[written|spoken]] markup. The route-B helper passes the draft line with every span replaced
+    by its spoken side as `echo_text`, so Latin the translator kept on purpose and marked
+    (`[[git clone|гит клон]]`) no longer counts; the same Latin left unmarked still does. A broken
+    span (unclosed `[[`, no `|`) is not markup and exempts nothing. Deliberately markup, not a
+    word list: on the 2026-10-30 queue 22 lines failed here, and 6 of 6 sampled were correct
+    translations (`hello world`, `git clone`, `Homo sapiens`).
+
     no_cyrillic is gated the same way: a names-only line ("Minecraft, Valheim, No Man's Sky")
     carries no Cyrillic of its own yet still voices through the pronounce chain — accept it
     when normalize_for_tts yields Cyrillic, rather than failing a line the dub can say. A
@@ -129,8 +140,9 @@ def _is_bad(text_ru: str, src_en: str, cfg) -> str | None:
         return "empty"
     if not _CYR.search(text_ru) and not _CYR.search(normalize_for_tts(text_ru)):
         return "no_cyrillic"
-    alpha = len(_ALPHA.findall(text_ru))
-    echo = _latin_prose_chars(text_ru)
+    echo_src = text_ru if echo_text is None else echo_text
+    alpha = len(_ALPHA.findall(echo_src))
+    echo = _latin_prose_chars(echo_src)
     if alpha and echo / alpha > cfg.latin_ratio_max:
         return "english_echo"
     if len(text_ru) > cfg.translate_max_len_ratio * max(len(src_en), 1):
