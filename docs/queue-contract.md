@@ -210,9 +210,11 @@ build compares them with `sentences.json` at that id. The id proves nothing here
 translators running in parallel kept same-named batch files in the scratchpad they all share,
 merged batches the others had written over theirs, and two dubs shipped with most of their lines
 taken from other videos at the same ids. So every agent writes its batches into its own draft (or
-chunk file) and nowhere else, and the build refuses — from 3 lines that are also 1% of the video —
-a draft whose echoes do not match; fewer mismatches warn with their ids, and a draft with no `en`
-at all, one written before the echo, builds with a warning that it was not checked.
+chunk file) and nowhere else. The build warns every line whose echo does not match, with its id,
+and refuses a draft where 7 of them fall within 10 lines in a row — the shape of a foreign batch
+or a shift, not of an honest translator's scattered miscopies; `--allow-echo-mismatch` builds it
+anyway, by hand, after a human has read it. A draft with no `en` at all, one written before the
+echo, builds with a warning that it was not checked.
 
 - `build_translation.py` without a fresh `translate.done` exits non-zero, names the reason and
   writes nothing. The same holds for the echo refusal above, plain or `--join`, and in the drain's

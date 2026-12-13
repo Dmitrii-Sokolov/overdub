@@ -1095,20 +1095,33 @@ video's text but its own one id late: the Russian at id N translates id N+1 (dra
 
 **The guard.** The cause was the prompt, so the prompts now send every batch into the agent's own
 draft or chunk file and forbid the scratchpad. That still rests on the agent, so the build checks
-the result: every record carries `en`, the first three words of the English it translates, and a
-draft whose echoes do not start their own English is refused from 3 lines that are also 1% of the
-video. The echo travels with the line it was written beside, so a batch filed under the wrong
-video brings the wrong video's words, and a shift like `cc5l66FwpQ4`'s is refused too. Three words
-rather than the sentence: the whole English would double what an agent writes, and the chunk budget
-was set by the 64000-token output limit.
+the result: every record carries `en`, the first three words of the English it translates. A line
+matches when two of its echo's words appear in order among the first six words of its English,
+spoken shortenings spelled out on both sides; every mismatch is warned, and the build refuses when
+7 fall within 10 lines in a row. The echo travels with the line it was written beside, so a batch
+filed under the wrong video brings the wrong video's words, and a shift like `cc5l66FwpQ4`'s moves
+every line after it. Three words rather than the sentence: the whole English would double what an
+agent writes, and the chunk budget was set by the 64000-token output limit.
 
-The rule against the corpus, 2026-12-13. A faithful copier — the first three whitespace-separated
-words of every sentence of 942 `sentences.json`, 347 545 lines — failed an exact three-word match
-on 248 lines and would have refused 9 videos: a bare symbol among the three words ("With 10 %",
-"Jeff - это") leaves fewer than three words to compare. So the echo's words only have to be the
-first words of the English, at least two of them; the same copier then fails 1 line ("Вс ⁇ ,") and
-refuses no video. `XCLODgdCmKA`'s echoes put under `Wo95ob_s_NI` ids 0-199 and `rYXeQbTuVl0` ids
-0-399 fail on 200 of 200 and 400 of 400 lines.
+The rule against the corpus, 2026-12-13. No draft on disk carries `en`, so the echoes were built
+from the 942 real `sentences.json` (347 545 lines), each kind applied to EVERY line of every video:
+
+| echo | lines that miss | videos refused |
+|---|---|---|
+| the first three words as they stand | 1 | 0 |
+| fillers dropped from the start ("Um, so", "Yeah,") | 3 658 | 0 |
+| shortenings spelled out ("I am going to" for "I'm gonna") | 2 | 0 |
+| both | 3 662 | 0 |
+| both, and 3% of the lines another line's echo | — | 0 |
+| a 50-line block of another video's echoes, 187 videos of 400+ lines | — | 187 |
+| a 50-line block shifted one id, the same 187 | — | 187 |
+
+`XCLODgdCmKA`'s echoes put under `Wo95ob_s_NI` ids 0-199 miss on 196 of 200 lines and are
+refused, under `rYXeQbTuVl0` ids 0-399 on 380 of 400; the lines that pass are ones whose openings
+happen to share two words. The two rules tried before it both refused from 3 lines that were also
+1% of the video: an exact three-word match refused 9 videos on the faithful copier alone (a bare
+symbol among the three words, "With 10 %"), and a two-word prefix match refused none there but 123
+with fillers dropped and shortenings spelled out.
 
 ## Pronunciation and TTS input
 

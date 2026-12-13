@@ -44,10 +44,12 @@ translation.json is written:
 
   - the echo: each draft record carries `en`, the first words of the English it translates, and
     the build compares them with sentences.json at the record's id. A line written for another
-    sentence does not start like its own English, whatever id the batch gave it. A stray miscopy
-    warns; from _ECHO_REFUSE_MIN lines that are also _ECHO_REFUSE_PCT% of the video the build
-    REFUSES, writes nothing and leaves translate.pending. A draft with no `en` at all, one written
-    before the echo existed, builds with a warning that it was not checked.
+    sentence does not start like its own English, whatever id the batch gave it. Every mismatch
+    is warned with its id; _ECHO_RUN_BAD of them within _ECHO_RUN lines in a row -- the shape of a
+    foreign batch or a shift, never of an honest translator's scattered miscopies -- REFUSE: the
+    build writes nothing and leaves translate.pending. --allow-echo-mismatch bypasses that refusal
+    and no other. A draft with no `en` at all, one written before the echo existed, builds with a
+    warning that it was not checked.
   - the completeness share: the percentage of the video's lines that overdub.completeness.check()
     flags length_short (the verify stage's own rule, on the written text_ru), printed on every
     build. From 5% it is a [warn]; from 15% the build REFUSES, writes nothing and leaves
@@ -161,35 +163,70 @@ _SHARED_WARN_PCT = 10
 # The echo: every draft record carries `en`, the first three words of the English it translates,
 # and the build compares them with sentences.json at the record's id. A line written for another
 # sentence -- another video's, or one shifted off its id -- does not start like its own English.
-# The id cannot show that: a batch written for another video carries ids too. Words are compared
-# case-folded, apostrophes and punctuation aside. A stray miscopied echo warns; from
-# _ECHO_REFUSE_MIN lines that are also _ECHO_REFUSE_PCT percent of the video the build refuses. A
-# batch file taken from another video on 2026-10-28 was 200 lines.
+# The id cannot show that: a batch written for another video carries ids too.
+#
+# A line matches when _ECHO_MIN_WORDS of its echo's words (all, for a shorter English) appear in
+# order among the first _ECHO_SPAN words of its English, case and punctuation aside and spoken
+# shortenings spelled out (_SPELLED): an honest echo that dropped a filler, or wrote "going to"
+# for "gonna", still matches. The build refuses on
+# a RUN, not on a count: _ECHO_RUN_BAD mismatches inside some _ECHO_RUN consecutive lines. A batch
+# taken from another video on 2026-10-28 was 200 consecutive lines, and a shift moves every line
+# after it, while an honest translator's miscopies fall here and there and only warn.
+# --allow-echo-mismatch builds anyway, with a [warn].
 _ECHO_MIN_WORDS = 2
-_ECHO_REFUSE_MIN = 3
-_ECHO_REFUSE_PCT = 1
+_ECHO_SPAN = 6
+_ECHO_RUN = 10
+_ECHO_RUN_BAD = 7
 _WORD = re.compile(r"\w+")
-_APOSTROPHE = re.compile(r"['’`]")
+_APOSTROPHE = re.compile(r"[’`ʼ‘]")
+# Spoken shortenings written out, on both sides alike, so "I'm gonna" and "I am going to" read
+# the same: an honest echo that spells them out must not count as another sentence's.
+_SPELLED = [(re.compile(p), r) for p, r in (
+    (r"\bcan't\b", "can not"), (r"\bwon't\b", "will not"), (r"\bcannot\b", "can not"),
+    (r"n't\b", " not"), (r"'m\b", " am"), (r"'re\b", " are"), (r"'s\b", " is"),
+    (r"'ve\b", " have"), (r"'ll\b", " will"), (r"'d\b", " would"), (r"\bgonna\b", "going to"),
+    (r"\bwanna\b", "want to"), (r"\bgotta\b", "got to"), (r"\bkinda\b", "kind of"),
+    (r"(^|\s)'cause\b", r"\1because"), (r"'", ""))]
 
 
 def _words(text: str) -> list[str]:
-    """Words as the echo is compared: case folded, apostrophes dropped (I'm = Im), punctuation
-    aside."""
-    return _WORD.findall(_APOSTROPHE.sub("", text.casefold()))
+    """Words as the echo is compared: case folded, shortenings spelled out (_SPELLED), every
+    other apostrophe and all punctuation aside."""
+    text = _APOSTROPHE.sub("'", text.casefold())
+    for pat, rep in _SPELLED:
+        text = pat.sub(rep, text)
+    return _WORD.findall(text)
 
 
 def _echo_matches(echo: str, src_en: str) -> bool | None:
     """Does `echo` start like `src_en`? None when the English has no word to compare.
 
-    The echo's words must be the first words of the English, at least _ECHO_MIN_WORDS of them
-    (all of them when the English is shorter). A prefix rather than exactly three words: three
-    words copied as they stand ("With 10 %", "Jeff - это") hold fewer than three once a bare
-    symbol is dropped."""
+    Counts the echo's words found in order among the first _ECHO_SPAN words of the English; a
+    line matches from _ECHO_MIN_WORDS of them, or all the English has when it is shorter. Three
+    words copied as they stand may hold fewer once a bare symbol is dropped ("With 10 %")."""
     want = _words(src_en)
     if not want:
         return None
-    got = _words(echo)
-    return len(got) >= min(_ECHO_MIN_WORDS, len(want)) and got == want[:len(got)]
+    head = want[:_ECHO_SPAN]
+    found = pos = 0
+    for w in _words(echo):
+        if w in head[pos:]:
+            pos = head.index(w, pos) + 1
+            found += 1
+    return found >= min(_ECHO_MIN_WORDS, len(want))
+
+
+def _echo_run(bad: list[bool]) -> tuple[int, int] | None:
+    """(first, last) position of the first window of _ECHO_RUN consecutive checked lines that
+    holds _ECHO_RUN_BAD mismatches or more, or None. A video shorter than the window is one
+    window, held to the same share."""
+    n = len(bad)
+    width = min(_ECHO_RUN, n)
+    need = -(-_ECHO_RUN_BAD * width // _ECHO_RUN)            # ceil: the same share of a short window
+    for start in range(n - width + 1):
+        if width and sum(bad[start:start + width]) >= need:
+            return start, start + width - 1
+    return None
 
 
 def _load_draft(path: Path) -> dict[int, tuple[str, str | None, str, str | None]]:
@@ -512,14 +549,15 @@ def shared_with_siblings(work: WorkDir, lines: list[str], work_root: Path
     return hits
 
 
-def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool = False
+def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool = False,
+          allow_echo_mismatch: bool = False
           ) -> tuple[int, int, int, int, list[tuple[int, str, str, str]]]:
     """Write work/<id>/translation.json from the draft.
 
-    Refuses, writing nothing, when enough lines carry an `en` that does not start their own
-    English (_ECHO_REFUSE_MIN, _ECHO_REFUSE_PCT), and when _SHORT_REFUSE_PCT percent of the lines
-    or more are length_short -- unless `allow_incomplete`, which bypasses that last refusal and no
-    other.
+    Refuses, writing nothing, when the lines' `en` does not start their own English on a run of
+    lines (_echo_run) -- unless `allow_echo_mismatch` -- and when _SHORT_REFUSE_PCT percent of the
+    lines or more are length_short -- unless `allow_incomplete`. Each flag bypasses its own refusal
+    and no other.
 
     Returns (total, flagged, source_anomalies, scanned, anomaly_rows) -- the rows are
     (id, kind, note, src_en) so main() can print each anomaly WITH its English source at the
@@ -541,8 +579,8 @@ def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool =
     n_scanned = n_anom = 0
     n_dual = n_unmarked = 0
     n_short = 0
-    n_echo = n_wordy = 0
-    echo_bad: list[int] = []
+    n_wordy = 0
+    echoed: list[tuple[int, bool]] = []                  # (id, mismatched) of every checked line
     audit_src: list[dict] = []
     anom_rows: list[tuple[int, str, str, str]] = []
     for s in sentences:                                  # sentence order is the source of truth
@@ -552,9 +590,7 @@ def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool =
         if _words(src_en):
             n_wordy += 1
             if echo is not None:
-                n_echo += 1
-                if not _echo_matches(echo, src_en):
-                    echo_bad.append(sid)
+                echoed.append((sid, not _echo_matches(echo, src_en)))
         # The draft carries BOTH forms inline; translation.json carries neither markup nor a
         # choice — text_ru is the written side, text_tts the spoken one. Resolving here rather
         # than downstream is what keeps every consumer unchanged: assemble still reads text_ru
@@ -618,25 +654,21 @@ def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool =
     if ids != list(range(len(sentences))):               # never-drop invariant (mirrors TranslateStage)
         sys.exit(f"[FAIL] translation ids not contiguous (never-drop invariant): {ids}")
 
-    if n_echo == 0 and n_wordy:
+    if not echoed and n_wordy:
         print("[warn] no record carries 'en' -- this draft was not checked against "
               "sentences.json (a draft from before the echo, or a translator that skipped it)")
-    elif n_echo < n_wordy:
-        print(f"[warn] only {n_echo}/{n_wordy} records carry 'en' -- the rest were not checked "
-              f"against sentences.json")
+    elif len(echoed) < n_wordy:
+        print(f"[warn] only {len(echoed)}/{n_wordy} records carry 'en' -- the rest were not "
+              f"checked against sentences.json")
+    echo_bad = [sid for sid, bad in echoed if bad]
+    run = _echo_run([bad for _, bad in echoed])
     if echo_bad:
-        ids = f"{echo_bad[:20]}{' ...' if len(echo_bad) > 20 else ''}"
-        if (len(echo_bad) >= _ECHO_REFUSE_MIN
-                and len(echo_bad) * 100 >= _ECHO_REFUSE_PCT * len(out)):
-            # One line: drain.py reports the last line of a failed build, and this is the reason.
-            sys.exit(f"[FAIL] {work.root.name}: {len(echo_bad)}/{len(out)} lines carry an 'en' "
-                     f"that is not the start of their own English, ids {ids} -- they were written "
-                     f"for other sentences: another video's, or shifted off their ids. "
-                     f"translation.json not written, translate.pending left as it was: translate "
-                     f"the video again (on the chunked path, the chunks holding those ids)")
-        print(f"[warn] {len(echo_bad)} line(s) carry an 'en' that is not the start of their own "
-              f"English, ids {ids} -- read them against sentences.json; from {_ECHO_REFUSE_MIN} "
-              f"lines and {_ECHO_REFUSE_PCT}% of the video the build refuses")
+        shown = f"{echo_bad[:20]}{' ...' if len(echo_bad) > 20 else ''}"
+        print(f"[warn] {len(echo_bad)}/{len(out)} line(s) carry an 'en' that does not start their "
+              f"own English, ids {shown} -- read them against sentences.json; "
+              f"{_ECHO_RUN_BAD} such lines within {_ECHO_RUN} in a row refuse the build")
+    if run is not None and allow_echo_mismatch:
+        print("[warn] echo check bypassed")
 
     shared = shared_with_siblings(work, [o["text_ru"] for o in out], cfg.work_root)
     if shared:
@@ -655,6 +687,16 @@ def build(work: WorkDir, draft_path: Path, cfg: Config, allow_incomplete: bool =
     print(f"[{'warn' if warn else 'ok'}] length_short: {share}"
           + (f" -- from {_SHORT_WARN_PCT}% read those lines against their English; from "
              f"{_SHORT_REFUSE_PCT}% the build refuses" if warn else ""))
+    if run is not None and not allow_echo_mismatch:
+        first, last = echoed[run[0]][0], echoed[run[1]][0]
+        # One line: drain.py reports the last line of a failed build, and this is the reason.
+        sys.exit(f"[FAIL] {work.root.name}: the 'en' of ids {first}-{last} does not start their "
+                 f"own English on {_ECHO_RUN_BAD}+ of {_ECHO_RUN} lines in a row "
+                 f"({len(echo_bad)}/{len(out)} lines in all) -- lines written for other sentences: "
+                 f"another video's, or shifted off their ids. translation.json not written, "
+                 f"translate.pending left as it was: translate the video again (on the chunked "
+                 f"path, the chunks holding those ids), or build it anyway with "
+                 f"--allow-echo-mismatch after reading them against their English")
     if refuse and not allow_incomplete:
         # One line: drain.py reports the last line of a failed build, and this is the reason.
         sys.exit(f"[FAIL] {work.root.name}: length_short on {share}, at least "
@@ -716,6 +758,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--allow-incomplete", action="store_true",
                    help=f"build even when {_SHORT_REFUSE_PCT}%% of the lines or more are "
                         f"length_short; bypasses that refusal and no other")
+    p.add_argument("--allow-echo-mismatch", action="store_true",
+                   help="build even when the records' en does not start their own English on a "
+                        "run of lines; for a draft a human has read against its English. Bypasses "
+                        "that refusal and no other")
     args = p.parse_args(argv)
     if args.respawn or args.respawn_chunks:
         # Two spellings on purpose: with one flag taking an optional list, an EMPTY job list would
@@ -784,7 +830,8 @@ def main(argv: list[str] | None = None) -> None:
 
     total, n_fail, n_anom, n_scanned, anom_rows = build(work, draft_path,
                                                         Config.load(args.config),
-                                                        args.allow_incomplete)
+                                                        args.allow_incomplete,
+                                                        args.allow_echo_mismatch)
     # translation.json now holds the new text, so the re-translate the orchestrator announced is
     # over. Removed here and nowhere else: every refusal above leaves the mark in place, and the
     # video stays held back until a build goes through.

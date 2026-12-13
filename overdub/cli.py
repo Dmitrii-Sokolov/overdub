@@ -180,8 +180,8 @@ def main(argv: list[str] | None = None) -> None:
 _HOLD_HINT = ("the mark goes when scripts/build_translation.py builds the new translation.json "
               "for that video, and stays through every build it refuses (15% of lines "
               "length_short among them: translate the video again, or build with "
-              "--allow-incomplete; lines whose 'en' is not their own English: translate the "
-              "video again); a re-translate that was called off ends when the operator "
+              "--allow-incomplete; a run of lines whose 'en' is not their own English: "
+              "translate the video again, or build with --allow-echo-mismatch); a re-translate that was called off ends when the operator "
               "deletes the mark. Then re-run the same command.")
 
 

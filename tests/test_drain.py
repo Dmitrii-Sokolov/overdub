@@ -765,7 +765,7 @@ def test_a_build_refused_on_the_echo_fails_the_video_and_runs_no_tail() -> None:
     assert calls == ["build"] and code == 1
     assert "0 drained, 1 failed, 1 pending" in out
     line = next(ln for ln in out.splitlines() if VIDS[0] in ln and "build failed" in ln)
-    assert "10/10 lines carry an 'en'" in line, line
+    assert "'en' of ids 0-9" in line and "10/10 lines in all" in line, line
 
 
 def test_a_mux_child_halted_by_STOP_is_neither_drained_nor_failed() -> None:

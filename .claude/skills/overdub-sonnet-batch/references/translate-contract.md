@@ -62,14 +62,14 @@ A JSON list, one entry per sentence, covering **every** id in `sentences.json`:
 `src` is REQUIRED on every record; `src_note` is required whenever `src` is not `"ok"` and is
 ignored otherwise. `en` is REQUIRED on every record: the **first three words** of that id's
 English `text`, copied as they stand (the whole text when it is shorter). The helper compares it
-with `sentences.json` at the record's id, case, apostrophes and punctuation aside, and **refuses**
-the draft when 3 lines or more, and at least 1% of the video, do not start like their own English:
-such lines were written for other sentences, another video's or shifted off their ids, and the id
-alone cannot show it. Type `en` beside each line as you translate it: never generate, fill in or
-correct it with a script from `sentences.json`, which would make the check pass over a line that
-belongs elsewhere, and a record whose `en` does not match is translated again, not re-echoed.
-Fewer mismatches warn with their ids; a draft with no `en` at all builds with
-a warning that it was not checked. Nothing else. No `text_tts`, no `src_en`, no `start`/`end`, no
+with `sentences.json` at the record's id, case and punctuation aside, spoken shortenings ("I'm",
+"gonna") spelled out, a dropped filler tolerated. Every line that does not start like its own
+English is warned with its id, and the helper **refuses** the draft when 7 of them fall within 10
+lines in a row: such lines were written for other sentences, another video's or shifted off their
+ids, and the id alone cannot show it. Type `en` beside each line as you translate it: never
+generate, fill in or correct it with a script from `sentences.json`, which would make the check
+pass over a line that belongs elsewhere, and a record whose `en` does not match is translated
+again, not re-echoed. A draft with no `en` at all builds with a warning that it was not checked. Nothing else. No `text_tts`, no `src_en`, no `start`/`end`, no
 `status`. Those are filled deterministically by the helper. One `text_ru` = one natural
 spoken-Russian line.
 

@@ -7,8 +7,10 @@ On 2026-10-28 two shipped dubs carried other videos' lines at the same ids: thei
 split the draft into batch files in the scratchpad every agent of the wave shares, and merged
 batch files another agent had written over theirs under the same names. Every record had a
 well-formed id, so no structural check could see it. Each draft record now carries `en`, the first
-words of the English it translates, and the build compares it with sentences.json at that id. The
-real line is in fixtures/cross-video-contamination/id5.json.
+words of the English it translates, and the build compares it with sentences.json at that id.
+Every mismatch warns; 7 of them within 10 lines in a row -- a foreign batch, a shift -- refuse,
+and --allow-echo-mismatch builds anyway. The real line is in
+fixtures/cross-video-contamination/id5.json.
 """
 
 from __future__ import annotations
@@ -78,11 +80,12 @@ def _main(workdir: Path, *argv: str) -> tuple[str | None, str]:
 
 # Twenty English lines of one video and a Russian line of about the same length for each, so the
 # length_short share never fires and only the echo can tell a line's owner.
-_EN = [f"Sentence number {i} of the workstation video says something about cooling."
+# Every line opens with words of its own, so a neighbour's echo or the other video's is no match.
+_EN = [f"Wo{i}a wo{i}b wo{i}c talks about cooling the workstation for quite a while."
        for i in range(20)]
 _RU = [f"Предложение номер {i} из ролика про сборку говорит кое-что об охлаждении."
        for i in range(20)]
-_OTHER_EN = [f"Step {i} of the recipe is to add a pinch of salt and stir it well again."
+_OTHER_EN = [f"Re{i}a re{i}b re{i}c adds a pinch of salt and stirs it well once again."
              for i in range(20)]
 
 
@@ -115,7 +118,7 @@ def test_the_line_of_2026_10_28_is_refused_in_both_videos_it_reached() -> None:
             before = _tree(tmp)
             why, _ = _main(tmp)
             assert _refused_for_echo(why), (name, why)
-            assert f"{n}/{n}" in why and str(_FIXTURE["id"]) in why, why
+            assert f"{n}/{n} lines" in why and "ids 0-9" in why, why
             # drain.py reports the LAST line of a failed build: the reason has to be that line
             assert len(why.strip().splitlines()) == 1
             assert not work.translation.exists() and work.translate_pending.exists()
@@ -148,14 +151,60 @@ def test_a_draft_of_another_video_whose_lengths_fit_is_refused() -> None:
 
 def test_one_foreign_batch_inside_an_own_draft_is_refused_and_its_ids_named() -> None:
     recs = [_own(i) for i in range(20)]
-    for i in (5, 6, 7):
+    for i in range(5, 12):                                # seven in a row: the bar exactly
         recs[i] = _foreign(i)
     with tempfile.TemporaryDirectory() as d:
         work = _video(Path(d), _EN, recs)
-        why, _ = _main(Path(d))
+        why, out = _main(Path(d))
         assert _refused_for_echo(why), why
-        assert "3/20" in why and "[5, 6, 7]" in why, why
+        assert "ids 2-11" in why and "7/20 lines" in why, why
+        assert "[5, 6, 7, 8, 9, 10, 11]" in out, out          # the warning names each one
         assert not work.translation.exists() and work.translate_pending.exists()
+    recs[11] = _own(11)                                   # six in a row: warned, built
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), _EN, recs)
+        why, _ = _main(Path(d))
+        assert why is None and work.translation.exists(), why
+
+
+def test_an_honest_draft_with_scattered_miscopies_builds_with_a_warning() -> None:
+    # 7 of 700 lines miscopied, one every hundred: the count a fixed bar would refuse forever.
+    en = [f"Line {i} of a long talk about the build and its cooling." for i in range(700)]
+    recs = [{"text_ru": f"Строка {i} длинного доклада о сборке и её охлаждении.",
+             "en": _head(en[i]), "src": "ok"} for i in range(700)]
+    for i in range(50, 700, 100):
+        recs[i]["en"] = "Something else entirely"
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), en, recs)
+        why, out = _main(Path(d))
+        assert why is None, why
+        assert work.translation.exists() and not work.translate_pending.exists()
+        warn = next(ln for ln in out.splitlines() if "'en'" in ln)
+        assert warn.startswith("[warn] 7/700") and "[50, 150, 250" in warn, warn
+
+
+def test_an_honest_echo_that_drops_a_filler_or_spells_out_slang_matches() -> None:
+    en = "Um, so I'm gonna show you the drivers today."
+    for echo in ("I am going", "so I'm gonna", "Um so I'm", "I'm going to"):
+        with tempfile.TemporaryDirectory() as d:
+            _video(Path(d), [en] * 4, [{"text_ru": "Сегодня я покажу вам драйверы.",
+                                        "en": echo, "src": "ok"}] * 4)
+            why, out = _main(Path(d))
+            assert why is None and "'en'" not in out, (echo, why, out)
+
+
+def test_allow_echo_mismatch_builds_with_a_warning_and_bypasses_nothing_else() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), _EN, [_foreign(i) for i in range(20)])
+        why, out = _main(Path(d), "--allow-echo-mismatch")
+        assert why is None, why
+        assert work.translation.exists() and not work.translate_pending.exists()
+        assert "[warn] echo check bypassed" in out
+    with tempfile.TemporaryDirectory() as d:              # length_short still refuses
+        work = _video(Path(d), _EN, [{**_foreign(i), "text_ru": "Коротко."} for i in range(20)])
+        why, _ = _main(Path(d), "--allow-echo-mismatch")
+        assert why is not None and "length_short" in why, why
+        assert not work.translation.exists()
 
 
 def test_a_draft_shifted_off_its_ids_is_refused() -> None:
@@ -278,7 +327,7 @@ def test_join_keeps_the_echo_and_the_build_checks_it() -> None:
 def test_join_refuses_a_chunk_holding_another_video_s_lines() -> None:
     budget = 400
     recs = [_own(i) for i in range(20)]
-    for i in range(8, 14):
+    for i in range(6, 14):
         recs[i] = _foreign(i)
     with tempfile.TemporaryDirectory() as d:
         work = _chunked(Path(d), recs, budget)

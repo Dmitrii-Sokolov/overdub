@@ -390,15 +390,17 @@ The helper **exits non-zero and loud**, writing no `translation.json` and leavin
   marker yourself;
 - **lines whose echo is not their own English** — every draft record carries `en`, the first three
   words of the English it translates, and the build compares them with `sentences.json` at that
-  id. From 3 mismatched lines that are also 1% of the video it refuses and names the ids: those
-  lines were written for other sentences, another video's or shifted off their ids, and the id
-  cannot show it. On 2026-10-28 the translators of one wave kept same-named batch files in the
+  id, tolerant of an honest echo that dropped a filler or spelled out "gonna". Every mismatch is a
+  `[warn]` with its id; 7 of them within 10 lines in a row refuse and name that run: those lines
+  were written for other sentences, another video's or shifted off their ids, and the id cannot
+  show it. On 2026-10-28 the translators of one wave kept same-named batch files in the
   scratchpad they all share, merged each other's batches, and two shipped dubs carried mostly
-  other videos' lines; so the prompts now send every batch into the agent's own draft. Fewer
-  mismatches are a `[warn]` with their ids; a draft with no `en` at all (written before the echo)
-  builds with a `[warn]` that it was not checked. `--allow-incomplete` does not bypass this. Such a
-  video goes to the second wave below like a `length_short` one, and a chunked one re-runs the
-  chunks that hold the named ids;
+  other videos' lines; so the prompts now send every batch into the agent's own draft. A draft
+  with no `en` at all (written before the echo) builds with a `[warn]` that it was not checked.
+  Such a video goes to the second wave below like a `length_short` one, and a chunked one re-runs
+  the chunks that hold the named ids. `--allow-echo-mismatch` builds it anyway, with a `[warn]`,
+  and is for a draft a human has read against its English; `--allow-incomplete` does not bypass
+  this;
 - **15% of the lines or more `length_short`** — Russian under 0.45 of the length of its English,
   the verify stage's own rule (`overdub.completeness.check`). That is the shape of a draft that is
   not this video's translation, is retold, or was taken from another folder: on 2026-10-28 two
@@ -598,7 +600,7 @@ chunks — it is derived, and the next join rewrites it — but no `translation.
 `translate.pending` stays. The share does not say which chunk is wrong: read the short lines
 against their English, then announce and re-run the chunks that hold them (`--respawn-chunks`
 below), once, as the second wave does for a per-video translator. An echo refusal is the same,
-except that it names the ids: re-run the chunks that hold them.
+except that it names the run of ids: re-run the chunks that hold them.
 
 **Join each video the moment ITS OWN chain completes — do not wait for the workflow to return**
 (added 2026-08-09). One call covers every chunked video and reports once, at the end, so an
@@ -619,7 +621,7 @@ every chunk of the plan has a marker not older than its file — listing the chu
 which makes it safe to call on a loop and retry until it passes. Two refusals no retry clears:
 the one that names chunk files of another cut (the second bullet below) stands until those files
 are gone, and the `length_short` refusal (`length_short on N% of lines`, the last line of the
-output) and the echo refusal (`lines carry an 'en' that is not the start of their own English`)
+output) and the echo refusal (`the 'en' of ids <from>-<to> does not start their own English`)
 stand until the chunks that hold those lines are translated again — the same finished chunks join
 into the same draft every time.
 
