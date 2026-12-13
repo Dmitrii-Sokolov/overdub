@@ -206,9 +206,9 @@ into `work-exp/min-sent-chars/`: `<id>_<sid>_alone.wav` (the short's `text_tts` 
 `eugene`, plain text, both versions in one process; `sample.json` beside them holds both texts
 and both durations. A candidate is a render unit (`build_units`, shipped grouping) of one
 sentence with `src_en` under 15 chars and a non-empty `text_tts`, from the workdirs whose
-`translation.json` was written on or after 2026-07-26: **1782 such units on 2026-12-13**, i.e.
-the threshold leaves a short sentence to the engine whenever `_merge_short` declined the merge
-(a pause over `MERGE_GAP_MAX`, a speaker change). The sample takes each `text_tts` once, cycles
+`translation.json` was written on or after 2026-07-26: **1782 such units with an adjacent
+same-speaker neighbour on 2026-12-13**, counted before the `text_tts` dedupe (a short with no
+such neighbour is not counted). The sample takes each `text_tts` once, cycles
 through EN lengths 1-14 and caps a video at 3: 42 pairs from 25 videos, no render error. Several
 shorts are not short utterances but sentences cut mid-phrase ("The", "What I", "I jump in the"),
 so the sample mixes two classes: a short that is complete on its own and a fragment of a longer
@@ -262,7 +262,7 @@ The sample (`side` names the neighbour the merged version joins):
 | `bIEivGo2Ybw` | 3037 | 14 | Mail settings. | Настройки почты. | prev 3036 |
 
 `work/` and `work-exp/` are consumables: a later run over a changed corpus selects a different
-sample, so this table, not `sample.json`, is the record of what was heard.
+sample, so this table, not `sample.json`, is the record of what was rendered.
 
 ## Diarization and multi-speaker
 
