@@ -38,7 +38,9 @@ a procedure that will be wrong here first.
    an instrument to switch on after an engine, voice or normalization change, not a per-run cost.
    With it off `run.json` says `verify.roundtrip: false` and the digest prints `verify off`, never
    `verify 0`. The completeness text check is separate and always runs. Failures are flagged in the
-   run report — never hidden, never blocking.
+   run report — never hidden, never blocking. The one exception sits earlier, at the translate
+   seam: `build_translation.py` refuses a draft when 15% of its lines or more fail the
+   completeness length rule (`length_short`).
 6. **Assemble** — `ffmpeg` fits each unit into its slot with `atempo`: speeding up is UNCAPPED
    (extreme factors are logged, not fixed), slowing an under-filled unit is bounded by
    `atempo_floor`. Both stay strictly inside the unit's own slot, so the dub's timeline — and
@@ -194,7 +196,9 @@ The division of labour at the seam is the load-bearing part: **the sub-agent wri
 mechanical — it copies `src_en`/timings from `sentences.json`, derives `text_tts` through the
 pipeline's own normalizer (never the LLM's spelling, because verify compares through that same
 function), gates each line, and enforces id-contiguity so a malformed draft fails loud instead of
-reaching synthesize. Full schemas and the `src` vocabulary:
+reaching synthesize. It also refuses a draft in which 15% of the lines or more are under 0.45 of
+the length of their English — the shape of a retold draft or of another video's lines — and names
+any other workdir that holds 10% of the video's lines or more. Full schemas and the `src` vocabulary:
 [`translate-contract.md`](.claude/skills/overdub-sonnet-batch/references/translate-contract.md).
 
 **A draft is built only once its agent has marked it finished.** The agent rewrites the draft as

@@ -170,7 +170,9 @@ THEN VERIFY YOUR OWN OUTPUT BEFORE ANSWERING. Read the file you just wrote back 
 three things: it holds exactly ${count} records; the ids run from ${job.from} to ${job.to} with no
 gaps and no duplicates; every record has a src. This check is the whole reason you are trusted with
 a file — build_translation.py --join exits hard on a gap and that costs this chunk a respawn,
-whereas you can still fix it right now.
+whereas you can still fix it right now. It also exits hard when 15% of the video's lines or more
+come out under 0.45 of the length of their English: that is the shape of a retold chunk or of
+another video's lines, so translate every sentence of THIS range in full, never a summary.
 
 Your LAST action, once that check passes and every fix is on disk: create the empty marker file
 ${dir}\\translate\\${done}

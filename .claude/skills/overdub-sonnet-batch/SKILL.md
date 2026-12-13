@@ -305,7 +305,8 @@ is not lost and not finished, and its line says which of three things it waits f
 `failed` means the build or the pipeline exited
 non-zero for that video, other than exit 3 (a child that honored a STOP: that video stays pending
 and the drain stops); the reason is on the line, and it is an ordinary per-video failure, not a
-batch one.
+batch one. A build refused on `length_short` fails its video here — the drain cannot pass
+`--allow-incomplete` — and keeps its `translate.pending`; it goes to the second wave below.
 
 Two things it deliberately does not do: it never consumes a `work/STOP` (it stops watching and
 leaves the file, because the pipeline is the layer that reports a halt per video), and it never
@@ -376,23 +377,49 @@ enforces id-contiguity, so the contract is never left to the agent:
 $todo | ForEach-Object { .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$_" }
 ```
 
-The helper **exits non-zero and loud** on any missing id, extra id, or non-contiguous set — that is
-the safety net, and it is why a truncated transcript read costs a respawn rather than half a dub.
-It exits the same way, before reading the draft and writing nothing, when `translate.done` is
-missing or older than the draft: that agent has not finished (contract §5). Wait for it, or
-respawn it if it is gone — never touch the marker yourself.
-It also clamps the `src` vocabulary, prints each anomaly with its EN source at the seam, and
-reports how many records carried a `src` at all — all as `[warn]`s: a source-anomaly problem is
-never a helper failure (a hard exit would leave `translation.json` unwritten and send that video
-into the resume with nothing to dub from).
+The helper **exits non-zero and loud**, writing no `translation.json` and leaving
+`translate.pending` in place, for exactly these reasons:
+
+- a missing id, an extra id, or a non-contiguous set — the safety net, and why a truncated
+  transcript read costs a respawn rather than half a dub;
+- `translate.done` missing or older than the draft (checked before the draft is read): that agent
+  has not finished (contract §5). Wait for it, or respawn it if it is gone — never touch the
+  marker yourself;
+- **15% of the lines or more `length_short`** — Russian under 0.45 of the length of its English,
+  the verify stage's own rule (`overdub.completeness.check`). That is the shape of a draft that is
+  not this video's translation, is retold, or was taken from another folder: on 2026-10-28 two
+  shipped dubs carried another video's lines and every other check passed them. The share is
+  printed on every build, with a `[warn]` from 5%. Such a video goes to the second wave below;
+  `--allow-incomplete` builds it anyway and is for a draft a human has read against its English,
+  never a way to get a batch through.
+
+Each of these is a verdict on the translation itself, and a dub built past it would speak the
+wrong text. Everything else is a `[warn]` and never an exit: the `src` vocabulary clamp, each
+anomaly printed with its EN source, the count of records that carried a `src` at all — a
+source-anomaly problem is a report, and a report never decides whether a video is dubbed. So is
+the cross-folder line: a `[warn]` naming every other workdir under `work/` that holds 10% of this
+video's lines or more (lines of 30+ characters, case and spacing aside). It never refuses — the
+video the lines came from shares them just as much — so read both videos against their English.
 
 **Second wave for whatever did not land.** Re-run the workflow with just those ids — the failure is
 per video, so the re-run is too:
 
 ```powershell
 $again = @($todo | Where-Object { -not (Test-Path "work\$_\translation.json") -or
+  (Test-Path "work\$_\translate.pending") -or
   (Get-Item "work\$_\sentences.json").LastWriteTime -gt (Get-Item "work\$_\translation.json").LastWriteTime })
 ```
+
+`translate.pending` is in the filter because a video re-translated over an older
+`translation.json` keeps that file through a refused build: the mark is what says no build went
+through.
+
+**A video whose build was refused on `length_short` gets ONE more translator, in this wave.**
+Its agent finished and marked the draft, so announce it again first (`--respawn`, as in the step
+above): the previous attempt's draft and `translate.done` read as a finished pair, and the drain
+would only rebuild them and fail the video again. If the second translator's build is refused
+too, stop for that video and report it — its share and the draft's lines against the English —
+rather than spawning a third: two refusals say the problem is not the agent's luck.
 
 **It is cut from `$todo`, never from `$ids`.** `$todo` is the list that went to the per-video
 translator: the size filter below has already taken `$big` out of it, and the no-speech filter
@@ -401,8 +428,8 @@ the videos with nothing to translate. Neither kind has a `translation.json` at t
 them into the second wave and hand a video of 190 000 characters or more to one agent after all,
 the attempt the size line exists to skip.
 
-**A second wave is for a DROPPED or `CONTRACT-MISSING` agent — not for an `INCOMPLETE` one, and
-not for one that ended on the output limit.** An `INCOMPLETE` video goes straight to the chunked
+**A second wave is for a DROPPED or `CONTRACT-MISSING` agent, and for a build refused on
+`length_short` — not for an `INCOMPLETE` one, and not for one that ended on the output limit.** An `INCOMPLETE` video goes straight to the chunked
 path below, and so does a video whose agent ended with
 `API Error: Claude's response exceeded the 64000 output token maximum` and left no
 `work/<id>/translation.draft.json` — the two triggers there. Take both kinds out of `$again`
@@ -542,11 +569,19 @@ Workflow: {name: "translate-chunks", args: {root: "D:\\code\\overdub", jobs: [
 ```
 
 Chunks of one video are CHAINED (chunk N reads N-1's tail for terminology); different videos run in
-parallel. Then join and build in one command — same helper, same contract, same `[warn]`s:
+parallel. Then join and build in one command — same helper, same contract, same `[warn]`s, and
+the same refusals, the `length_short` share among them (counted over the whole video, after the
+join):
 
 ```powershell
 .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\<id>" --join
 ```
+
+A `length_short` refusal on this path has already written `translation.draft.json` from the
+chunks — it is derived, and the next join rewrites it — but no `translation.json`, and
+`translate.pending` stays. The share does not say which chunk is wrong: read the short lines
+against their English, then announce and re-run the chunks that hold them (`--respawn-chunks`
+below), once, as the second wave does for a per-video translator.
 
 **Join each video the moment ITS OWN chain completes — do not wait for the workflow to return**
 (added 2026-08-09). One call covers every chunked video and reports once, at the end, so an
@@ -564,14 +599,17 @@ readiness test.** The agent writes incrementally, so the file exists from its fi
 may rewrite a file that already covers its range; each chunk agent touches
 `translate/<from>-<to>.done` as its last action. `--join` exits non-zero and writes nothing unless
 every chunk of the plan has a marker not older than its file — listing the chunks that lack one —
-which makes it safe to call on a loop and retry until it passes. One refusal no retry clears:
+which makes it safe to call on a loop and retry until it passes. Two refusals no retry clears:
 the one that names chunk files of another cut (the second bullet below) stands until those files
-are gone.
+are gone, and the `length_short` refusal (`length_short on N% of lines`, the last line of the
+output) stands until the chunks that hold the short lines are translated again — the same
+finished chunks join into the same draft every time.
 
 ```powershell
 $have = @($cut | Where-Object { Test-Path "work\$v\translate\$_.done" })   # $cut = the --plan names
 if ($have.Count -eq $cut.Count) {
-  .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$v" --join   # retry on non-zero
+  # retry on non-zero, except the two refusals above
+  .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$v" --join
 }
 ```
 

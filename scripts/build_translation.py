@@ -36,6 +36,21 @@ would leave translation.json unwritten, which stops the resume dead at Translate
 the report would have decided whether the video gets dubbed at all, and a report must never do
 that.
 
+The structural checks above see the SHAPE of a draft, never its meaning, and on 2026-10-28 two
+shipped dubs carried another video's lines (27% and 54% of them) through every one of them. Two
+meaning checks run before translation.json is written:
+
+  - the completeness share: the percentage of the video's lines that overdub.completeness.check()
+    flags length_short (the verify stage's own rule, on the written text_ru), printed on every
+    build. From 5% it is a [warn]; from 15% the build REFUSES, writes nothing and leaves
+    translate.pending in place, so the video stays held back until it is translated again.
+    Unlike a src defect this is not a report on the source but a verdict on the translation
+    itself, the same kind as a missing id: a dub built from it speaks the wrong text.
+    --allow-incomplete bypasses this refusal and no other, and says so.
+  - the cross-folder check: lines of 30+ characters the video shares with another workdir under
+    cfg.work_root (shared_with_siblings). It names the folder and the count from 10% of the
+    video's lines and never refuses -- the video the lines came from shares them just as much.
+
 Reusing the pipeline's own (partly private) helpers is deliberate: route B replaces only the
 LLM call, so every downstream invariant stays byte-identical to what the stage itself enforces.
 If _is_bad or normalize_for_tts change, this script inherits the change for free.

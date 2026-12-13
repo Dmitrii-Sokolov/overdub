@@ -27,8 +27,12 @@ number-speller normalize._n2w, used solely as a false-positive SUPPRESSOR (see b
 
 All four flags are NON-BLOCKING triage hints written to report.json. Each is precise-but-not-
 perfect; every detector has a documented false-positive source and the whole check is
-designed to prefer a MISS over a false alarm (the weak length signal most of all). None of
-these flags ever halts the pipeline or changes flow — they exist for a human triaging the run.
+designed to prefer a MISS over a false alarm (the weak length signal most of all). No single
+flag ever halts the pipeline or changes flow — they exist for a human triaging the run. The one
+use that does stop work counts a flag over a whole video: scripts/build_translation.py calls
+check() on every line of a draft and refuses it when 15% of the lines or more are length_short
+(owner decision 2026-12-13) — on 2026-10-28 that was the shape of two drafts carrying another
+video's lines.
 
 DETECTORS
 ---------
