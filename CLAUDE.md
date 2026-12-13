@@ -217,20 +217,25 @@ diverge from it.
   so a subtitle edit never turns a key or grouping warning into a resynthesis;
   where it would render, the stage stays skipped and a `[warn]` line says the
   edit did not reach `ru.srt` and `output.mkv`, names the key, the grouping or
-  the unit in the way, and points at `--force`;
-  `assemble` runs when its
-  stamp's fingerprint differs from the manifest's and writes `ru.srt` and
-  `dub_ru.wav` again, which re-muxes. `assemble` compares with the manifest, not
-  with the file, so a translation built again after `synthesize` passed waits for
-  the next run and then arrives with a pair `built_from` vouches for. A
+  the unit in the way, and names the run that carries it through
+  (`--force --only synthesize verify assemble mux`; a bare `--force` would run
+  download and translate too); `assemble` runs when the manifest's fingerprint
+  differs from the one it read there last time
+  (`report.json.assemble.manifest_translation_sha256`; on a stamp without that key
+  the subtitles' fingerprint takes its place) and writes `ru.srt` and `dub_ru.wav`
+  again, which re-muxes. It compares the manifest with itself, not with the file,
+  so a translation built again after `synthesize` passed waits for the next run
+  and then arrives with a pair `built_from` vouches for; and not with the text of
+  its subtitles, which past a blocked `synthesize` differs from the manifest's for
+  good and would re-assemble and re-mux on every run. A
   fingerprint missing, `null` or not a string on either side of one comparison
   wakes nothing there. This is what reaches a workdir kept by
   `clean_after_mux = false`; the fingerprint covers every field, so an edit of
   `src` or `src_note` alone rebuilds that dub track and container too. A `null`
-  stamp on a cleaned workdir is rebuilt by the next planned run; on a kept one it
-  stays until something re-muxes the container — a translation built again
-  between a `synthesize` that ran and `assemble` leaves the two fingerprints equal
-  once the next `synthesize` re-stamps the manifest, and nothing wakes. A planned run
+  stamp on a cleaned workdir is rebuilt by the next planned run. On a kept one,
+  a translation built again between `synthesize` and `assemble` reaches the stamp
+  on the next run whether or not that `synthesize` ran: the next one re-stamps
+  the manifest, and `assemble` finds it other than the one it read. A planned run
   is `-m overdub <url>`, `--batch` or `scripts/drain.py`, with no `--only`, no
   `--force` and no `--subs-only`; before any stage it asks `mux.shipped_unchanged`, and a cleaned
   workdir whose stamp matches the translation on disk gets one `[skip] <id>` line,

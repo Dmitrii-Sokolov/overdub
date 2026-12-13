@@ -56,6 +56,9 @@ _FLUSH_EVERY = 25          # fresh units between mid-run manifest flushes (crash
 _GROUP_MAX_SPAN = 12.0     # unit source-span cap (s): keeps a unit inside the range the
                            # engine renders in one chunk
 _GROUP_MAX_CHARS = 300     # joined text_tts cap: internal-chunking insurance
+# What a forced run over a workdir that keeps its sources needs to carry an edited translation
+# into the container: an --only list, because a bare --force also runs download and translate.
+_CARRY_STAGES = ("synthesize", "verify", "assemble", "mux")
 
 
 def build_units(segs: list[dict], gap_max: float, span_max: float = _GROUP_MAX_SPAN,
@@ -197,8 +200,9 @@ class SynthesizeStage:
                     return False
                 # the skip below leaves ru.srt and output.mkv on the old text: say so
                 print(f"       [warn] synthesize: translation changed outside text_tts (text_ru), "
-                      f"NOT carried to ru.srt and output.mkv — {blocker}; rerun with --force "
-                      "to carry it through", file=sys.stderr)
+                      f"NOT carried to ru.srt and output.mkv — {blocker}; carry it through with "
+                      f"`-m overdub {ctx.url} --force --only {' '.join(_CARRY_STAGES)}`",
+                      file=sys.stderr)
         except Exception:
             pass                                           # unreadable translation.json →
                                                            # keep the legacy gate (never crash)

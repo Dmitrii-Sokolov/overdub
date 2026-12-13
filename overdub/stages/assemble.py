@@ -53,6 +53,10 @@ from .mux import shipped_tracks, subs_only_refusal
 from .synthesize import units_of
 from .verify import completeness_line, completeness_pass
 
+ASSEMBLED_AGAINST = "manifest_translation_sha256"
+"""Key of the assemble stamp holding the manifest's translation fingerprint as the stage read it
+(None when that manifest named none). done() re-assembles once the manifest names another."""
+
 _BROKEN = 1.8   # combined compression factor at/above which a unit is "candidate broken"
 _FADE_SEC = 0.010
 
@@ -427,16 +431,20 @@ class AssembleStage:
                 print("       [info] assemble: manifest synth/units/fit/lowpass key changed — "
                       "re-assembling", file=sys.stderr)
                 return False
-            # units_key covers text_tts, not text_ru: the manifest's fingerprint is what tells
-            # that the subtitles are an older text's. Compared with the manifest, not with
-            # translation.json, so a translation built again after synthesize passed waits for
-            # synthesize to re-stamp the manifest and then reaches ru.srt with a matching pair
-            # for mux. A fingerprint missing on either side is no answer.
-            written = stamp.get(TRANSLATION_FINGERPRINT)
+            # units_key covers text_tts, not text_ru: a manifest re-stamped under another
+            # translation is what tells that the subtitles are an older text's. The manifest is
+            # compared with itself as this stage last read it, not with translation.json, so a
+            # translation built again after synthesize passed waits for synthesize to re-stamp
+            # the manifest and then reaches ru.srt with a matching pair for mux. Nor with the
+            # text the subtitles were written from: past a synthesize that cannot re-stamp (a
+            # changed synth_key), those two differ for good and every run would re-assemble.
+            # A stamp from before ASSEMBLED_AGAINST took the subtitles' fingerprint, which then
+            # equalled the manifest's. A fingerprint missing on either side is no answer.
+            against = stamp.get(ASSEMBLED_AGAINST, stamp.get(TRANSLATION_FINGERPRINT))
             rendered = man.get(TRANSLATION_FINGERPRINT)
-            if isinstance(written, str) and isinstance(rendered, str) and written != rendered:
-                print("       [info] assemble: subtitles written from another translation than "
-                      "the manifest's — re-assembling", file=sys.stderr)
+            if isinstance(against, str) and isinstance(rendered, str) and against != rendered:
+                print("       [info] assemble: manifest re-stamped under another translation — "
+                      "re-assembling", file=sys.stderr)
                 return False
         except Exception:
             pass                                           # torn report → keep the old gate
@@ -615,8 +623,9 @@ class AssembleStage:
             # written from. units_key cannot say it — it covers text_tts and not text_ru — so
             # mux stamps a shipped dub with a fingerprint only when this one and the manifest's
             # agree: a translation built again and synthesized again without this stage is in
-            # the unit wavs and not in ru.srt. done() runs the stage again while they differ.
+            # the unit wavs and not in ru.srt.
             TRANSLATION_FINGERPRINT: text,
+            ASSEMBLED_AGAINST: doc.get(TRANSLATION_FINGERPRINT),
             "n_sped": n_sped, "max_speed_factor": round(max_f, 4),
             "n_over_1_8_combined": n_over,
             "n_stretched": n_stretched,

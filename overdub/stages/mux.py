@@ -477,11 +477,11 @@ def built_from(work, man: dict) -> str | None:
 
     The stage gates close that last case without --force: synthesize runs when the manifest's
     fingerprint differs from translation.json's and the run would render no unit (it re-stamps
-    the manifest), assemble runs when its stamp's fingerprint differs from the manifest's and writes
-    ru.srt and dub_ru.wav again, and the newer dub_ru.wav re-muxes under a matching pair. A
-    fingerprint missing on either side of a gate wakes nothing there. On a workdir kept by
-    clean_after_mux off, a None already stamped stays until something re-muxes: once the next
-    synthesize re-stamps the manifest it agrees with assemble's stamp, and no gate wakes.
+    the manifest), assemble runs when the manifest's fingerprint differs from the one it read
+    there last time and writes ru.srt and dub_ru.wav again, and the newer dub_ru.wav re-muxes
+    under a matching pair. A fingerprint missing on either side of a gate wakes nothing there.
+    So on a workdir kept by clean_after_mux off, a None stamped because the translation was
+    built again between synthesize and assemble is replaced by the next run's mux.
     """
     fingerprint = man.get(FINGERPRINT)
     if not isinstance(fingerprint, str):
