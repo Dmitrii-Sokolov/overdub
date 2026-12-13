@@ -1,6 +1,6 @@
 ---
 name: audio-digest
-description: "A digest → a spoken Russian mp3 in the pipeline's main TTS voice: takes a digest from digests/ (or runs digest first for anything else it takes: a video URL or media file, pasted text, a .txt / .md / .pdf file, an article link), retells the whole of it as connected prose a voice can read, and synthesizes it with scripts/narrate.py. Saves digests/<name>.narration.txt and digests/<name>.mp3. Trigger on '/audio-digest <digest file, URL, file or text>', 'озвучь выжимку', 'выжимка голосом', 'аудио-выжимка', 'сделай выжимку и озвучь', 'read the digest aloud'. For the written digest alone use digest; for a dub of the video itself use overdub-sonnet-batch."
+description: "A digest → a spoken Russian mp3 in the pipeline's main TTS voice: takes a digest from digests/ (or runs digest first for anything else it takes: a YouTube URL, a video or audio link from another site such as Vimeo, a podcast episode or a direct .mp3 link, a media file, pasted text, a .txt / .md / .pdf file, an article link), retells the whole of it as connected prose a voice can read, and synthesizes it with scripts/narrate.py. Saves digests/<name>.narration.txt and digests/<name>.mp3. Trigger on '/audio-digest <digest file, URL, file or text>', 'озвучь выжимку', 'выжимка голосом', 'аудио-выжимка', 'сделай выжимку и озвучь', 'read the digest aloud'. For the written digest alone use digest; for a dub of the video itself use overdub-sonnet-batch."
 ---
 
 # audio-digest — a digest → an mp3
@@ -10,9 +10,11 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
 ## Steps
 
 1. **The digest.** A `digests/*.md` argument is used as it is. For anything else the `digest`
-   skill takes (a video URL or a media file, pasted text, a `.txt`, `.md` or `.pdf` file outside
-   `digests/`, an article link) run that skill first, in full, its printed digest and footer
-   included, and continue with the file it saved.
+   skill takes (a YouTube URL; a video or audio link from another site: Vimeo, a podcast episode,
+   a direct `.mp3` link; a media file; pasted text; a `.txt`, `.md` or `.pdf` file outside
+   `digests/`; an article link) run that skill first, in full, its printed digest and footer
+   included, and continue with the file it saved. A link the digest could not download is named
+   in its footer with the next step; when it was the only input, there is no digest to narrate.
 2. **Write the narration** with Write to `digests/<digest name>.narration.txt`. It is the digest
    retold for the ear, not a new text:
    - Source: the whole digest, in its own order, whatever headings it has. Nothing the digest

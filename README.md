@@ -219,10 +219,12 @@ dubbing pipeline expects".
 ```
 
 `--transcribe-only` is its own mode, not a composition: combining it with `--only` or
-`--repair-asr` is a usage error, refused before any side effect. Its fetch is `-f bestaudio` with
-no `/best` fallback on purpose — a source with no audio-only format FAILS out of the pass rather
-than quietly pulling a full video stream, and a 100-video queue costs a few GB instead of ~100 GB
-in hour 0. A transcript pass never costs a finished dub: a translated multi-speaker video gets its
+`--repair-asr` is a usage error, refused before any side effect. On YouTube its fetch is
+`-f bestaudio` with no `/best` fallback on purpose — a source with no audio-only format FAILS out
+of the pass rather than quietly pulling a full video stream, and a 100-video queue costs a few GB
+instead of ~100 GB in hour 0. Any other host (Vimeo, a podcast page, a direct `.mp3` link) gets
+`bestaudio/best`, since such a source may have no audio-only format at all; a fetch that fell back
+to a stream with a picture prints a `[warn]` after its `[audio]` line. A transcript pass never costs a finished dub: a translated multi-speaker video gets its
 diarized cut in `transcript_view.json`, while route B's `--only ... diarize` is what re-cuts one.
 That is also why `--transcribe-only --force` is refused, per video, on anything with a
 `translation.json`: a forced re-decode drops the speaker cut, and the next full run would re-cut the

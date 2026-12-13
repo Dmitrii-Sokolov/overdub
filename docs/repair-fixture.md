@@ -25,7 +25,8 @@ The 6 ids: `2YCaBqP8muw`, `DmgujoZ1mmk`, `RyvXxApfHkk`, `W4Ua6XFfX9w`, `W5cga7xi
 next needed (2026-08-06) — a disk cleanup took them, while this paragraph went on claiming "all six
 are present, ~75 MB total" for weeks. They were re-fetched from YouTube into
 `work-exp/parakeet/fixture/<id>/source.wav` — gitignored and disposable like the rest of
-`work-exp/` — with the same `bestaudio` → 16 kHz mono pcm_s16le path the download stage uses, so
+`work-exp/` — with the same `bestaudio` → 16 kHz mono pcm_s16le path the download stage uses for a
+YouTube URL (no `/best` fallback; other hosts get `bestaudio/best`), so
 timings still line up with the preserved transcripts; a run that finds them gone re-fetches them
 the same way. Re-fetching is only possible while the videos stay up: the transcripts are
 irreplaceable, the audio is one `yt-dlp` away *until it is not*.

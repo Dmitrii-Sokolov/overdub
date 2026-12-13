@@ -2079,6 +2079,11 @@ video gate. The forcing constraint is disk, not time: a 100-video queue in
 full mode wants ~100 GB in hour 0 (stage-major hoists all downloads to the front). A transcript
 pass that cannot fit on the disk is not a transcript pass.
 
+*Amended 2026-12-13 (OVD-96):* `bestaudio` with no `/best` tail holds for YouTube URLs only, pages
+with no video on them included. Any other host gets `bestaudio/best`, because a Vimeo video or a
+podcast page may have no audio-only format, and the digest takes such links; a fallback that
+fetched a stream with a picture prints a `[warn]` beside the `[audio]` line.
+
 **Cost, named: promotion re-downloads the audio bytes inside the merged MKV — ~5% extra traffic,
 paid on exactly the videos that were worth dubbing.** Accepted for zero new machinery: no cache, no
 container surgery, no third gate. A second, subtler cost rides along — the promoted run OVERWRITES

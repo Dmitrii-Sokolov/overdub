@@ -1,12 +1,13 @@
 ---
 name: digest
-description: "One or more sources → one Russian digest: videos (YouTube URLs, local media files) and texts (pasted text, a .txt / .md / .pdf file, a link to an article). A short top saying what the material is and its main points, then the complete list of its ideas grouped by meaning, each with what it rests on and where it stands (a timecode, a page, a heading), with the strongest checkable claims and due forecasts checked against today's date. Several sources make one aggregated report, not a digest each. Videos go through the transcript pass, texts are read directly; applies the digest prompt, saves digests/<date>-<id>.md or digests/<date>-<slug>.md. Trigger on '/digest <URL, file or text> ...', 'сделай выжимку видео', 'выжимка по ссылке', 'выжимка статьи', 'выжимка этого pdf', 'общий отчёт по этим видео', 'что нового в этом видео', 'digest this video', 'digest this article'. For the bare transcript use transcript; for the digest read aloud use audio-digest; for a dub use overdub-sonnet-batch."
+description: "One or more sources → one Russian digest: videos and audio (YouTube URLs, video and audio links from other sites such as Vimeo, a podcast episode or a direct .mp3 link, local media files) and texts (pasted text, a .txt / .md / .pdf file, a link to an article). A short top saying what the material is and its main points, then the complete list of its ideas grouped by meaning, each with what it rests on and where it stands (a timecode, a page, a heading), with the strongest checkable claims and due forecasts checked against today's date. Several sources make one aggregated report, not a digest each. Videos and audio go through the transcript pass, texts are read directly; applies the digest prompt, saves digests/<date>-<id>.md for a YouTube video or digests/<date>-<slug>.md for anything else. Trigger on '/digest <URL, file or text> ...', 'сделай выжимку видео', 'выжимка по ссылке', 'выжимка статьи', 'выжимка этого pdf', 'общий отчёт по этим видео', 'что нового в этом видео', 'digest this video', 'digest this article'. For the bare transcript use transcript; for the digest read aloud use audio-digest; for a dub use overdub-sonnet-batch."
 ---
 
 # digest — videos and texts → one digest
 
 Arguments: one or more inputs, each one of:
 - a YouTube URL;
+- a URL of a video or audio on another site: Vimeo, a podcast episode, a direct link to an `.mp3`;
 - a path to a local media file;
 - a path to a `.txt`, `.md` or `.pdf` file;
 - a URL of an article;
@@ -38,16 +39,25 @@ the lines under the digest use it, and so does the source list of a digest of se
      & <yt-dlp> --simulate --dump-json "<url>" 2>&1
      ```
 
-     The URL is media only when yt-dlp extracted it: a JSON line came back (the first one counts
-     when several do), its `extractor` is neither `generic` nor `html5`, and its `webpage_url` is
-     on the same site as the URL given: the same registrable domain, so a short link or a redirect
-     inside one site (`vm.tiktok.com` → `www.tiktok.com`) counts. A media URL is dropped and named
-     in the final report. Everything else is an article, read in step 4:
-     - a failed extraction, whatever extractor its error names: `ERROR: [Substack] …` and the
-       like come from text posts on Substack, Reddit or X;
-     - `generic` and `html5`, the generic extractor's names for a direct file link and for a
-       player embedded in the page: a page with its own audio reading (`https://sive.rs/hellyeah`)
-       answers `html5`;
+     A JSON line came back (the first one counts when several do) and the URL is media in two
+     cases. Its `extractor` is neither `generic` nor `html5`, and its `webpage_url` is on the same
+     site as the URL given: the same registrable domain, so a short link or a redirect inside one
+     site (`vm.tiktok.com` → `www.tiktok.com`) counts. Or its `extractor` is `generic` with
+     `"direct": true`, a direct link to a media file (`https://…/episode.mp3`). A media URL goes to
+     step 2 as it was given.
+
+     yt-dlp answered with an `ERROR:` that says the media cannot be fetched: it names `DRM`, says
+     `No video formats found`, or asks for a login (`logged-in`, `--cookies`), as a `vimeo.com`
+     page does. That URL is media that cannot be downloaded: it gets no WebFetch, and the final
+     report names it with the next step: download the file by hand and give its path, which goes
+     to step 3 and through `--transcribe-file`. A `player.vimeo.com/video/<id>` link to the same
+     video may still extract when the `vimeo.com` page asks for a login.
+
+     Everything else is an article, read in step 4:
+     - any other failed extraction, whatever extractor its error names: `ERROR: [Substack] …` and
+       the like come from text posts on Substack, Reddit or X;
+     - `html5`, and `generic` without `"direct": true`: a player embedded in the page. A page with
+       its own audio reading (`https://sive.rs/hellyeah`) answers `html5`;
      - another site's player embedded in the page, which answers with a `webpage_url` on that
        site's domain;
      - the timeout.
@@ -61,18 +71,30 @@ the lines under the digest use it, and so does the source list of a digest of se
      Without a workdir, the audio comes from YouTube.
    - A local media file with no id goes to step 3.
    - Pasted text is a text, read in step 4.
-2. **Transcripts for everything with an id**, in one pass, so the models load once. From the repo
-   root, with the URLs in a queue file in the scratchpad:
+2. **Transcripts for every YouTube video and every media URL**, in one pass, so the models load
+   once. From the repo root, with the URLs in a queue file in the scratchpad:
 
    ```powershell
    .venv-asr\Scripts\python.exe -X utf8 -m overdub --batch <queue file> --transcribe-only
    ```
 
-   Each video gets `work/<id>/transcript.md`. A finished dub stays intact: the run adds
+   Each video gets `work/<id>/transcript.md`. A media URL off YouTube has no YouTube id: its
+   `<id>` is what `overdub.workdir.video_id` makes of the queue line, usually a hash of the URL.
+   Take it from the code, never by eye, because a URL with `v=` or `/embed/` and 11 characters
+   after it gets an id from those:
+
+   ```powershell
+   .venv-asr\Scripts\python.exe -X utf8 -c "import sys; from overdub.workdir import video_id; print(video_id(sys.argv[1]))" "<url>"
+   ```
+
+   A finished dub stays intact: the run adds
    `transcript_view.json` beside it and leaves the translation and the MKV alone. Do not add
    `--force`: a dubbed video refuses it and fails. Collect every
-   `[warn]`. If a local file's video is gone from YouTube, treat that file as having no id. Any
-   other failure goes into the final report and the rest carry on.
+   `[warn]`; off YouTube, one after the `[audio]` line says the host had no audio-only format and
+   a video stream was fetched for its audio. If a local file's video is gone from YouTube, treat
+   that file as having no id. A media URL off YouTube whose download fails (no format, DRM, a
+   login) goes into the final report with the next step of step 1: download the file by hand and
+   give its path. Any other failure goes into the final report and the rest carry on.
 3. **Transcripts for files with no id**, one command per file. First, any video whose download
    failed in step 2 but whose `work/<id>/transcript.md` is on disk from an earlier run keeps that
    transcript, URL or file alike: use it as it is and name the failed download in the final report.
@@ -133,10 +155,11 @@ the lines under the digest use it, and so does the source list of a digest of se
    memory and marked «(по памяти)». WebSearch refuses such queries anyway, and the owner prefers an
    answer from memory to a search on the topic.
 7. **Save** with Write, then print the same text in the chat:
-   - one video with an id: `digests/<YYYY-MM-DD>-<id>.md`;
+   - one YouTube video: `digests/<YYYY-MM-DD>-<id>.md`;
    - anything else: `digests/<YYYY-MM-DD>-<slug>.md`, with today's date and a short Latin slug.
-     For one text the slug comes from its title, else from its file name; pasted text with no
-     title, and a digest of several sources, get a slug naming the topic. When that file exists
+     For one media URL off YouTube the slug comes from the title in its transcript header, never
+     from the hash its workdir is named by. For one text the slug comes from its title, else from
+     its file name; pasted text with no title, and a digest of several sources, get a slug naming the topic. When that file exists
      already, the name gets `-2` (then `-3`, and so on); look with Glob right before the Write,
      because Write overwrites without a word. Glob's `path` is the `digests` folder itself: from
      the repo root Glob skips gitignored paths and finds nothing there.
