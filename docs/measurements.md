@@ -82,8 +82,10 @@ every decode:
 | `2YCaBqP8muw` | 29 29 29 · 7 7 7 / 6 6 6 | 29 29 29 · 7 7 7 / 6 6 6 | 30 31 30 · 6 5 6 / 5 4 5 | 31 31 32 · 5 5 4 / 4 4 3 | 33 33 32 · 3 3 4 / 3 3 4 |
 | `RyvXxApfHkk` | 4 4 4 · 0 | 4 4 4 · 0 | 4 4 4 · 0 | 4 4 4 · 0 | 4 4 4 · 0 |
 
-Words outside the list (list words and the three candidates masked, raw text, difflib word
-count). Noise: the three pairs inside a branch. Against stock and against the control: the
+Words outside the list (list words, each also with a bare trailing `s`, and the three
+candidates masked; raw text, difflib word count). The bare `s` is there because Parakeet writes
+the possessive without its apostrophe ("like Anthropics models"); masking only `'s` counted the
+list word's own capitalisation, `anthropics` → `Anthropics`, as damage. Noise: the three pairs inside a branch. Against stock and against the control: the
 median of the nine cross pairs. Gain: median `claude` minus stock's; spread: the larger max-min
 of the two branches.
 
@@ -102,33 +104,30 @@ of the two branches.
 | `RyvXxApfHkk` | stock | 0 2 2 | | | | |
 | | a0.0 | 0 0 0 | 0 | 2 | | 0 / 0 |
 | | a0.5 | 0 2 2 | 0 | 2 | 0 | 0 / 0 |
-| | a1.0 | 3 0 3 | 1 | 3 | 1 | 0 / 0 |
-| | a2.0 | 2 0 2 | 4 | 2 | 4 | 0 / 0 |
+| | a1.0 | 2 0 2 | 0 | 2 | 0 | 0 / 0 |
+| | a2.0 | 2 0 2 | 2 | 2 | 2 | 0 / 0 |
 
-**Verdict by the card's rule: внедрять, alpha 1.0.** A branch passes when its median `claude` is
+**Verdict by the card's rule: внедрять, alpha 2.0.** A branch passes when its median `claude` is
 not below stock's on any video, its median damage stays within the noise band on all three, and
-its gain beats the spread on at least one. alpha 0.5 passes (wins on `vLIDHi-1PVU` only), alpha
-1.0 passes with the larger summed gain (wins on both name videos), alpha 2.0 fails on the
-control: 4 words against a band of 2, `anthropics` → `Anthropics` twice and the comma after
-`LLMs` dropped. On `RyvXxApfHkk` no list branch moved `claude` (4 of 4 in every decode), and the
+its gain beats the spread on at least one. All three alphas pass: 0.5 wins on `vLIDHi-1PVU`
+only, 1.0 and 2.0 on both name videos, and 2.0 has the largest summed gain (20 against 12 and
+8). alpha 2.0 passes the control video on the edge of the band: 2 words against 2, a comma
+dropped after `LLMs` and after `models`, where alpha 1.0 stays at 0. On `RyvXxApfHkk` no list branch moved `claude` (4 of 4 in every decode), and the
 counts of the other list words stayed as stock's on all three videos, except `anthropic` 3 → 4
 on `vLIDHi-1PVU` at alpha 2.0 (`Enthropic.` → `Anthropic.`). `claude` plus `cloud` is the same
 in every decode of a video (33, 36, 4), so every name gained is a `cloud` replaced, never a
 `Claude` inserted.
 
-**The verdict does not settle the alpha.** alpha 2.0 fails on `anthropics`, the list word in
-Parakeet's possessive without an apostrophe, which the mask does not catch (it strips `'s`, not
-a bare `s`). With that form masked as well, alpha 2.0's damage on `RyvXxApfHkk` is 2 against a
-band of 2 and it passes, with the largest summed gain; alpha 1.0's damage there drops from 1 to 0.
-The rule as coded names alpha 1.0; the choice between 1.0 and 2.0 turns on that one word.
-
 What the verdict does not say:
 
-- **The fix is partial.** At alpha 1.0 `vLIDHi-1PVU` still carries 17-19 `cloud`, 13-14 of them
-  capitalised, "Cloud Relations" and "Cloud AI" among them. The phrase the list names moved
-  least: `cloud code` in any casing 14-15 times per decode against 19-21 on stock, `Cloud Code`
-  capitalised 10-11 against 12. The list also turned a lower-case `cloud code` into
-  `Cloud Code`, still wrong (first decodes of stock and alpha 1.0 compared).
+- **The fix is partial.** At alpha 2.0 `vLIDHi-1PVU` still carries 11-17 `cloud`, 9-14 of them
+  capitalised; at alpha 1.0 17-19, 13-14 capitalised, "Cloud Relations" and "Cloud AI" among
+  them. The phrase the list names moved least: `cloud code` in any casing 9-14 times per decode
+  at alpha 2.0 and 14-15 at alpha 1.0 against 19-21 on stock, `Cloud Code` capitalised 8-12 and
+  10-11 against 12. The list also turned a lower-case `cloud code` into `Cloud Code`, still
+  wrong (first decodes of stock and of alphas 1.0 and 2.0 compared).
+- **alpha 2.0 is also the least stable on names:** its `claude` on `vLIDHi-1PVU` spread 16-22
+  over three decodes, against 14-16 at alpha 1.0 and 5-6 on stock.
 - **The text check passed on a wide band.** On `vLIDHi-1PVU` two fresh stock processes differ by
   6-12 words outside the list, so the damage of every branch (median 10-11) sits inside it.
   Against the control the list branches differ by the same median 11, and what differs from
