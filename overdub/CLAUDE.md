@@ -37,8 +37,8 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   (scratch copy, 2026-10-31). And the mux interval union above removes mux-over-mux overlap only:
   drain's background mux runs beside the next video's tail stages and is still counted in both.
 - Transcribe's time on one wav spread 2.5 to 14.1 s per decode (195 s of audio, 2026-12-13,
-  OVD-86), with every outlier in the Silero VAD, which runs on the CPU, and none in the decode;
-  the VAD is also two thirds of the worker's work on ten videos. The older 35× (238 s,
+  OVD-86), with every outlier in `vad_sec` (reading the wav and the Silero VAD, both on the
+  CPU) and none in the decode; `vad_sec` is also two thirds of the worker's work on ten videos. The older 35× (238 s,
   2026-08-07) did not reproduce and predates the phase split. A transcribe figure is quoted
   with its spread and its `vad_sec` / `decode_sec` split, never alone
   (`../docs/measurements.md`, "Transcribe wall variance").

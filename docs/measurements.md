@@ -59,6 +59,9 @@ The variance is explained (or bounded) so transcribe figures become quotable aga
 **no transcribe wall figure is quotable, and the closed 2026-07-24 transcribe-speed axis must
 not be re-measured against** — that closure assumed a stable wall. This also gates the clean
 end-to-end batch figure of `pipeline-batch-latency`.
+**The quotability ban is superseded by the OVD-86 block below (2026-12-13):** the spread is
+bounded and located, so a transcribe figure is quoted with its spread and its `vad_sec` /
+`decode_sec` split, never alone.
 
 Transcribe is 5-6% of machine time,
 so the variance changes no decision — but it makes any transcribe figure unquotable until understood, and
@@ -122,21 +125,27 @@ The load was a torch matmul loop beside the worker: at the end of the series nvi
 The time the worker's own clocks do not cover (client minus `vad_sec` and `wall_sec`) stayed
 under 0.01 s on every decode, and no decode had a hole to re-read.
 
-- **Time: the spread is the VAD, not the decode.** Every outlier sits in `vad_sec`: the slowest
-  warm decode took 14.06 s, of which 13.13 s VAD and 0.92 s decode. Silero runs on the CPU, and
-  CPU load was the unguarded variable. A busy GPU moved the decode (median 0.68 → 1.18 s) and
-  not the VAD. The 238.2 s (2026-08-07) and 88.7 s (2026-11-09) did not reproduce: the upper
-  bound in this session is 14.06 s per decode on 195 s of audio, model load excluded. Both old
-  figures predate OVD-16's phase split, so where their time went stays unknown.
-- **Words: deterministic inside a process, not across processes.** Both 11-decode processes
-  (warm, load) returned one text and one set of timestamps each. The 12 processes of the session
+- **Time: the spread is in `vad_sec`, not the decode.** `vad_sec` clocks reading the wav and
+  the Silero VAD, both on the CPU. Every outlier sits there: the slowest warm decode took
+  14.06 s, of which 13.13 s `vad_sec` and 0.92 s decode. CPU contention is the likely cause and
+  a hypothesis: CPU load was not measured. A busy GPU moved the decode (median 0.68 → 1.18 s)
+  and not `vad_sec`. The 238.2 s (2026-08-07) and 88.7 s (2026-11-09) did not reproduce: the
+  upper bound in this session is 14.06 s per decode on 195 s of audio, model load excluded. Both
+  predate OVD-16's phase split, so where their time went stays unknown. The 2026-08-07 32.7 s and
+  22.4 s are consistent with the model load (23.7-44.8 s here) inside `work_sec`, as it was
+  before OVD-16, if each ran in a fresh worker process, as an isolated re-run of one video does.
+- **Words: not deterministic across processes; no repeat differed inside one.** Both 11-decode
+  processes (warm, load) returned one text and one set of timestamps each: 0 of 20 repeats,
+  which bounds the in-process rate below about 14% (95%) on this one file and proves nothing
+  more. The 12 processes of the session
   (warm, 10 cold, load) returned 4 distinct word streams: 7 processes one, 3 another (the warm
   one among them), 1 each the last two. The differences are `TOPS.` against `tops.` and `80 GB`
   (two words) against `80GB` (one), i.e. 340 against 339 words. Against the warm process's first
   decode: warm 0 of 11 differ, cold 8 of 10 differ in text and 2 more in timestamps only, load 11
-  of 11 differ — all of them with the most common stream, so the load did not change the words;
-  the process did. Inside a process: 0 of 11 on the card under a desktop baseline, 0 of 11 under
-  load. Across processes: 9 of 12 differ from the reference. What sets a process's stream is
+  of 11 differ — all of them with the most common stream, which 6 cold processes also gave, so
+  in the one loaded process the load did not change the words; the process did. Inside a
+  process: 0 of 10 repeats on the card under a desktop baseline, 0 of 10 under load. Across
+  processes: 9 of the 11 others differ from the warm process. What sets a process's stream is
   not measured (kernel selection at first CUDA use is a hypothesis), and the file decodes as one
   window: a chunked file (over 15 min) was not tested.
 
@@ -152,10 +161,12 @@ guard read busy, pass 2 on a card it read idle (432 MiB).
 | 1 | 85.2 s | 21.8 s | 42.9 s | 19.9 s | 0.39 s |
 | 2 | 82.0 s | 25.8 s | 38.8 s | 16.8 s | 0.45 s |
 
-The VAD is two thirds of the worker's work on these videos (42.9 of 63.4 s, 38.8 of 56.2 s).
+`vad_sec` is two thirds of the worker's work on these videos (42.9 of 63.4 s, 38.8 of 56.2 s).
 Per video, `work_sec` moved by at most 4.07 s between the passes, on `4pG3SJQPAwk` (14.14 →
 10.07 s, of which the decode 6.97 → 4.54 s); every other video moved by 1.6 s or less. The two
-passes are two worker processes, and 6 of the 10 videos came back one word apart.
+passes are two worker processes: at least 6 of the 10 videos came back with word counts one
+apart (`worker_n_words`); the second pass overwrote the first one's words, so a change that
+keeps the count was not diffed.
 
 ### Repeats inside one sentence — only the translator sees them (BACKLOG line `src-seed-repair` cut 2026-11-24)
 
