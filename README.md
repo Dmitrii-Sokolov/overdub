@@ -147,6 +147,11 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
 - `work/<id>/run.json` is the per-run rollup (timings/RTF, flag counts by type, speed distribution,
   `needs_triage`); `work/<id>/report.json` is the raw record behind it. For a batch the CLI also
   prints a sweep after the summary.
+- **`needs_triage` is set by** a failed translation (other than `english_echo`), a verify flag, a
+  completeness flag outside the advisory ones, an assemble flag, a unit whose audio is far longer
+  or shorter than its voice's rate predicts (`duration_flag`, printed as `duration N` on the flags
+  line and `duration:short|long` on the offender), a unit at combined speed 1.8 or more, a degraded
+  container (except a video shown to have no speech) and unrecovered speech summing to 30 s.
 - **Two clocks per stage, and they answer different questions — do not sum them.** `timings.json`
   keeps `stages[x]` (the wall clock including the model load, i.e. what the run cost) and
   `detail[x]` (what the stage measured about ITSELF). `run.json.timings` publishes `rtf` off the

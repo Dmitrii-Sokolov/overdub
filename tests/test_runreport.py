@@ -1525,6 +1525,68 @@ def test_run_report_main_renders_a_pending_block() -> None:
     assert "run the pipeline first" not in out
 
 
+# --- duration_flag (OVD-43) ------------------------------------------------------
+def _duration_report(flags, checked=True):
+    """The clean report with one duration_flag per UNIT (fanned out to both member sentences)."""
+    rep = _clean_report()
+    for rec in rep["segments"]:
+        rec["duration_flag"] = flags[rec["group_id"] // 2]
+    rep["verify"]["duration_checked"] = checked
+    return rep
+
+
+def test_a_duration_flag_counts_units_and_sets_needs_triage() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        work = _mkwork(d, report=_duration_report(["long", None]),
+                       translation=[{"id": i, "status": "ok"} for i in range(4)])
+        run = runreport.build_run_report(work, _CFG)
+    # one UNIT, although two member sentences carry the flag
+    assert run["duration"] == {"n_flagged": 1, "by_type": {"short": 0, "long": 1, "unknown": 0}}
+    assert run["flags_total"] == 1 and run["flags_actionable"] == 1
+    assert run["needs_triage"] is True
+
+
+def test_both_sides_count_and_a_clean_check_reads_zero() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        work = _mkwork(d, report=_duration_report(["short", "long"]),
+                       translation=[{"id": i, "status": "ok"} for i in range(4)])
+        assert runreport.build_run_report(work, _CFG)["duration"]["n_flagged"] == 2
+    with tempfile.TemporaryDirectory() as d:
+        work = _mkwork(d, report=_duration_report([None, None]),
+                       translation=[{"id": i, "status": "ok"} for i in range(4)])
+        run = runreport.build_run_report(work, _CFG)
+    assert run["duration"]["n_flagged"] == 0
+    assert run["flags_total"] == 0 and run["needs_triage"] is False
+
+
+def test_a_report_from_before_the_check_reads_unchecked_not_zero() -> None:
+    # verify stamps duration_checked False for a manifest synthesized before the check, and a
+    # report older than the stamp has no key at all: neither is a measured zero.
+    for rep in (_duration_report([None, None], checked=False), _clean_report()):
+        with tempfile.TemporaryDirectory() as d:
+            work = _mkwork(d, report=rep,
+                           translation=[{"id": i, "status": "ok"} for i in range(4)])
+            run = runreport.build_run_report(work, _CFG)
+        assert run["duration"]["n_flagged"] is None
+        assert run["flags_total"] == 0 and run["needs_triage"] is False
+        assert "duration unchecked" in queueview.render_run_report(run, [])
+
+
+def test_the_digest_names_the_duration_flag_on_the_video_and_the_unit() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        work = _mkwork(d, report=_duration_report(["short", None]),
+                       translation=[{"id": i, "status": "ok", "src_en": f"s{i}"}
+                                    for i in range(4)])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            assert run_report.main([str(work.root)]) == 0
+    out = buf.getvalue()
+    assert "[TRIAGE]" in out
+    assert "· duration 1 ·" in out
+    assert "  - 0 — duration:short — s0" in out
+    assert "  - 1 — duration:short — s1" in out
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):

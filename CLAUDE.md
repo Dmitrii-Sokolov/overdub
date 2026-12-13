@@ -160,6 +160,19 @@ diverge from it.
   is a no-op, so its failures are flagged directly). The pipeline never blocks on
   a bad segment, never hides one. The completeness text check lives in the same
   stage and is unaffected by the switch.
+- **A unit far from its voice's rate is flagged whatever the switch says**
+  (OVD-43). `synthesize` stamps `duration_flag` (`short` / `long`) on a unit whose
+  `duration` over `chars / rate + fixed` of its own voice (`overdub.tts.duration_flag`)
+  falls below 0.85, or above 1.9 on a unit of 11 characters or more; `verify` copies
+  it into `report.json` per sentence and `run.json.duration.n_flagged` counts the
+  units (null when the manifest predates the check). It is a separate field from
+  `flag`: it blocks no reuse and stays out of `n_flagged` and `units_key`. Bounds
+  and their corpus: `docs/measurements.md`, `babble-heuristic`.
+- **What sets `needs_triage`:** an actionable flag — a failed translation other
+  than `english_echo`, a verify flag, a completeness flag outside the advisory set
+  (`runreport._ADVISORY_COMPLETENESS`), an assemble flag, a `duration_flag` — a
+  unit at combined speed 1.8 or more, a degraded run other than a video shown to
+  have no speech, or unrecovered speech summing to 30 s (both below).
 - All intermediate artifacts (transcript, translation, per-segment audio) are
   persisted to the work dir. Every stage must be resumable and re-runnable in
   isolation — the pipeline is semi-automated by design.

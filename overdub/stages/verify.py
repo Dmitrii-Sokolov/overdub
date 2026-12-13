@@ -150,6 +150,7 @@ class VerifyStage:
                     verify_flag=vflag, hypothesis=(hyp if sid == lead else None),
                     tts_seed=u.get("seed"), tts_attempts=(attempts or None),
                     tts_speed=u.get("speed"), synth_sim=u.get("synth_sim"),
+                    duration_flag=u.get("duration_flag"),
                 )
             if vflag:
                 n_flag += 1
@@ -165,7 +166,10 @@ class VerifyStage:
                          "synth_key": man.get("synth_key"),
                          "units_key": man.get("units_key"),
                          "n_units": len(units), "n_segments": len(segs), "n_flagged": n_flag,
-                         "n_retried": n_retried, "n_repaired": n_repaired}
+                         "n_retried": n_retried, "n_repaired": n_repaired,
+                         # False for a manifest synthesized before synthesize stamped
+                         # duration_flag: its units were never checked, which is not "none long"
+                         "duration_checked": all("duration_flag" in u for u in units)}
 
         # Completeness: a pure src_en<->text_ru text comparison (no audio, no model, no unit
         # grouping) — a SEPARATE loop over sentences, run here on the CPU; the whisper model

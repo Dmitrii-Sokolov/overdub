@@ -48,7 +48,7 @@ import soundfile as sf
 from ..asr import roundtrip_similarity
 from ..normalize import normalize_for_compare
 from ..pipeline import Context
-from ..tts import engine_sample_rate, synth_key
+from ..tts import duration_flag, engine_sample_rate, synth_key
 from ..tts.base import TtsFatalError
 from ..workdir import TRANSLATION_FINGERPRINT, replace_retry, translation_fingerprint
 
@@ -406,9 +406,17 @@ class SynthesizeStage:
                 frames, srate = 0, sr
             if frames and srate != sr:
                 raise RuntimeError(f"u{lead} wav sr {srate} != engine sr {sr}")
+            duration = round(frames / sr, 3)
+            # Recomputed for a reused unit too, so a manifest from before the check gains it.
+            # Kept apart from `flag`: it neither blocks reuse nor counts in n_flagged.
+            dflag = (None if flag in ("empty_tts", "synth_error")
+                     else duration_flag(u["text"], duration, u["voice"]))
+            if dflag:
+                print(f"       [flag] u{lead}: duration_{dflag} ({duration}s for "
+                      f"{len(u['text'])} chars)", file=sys.stderr)
             out.append({
                 "ids": u["ids"], "path": f"segments/{lead:05d}.wav",
-                "samples": frames, "duration": round(frames / sr, 3),
+                "samples": frames, "duration": duration, "duration_flag": dflag,
                 "sample_rate": srate, "start": u["start"], "end": u["end"],
                 "target_sec": (round(target, 3) if u["text"] else None),
                 "max_sec": (round(slot, 3) if slot is not None else None),

@@ -55,6 +55,7 @@ _TRANSLATE_FLAGS = ("empty", "no_cyrillic", "english_echo", "runaway", "refusal"
                     "api_error", "unknown")
 _VERIFY_FLAGS = ("empty_ref", "missing_wav", "unreadable_wav", "empty_hyp", "low_similarity",
                  "unknown")
+_DURATION_FLAGS = ("short", "long", "unknown")
 _BROKEN = 1.8   # combined compression factor at/above which a unit is "candidate broken"
                 # (mirrors assemble._BROKEN — the same triage bar, one number to keep in sync)
 _MIN_LONG_SIDE, _MIN_SHORT_SIDE = 1280, 720     # the 720p class a source.mkv is held to
@@ -458,6 +459,17 @@ def _build_run_report(work, cfg):
             v_by_type[vf if vf in v_by_type else "unknown"] += 1   # outside the vocab never vanishes
     v_n_flagged = int(vr.get("n_flagged", 0) or 0)
 
+    # --- duration (synthesize's duration_flag, fanned out per sentence by verify) ---------------
+    # A unit whose audio is far longer or shorter than its voice's rate predicts: the one check
+    # left on the audio itself while the round-trip is off. ACTIONABLE — it names a unit to listen
+    # to. None, never 0, when verify read a manifest from before the check: unchecked is not clean.
+    d_by_type = {k: 0 for k in _DURATION_FLAGS}
+    for lead in leaders:
+        df = lead.get("duration_flag")
+        if df:
+            d_by_type[df if df in d_by_type else "unknown"] += 1
+    n_duration = sum(d_by_type.values()) if vr.get("duration_checked") else None
+
     # --- completeness (seven ints copied straight from the verify-side rollup) -
     cr = report.get("completeness") if isinstance(report, dict) else None
     cr = cr if isinstance(cr, dict) else {}
@@ -523,7 +535,7 @@ def _build_run_report(work, cfg):
 
     n_assemble_flagged = sum(1 for lead in leaders if lead.get("assemble_flag"))
     flags_total = (n_failed + v_n_flagged + completeness["n_flagged"] + n_assemble_flagged
-                   + n_src)
+                   + n_src + (n_duration or 0))
     # Source anomalies are ADVISORY in v1: counted in flags_total, printed everywhere, but they
     # do NOT move flags_actionable or needs_triage. An LLM asked to report source damage has no
     # measured precision yet, and _ADVISORY_COMPLETENESS above demoted (and 2026-08-01 deleted)
@@ -537,7 +549,7 @@ def _build_run_report(work, cfg):
     # `translate 28/4321` keeps printing in the digest, and by_type still names the split.
     n_failed_actionable = n_failed - sum(tr_by_type[k] for k in _ADVISORY_TRANSLATE)
     flags_actionable = (max(n_failed_actionable, 0) + v_n_flagged + n_comp_actionable
-                        + n_assemble_flagged)
+                        + n_assemble_flagged + (n_duration or 0))
     # A degraded container is NOT a flag count — it is a property of the finished file, and it
     # has to reach a human some other way than the export name, which is deliberately unchanged
     # (the MKV lands in out/ looking exactly like a real dub). `degraded` LISTS the reasons, and
@@ -656,6 +668,11 @@ def _build_run_report(work, cfg):
             "by_type": v_by_type,
         },
         "completeness": completeness,
+        # n_flagged None = the units were never checked (a manifest from before the check).
+        "duration": {
+            "n_flagged": n_duration,
+            "by_type": d_by_type,
+        },
         "speed": {
             "metric": "combined_factor",
             "median": median,
@@ -720,9 +737,10 @@ def _build_run_report(work, cfg):
 
 def summarize_offenders(report, translation=None, limit=40):
     """Triage rows for the HUMAN report — one per SENTENCE id with any problem: a failed/flagged
-    translation, a verify flag, an assemble flag, a non-empty completeness_flags, OR a combined
-    (fallback speed) factor >= 1.8. Pure, no I/O. src_en/text_ru are joined from `translation`
-    by id when provided (else null). Capped at `limit`, sorted by id ascending for determinism."""
+    translation, a verify flag, an assemble flag, a duration flag, a non-empty completeness_flags,
+    OR a combined (fallback speed) factor >= 1.8. Pure, no I/O. src_en/text_ru are joined from
+    `translation` by id when provided (else null). Capped at `limit`, sorted by id ascending for
+    determinism."""
     if not isinstance(report, dict):
         return []
     segs = report.get("segments")
@@ -748,6 +766,9 @@ def summarize_offenders(report, translation=None, limit=40):
         af = rec.get("assemble_flag")
         if af:
             reasons.append(f"assemble:{af}")
+        df = rec.get("duration_flag")
+        if df:
+            reasons.append(f"duration:{df}")
         cflags = rec.get("completeness_flags")
         if isinstance(cflags, list):
             for cf in cflags:
