@@ -94,5 +94,6 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
   written as a check line, «Проверка на ДД.ММ.ГГГГ: …», with the day it was made, and
   the narration says that day beside it when it differs from the header's. The header's
   assessment date moves to the day of the rewrite only when every check line of the digest
-  was gone through again on that day; otherwise it stays, or the older checks would be voiced
-  as fresh.
+  was gone through again on that day, and then every check line gets that day too, or the
+  rechecked claims would be voiced as checked earlier. Otherwise the header's date and the
+  older lines' dates stay as they were, or the older checks would be voiced as fresh.
