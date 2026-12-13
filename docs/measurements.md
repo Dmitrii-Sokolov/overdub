@@ -690,6 +690,67 @@ count in `translate.n_failed` — not in `flags_actionable`, `runreport._ADVISOR
 subtracts them. The 12 `runaway` flags of the same queue are voiced too; 3 sampled were one-word
 "So" units at ×4.2-4.3.
 
+#### Term drift per file and per channel — OVD-27 `translation-audit-remainders`, `series-glossary`
+
+**2026-12-13, `scripts/term_drift.py --root work`** over the 934 `work/*/translation.json` on
+disk. 55 are counted: 36 chunked (a `translate/<from>-<to>.json` exists) and 19 one-agent (a
+`translate.done` exists); the other 879 carry neither, are the local route with no draft, and are
+left out. 51 of the 55 have a `source.info.json`, giving 20 channels (8 among the chunked, 12
+among the one-agent); 7 channels have two files or more, Freya Holmér (15) and Lex Fridman (11)
+the largest. The other 4 count at the file grain only. The series is the channel because no
+`source.info.json` records a playlist.
+
+The terms: «alignment», the one term the audit above names, plus the 20 most frequent technical
+nouns of `--candidates` (word forms of 6+ letters in 3+ of the 55 videos). The list and the
+variants of each term are in `scripts/term_drift_map.json`. A variant counts only in the `text_ru`
+of a sentence whose `src_en` holds the term, and Latin left in `text_ru` is a variant of its own.
+A file drifts on a term when the term occurs 3+ times and gives 2+ variants. Drift is found when
+some term drifts in 20%+ of the files (channels) where it occurs 3+ times.
+
+Share of files that drift, both classes together (drifting / eligible), with an example:
+
+| term | files | example (`vid` #id per variant) |
+|---|---|---|
+| learning | 24/25 96.0% | `477qF6QNSvc`: «уч-» #70 (verb «is learning»), «обуч-» #68 |
+| vertex | 8/10 80.0% | `5epxvUlBRgs`: Latin #751 (code name `get vertex arc`), «вершин-» #41 |
+| software | 18/24 75.0% | `vagyIcmIGOQ`: «софт» 43 #123, «программ-» 20 #117 |
+| selection | 5/8 62.5% | `4G8Ov9ZN6Rs`: «выдел-» 34 #113, «выбор» 5 #3510 |
+| memory | 11/20 55.0% | `8Aoq6mJeAXI`: «памят-» 20 #99, «воспоминани-» 11 #0 |
+| prompt | 11/21 52.4% | `7xTGNNLPyMI`: «промпт-» 46 #550, «запрос-» 7 #619 |
+| shader | 5/12 41.7% | `bIEivGo2Ybw`: Latin 9 #61, «шейдер-» 9 #79 |
+| training | 7/18 38.9% | `GDN3mPqJdvo`: «обуч-» 30 #343, «трениров-» 1 #345 |
+| distance | 6/18 33.3% | `5epxvUlBRgs`: «расстояни-» 9 #184, «дистанци-» 10 #449 |
+| compute | 6/22 27.3% | `4G8Ov9ZN6Rs`: «вычисл-» 20 #393, Latin 3 #176 |
+| agent | 4/17 23.5% | `8Aoq6mJeAXI`: «агент-» 20 #1, Latin 15 #2 |
+| alignment | 1/5 20.0% | `SyHM5hNPAEo`: Latin #1 (Alignment Research Center), «согласова-» 9 #4 |
+| programming | 4/23 17.4% | `g12XptqbrVU`: «программирова-» 20 #319, «кодинг» 1 #319 |
+| vector | 3/18 16.7% | `EGiY_Q5mu64`: «вектор-» 14 #410, Latin 2 #1400 |
+| matrix | 2/16 12.5% | `dORGO8kTc4U`: «матриц-» 152 #138, Latin 15 #1105 |
+| computer | 2/28 7.1% | `BwAV0L9wuUQ`: «компьютер-» 6 #236, Latin 1 #912 |
+| function | 2/29 6.9% | `krXjSmyLUC0`: «функци-» 21 #193, Latin 2 #2375 |
+| token, context, surface, internet | 0/11, 0/24, 0/15, 0/20 | — |
+
+By class: chunked and one-agent agree on the verdict. The one-agent files are fewer, and most terms have 0-3 eligible files there; its drifting terms are alignment 1/2, distance 1/3,
+learning 1/1, memory 1/2 and agent 2/6, and software is 0/3 against 18/21 among the chunked. At
+the channel grain (the files of a channel pooled) the shares run higher: memory 5/6, prompt 5/6,
+distance 3/4, learning 6/6; over the 7 channels with 2+ files, 18 of the 21 terms drift in 20%+
+of those where they occur 3+ times (most on 1-5 channels).
+
+**Verdict, by the 20% rule: a per-file glossary is NEEDED; a per-series (per-channel) glossary is
+NEEDED.** The same for each class taken alone. The rule counts one stray rendering as drift, so
+the script also prints `minor` as a reading aid: only drift whose variants other than the most
+frequent one take 10%+ of the matches. The verdict holds under it too: software 17/24, selection
+5/8, memory 10/20, prompt 8/21, vertex 4/10. What the drift is made of, by the examples: a second
+Russian word for the same thing (софт / программное обеспечение, промпт / запрос, расстояние /
+дистанция), Latin left for a UI or code name and for a proper name, and senses the English word
+merges (learning as a verb, memory against memories, selection as the UI selection against a
+choice). The last kind is not drift a glossary fixes, and learning is all of it. «alignment»
+alone does not reproduce the audit: it reaches 3 occurrences in 5 of the 55 files, the largest has
+10 (the audit's file had 125), and inside a file it keeps one rendering. Between files it splits:
+«выравнива-» in `_1f-o0nqpEI`, `dNrTrx42DGQ`, `ugvHCXCOmm4`, `f-D4266zN_U`, «согласова-» in
+`SyHM5hNPAEo`. The channel grain pools the drift inside its files, so
+it cannot be read as drift between the files of a series on its own.
+
 ### The length_short share at the build — `translation-completeness-tail` (OVD-40)
 
 **The share per video, 2026-12-13.** Every `work/*/translation.json` holding a non-empty list
