@@ -50,8 +50,11 @@ the lines under the digest use it, and so does the source list of a digest of se
      `No video formats found`, or asks for a login (`logged-in`, `--cookies`), as a `vimeo.com`
      page does. That URL is media that cannot be downloaded: it gets no WebFetch, and the final
      report names it with the next step: download the file by hand and give its path, which goes
-     to step 3 and through `--transcribe-file`. A `player.vimeo.com/video/<id>` link to the same
-     video may still extract when the `vimeo.com` page asks for a login.
+     to step 3 and through `--transcribe-file`. One exception comes first: a `vimeo.com/<id>` page
+     that asks for a login is asked of yt-dlp once more as `https://player.vimeo.com/video/<id>`,
+     which extracts without one (measured 2026-12-13, yt-dlp 2026.12.06). When that answers as
+     media, the player link goes to step 2 in its place; when it fails too, the page is media
+     that cannot be downloaded.
 
      Everything else is an article, read in step 4:
      - any other failed extraction, whatever extractor its error names: `ERROR: [Substack] …` and
