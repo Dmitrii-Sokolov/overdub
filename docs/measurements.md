@@ -898,6 +898,19 @@ each also with the symbol glued to the word before or after it.
   list of forbidden symbols**: `unspeakable` checks against the table instead. The 8 narrations
   above hold no character outside it.
 
+### The longest dub unit against the `apply_tts` ceiling — OVD-85
+
+**Measured 2026-12-13** over every `work/*/segments/manifest.json` on disk: 683 manifests, all
+Silero, 92463 units; `work-exp/` and `work-silero-v5/` not read. Length is the character count of
+the unit's `text_tts`, seconds are `samples / sample_rate`, all voices together.
+
+- Longest by characters: 599 (`h7PMmsUb5w0`, ids 2303-2309, 30.51 s). Longest by audio: 40.44 s,
+  599 characters, voice `aidar` (`Wo95ob_s_NI`, ids 495-501). Both are glued units at the
+  600-character `group_chars_max`.
+- Longest single-sentence unit: 325 characters, 21.07 s (`_9V_Hbe-N1A`, id 644, `aidar`).
+- So no unit on disk came within 21 s of the ~62 s ceiling above. The 4 `synth_error` units on
+  disk are 76-303 characters, i.e. not the ceiling.
+
 ## Slot fit and compression
 
 ### Slot fit — `slot-fit` (OVD-25)
