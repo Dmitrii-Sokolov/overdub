@@ -48,6 +48,16 @@ it, before any stage is asked. A cleaned workdir is also
 where a missing dub does NOT degrade: the dub exists only inside output.mkv, a dub-less re-mux
 would overwrite exactly that file, and so run() raises instead — also once source.mkv has been
 fetched again, and also over an export whose stamp cannot be read, which may be such a workdir.
+
+A SMALLER PICTURE (smaller_picture). Since a cleaned workdir is rebuilt only through a new fetch,
+a fetch YouTube served at 640x360 with exit 0 would replace a 1080p output.mkv for good. When
+source.mkv's short side is shorter than output.mkv's, run() raises before writing anything and
+names both ways out: delete source.mkv and source.wav to fetch again, or delete output.mkv to
+accept the smaller picture. A probe with no answer on either side skips the check.
+
+The refusals, in the order run() raises them, all before anything is written: no ffmpeg; an
+unknown dub_mix; no dub_ru.wav where output.mkv is the only copy of the dub; no source.mkv; a
+source.mkv smaller than output.mkv; bed mode with no bed; a dub with no manifest; a silent dub.
 """
 
 from __future__ import annotations
@@ -61,7 +71,7 @@ import time
 import numpy as np
 import soundfile as sf
 
-from .. import host, report, timings
+from .. import host, report, timings, workdir
 from ..pipeline import Context
 from ..runreport import unrecovered_spans
 from ..workdir import TRANSLATION_FINGERPRINT, replace_retry
@@ -337,6 +347,22 @@ def dubless_command(url: str) -> str:
     return f"-m overdub {url} --only download mux"
 
 
+def smaller_picture(work) -> tuple[tuple[int, int], tuple[int, int]] | None:
+    """((width, height) of output.mkv, (width, height) of source.mkv) when the fetched picture
+    is smaller than the shipped one, else None.
+
+    Smaller means a shorter short side. Both sizes come from one probe of the file itself:
+    WorkDir.source_size reads the sidecar of the new fetch, which says nothing of output.mkv.
+    No output.mkv, or a probe with no answer on either side, is no check at all."""
+    if not work.output.exists():
+        return None
+    new = workdir.probe_video_size(work.source_video)
+    old = workdir.probe_video_size(work.output)
+    if new is None or old is None:
+        return None
+    return (old, new) if min(new) < min(old) else None
+
+
 def shipped_tracks(work) -> dict | None:
     """The `tracks` stamp of the mux that wrote output.mkv: which optional tracks that container
     carries. None when there is no output.mkv or its report holds no stamp (written before
@@ -527,6 +553,16 @@ class MuxStage:
             # the ONE hard input: without a video stream there is no container to degrade into.
             # output.mkv does not stand in for it, whatever it carries.
             raise RuntimeError(f"mux input missing: {w.source_video} — run download first")
+        smaller = smaller_picture(w)
+        if smaller is not None:
+            (ow, oh), (nw, nh) = smaller
+            raise RuntimeError(
+                f"{w.source_video.name} is smaller than the picture in {w.output.name} "
+                f"({ow}x{oh} → {nw}x{nh}) — refusing to mux; {w.output.name} is left as it was. "
+                f"To fetch the source again, delete {w.source_video.name} and "
+                f"{w.source_audio.name} and run `{rebuild_command(ctx.url)}` (while they are "
+                f"on disk download reads as done and this refusal repeats). To accept the "
+                f"smaller picture, delete {w.output.name} and run the same command")
         # Only behind a shipped dub: a dub-less mux is a video whose dub is still to come, and
         # that dub is built from exactly the files the cleanup deletes.
         clean = bool(cfg.clean_after_mux and tracks["dub"])

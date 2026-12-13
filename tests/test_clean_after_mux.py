@@ -26,10 +26,15 @@ source_bed.wav, dub_ru.wav and segments/. The failure classes this pins:
     container speaks. The stamp takes the fingerprint synthesize left in its manifest, and none
     at all when the dub was not assembled from that manifest or assemble wrote the subtitles
     from another text.
+  A SMALLER PICTURE OVER THE EXPORT — the rebuild's fetch can come back at 640x360 with exit 0,
+    and mux copies the video stream. A source.mkv with a shorter short side than output.mkv's is
+    refused before anything is written.
 """
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import os
 import re
@@ -100,9 +105,9 @@ def _cfg(td: str, **over) -> Config:
     return cfg
 
 
-def _ctx(td: str, cfg: Config | None = None) -> Context:
+def _ctx(td: str, cfg: Config | None = None, url: str = URL) -> Context:
     cfg = cfg or _cfg(td)
-    return Context(url=URL, cfg=cfg, work=WorkDir.for_url(URL, cfg.work_root))
+    return Context(url=url, cfg=cfg, work=WorkDir.for_url(url, cfg.work_root))
 
 
 def _write_dub(work: WorkDir) -> None:
@@ -125,9 +130,9 @@ def _write_dub(work: WorkDir) -> None:
     work.source_bed.write_bytes(b"bed")
 
 
-def _dubbed(td: str, cfg: Config | None = None) -> Context:
+def _dubbed(td: str, cfg: Config | None = None, url: str = URL) -> Context:
     """A workdir one step before mux: both sources, the bed, the dub, and every text artifact."""
-    ctx = _ctx(td, cfg)
+    ctx = _ctx(td, cfg, url)
     ctx.work.source_video.write_bytes(b"video")
     ctx.work.source_audio.write_bytes(b"wav")
     _write_dub(ctx.work)
@@ -138,7 +143,8 @@ def _dubbed(td: str, cfg: Config | None = None) -> Context:
 
 def _fake_media(monkeypatch) -> SimpleNamespace:
     """mux with no ffmpeg: extractions write a tone, the encode writes the container it was told
-    to. Returns what was asked for — `extracted` sources by file name, `encodes` as argv."""
+    to, and the size probe knows no size, so mux's picture check is skipped. Returns what was
+    asked for — `extracted` sources by file name, `encodes` as argv."""
     seen = SimpleNamespace(extracted=[], encodes=[])
 
     def extract(src, dst, *, sr=mux_mod._MIX_SR, ch=2) -> None:
@@ -159,6 +165,7 @@ def _fake_media(monkeypatch) -> SimpleNamespace:
     monkeypatch.setattr(mux_mod, "_extract", extract)
     monkeypatch.setattr(mux_mod.host, "pin", lambda _proc, _mask: False)
     monkeypatch.setattr(mux_mod.subprocess, "Popen", Encode)
+    monkeypatch.setattr(workdir, "probe_video_size", lambda _path: None)
     return seen
 
 
@@ -1004,6 +1011,102 @@ def test_mux_with_no_source_mkv_at_all_names_the_download(monkeypatch) -> None:
     _fake_media(monkeypatch)
     with tempfile.TemporaryDirectory() as td, pytest.raises(RuntimeError, match="run download"):
         MuxStage().run(_ctx(td))
+
+
+# --- a smaller picture never replaces a larger one --------------------------------------
+def _sizes(monkeypatch, **by_name) -> list[str]:
+    """workdir.probe_video_size answering by file name (`source_mkv=(640, 360)`); a name not
+    given answers None. Returns the names it was asked for."""
+    asked: list[str] = []
+
+    def probe(path):
+        asked.append(Path(path).name)
+        return by_name.get(Path(path).name.replace(".", "_"))
+
+    monkeypatch.setattr(workdir, "probe_video_size", probe)
+    return asked
+
+
+def test_a_fetch_smaller_than_the_export_is_refused_before_anything_is_written(
+        monkeypatch) -> None:
+    # the SABR shape: YouTube served format 18 with exit 0, and the rebuild's mux would put that
+    # 640x360 picture over the 1080p one the export carries
+    seen = _fake_media(monkeypatch)
+    _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
+    with tempfile.TemporaryDirectory() as td:
+        ctx = _dubbed(td)
+        ctx.work.output.write_bytes(b"1080p export")
+        with pytest.raises(RuntimeError) as refusal:
+            MuxStage().run(ctx)
+        text = str(refusal.value)
+        assert "\n" not in text
+        assert "1920x1080 → 640x360" in text
+        assert "delete source.mkv and source.wav" in text
+        assert _commands_named(text) == [mux_mod.rebuild_command(URL).split()]
+        assert "delete output.mkv and run the same command" in text
+        assert ctx.work.output.read_bytes() == b"1080p export"
+        assert seen.extracted == [] and seen.encodes == []
+        assert _scratch(ctx.work) == []
+        assert _present(ctx.work) == list(BINARIES)        # nothing cleaned either
+
+
+@pytest.mark.parametrize("sizes", [
+    {"source_mkv": (1920, 1080), "output_mkv": (1920, 1080)},     # the same
+    {"source_mkv": (1440, 1080), "output_mkv": (1920, 1080)},     # narrower, same short side
+    {"source_mkv": (1920, 1080), "output_mkv": (640, 360)},       # larger
+    {"source_mkv": None, "output_mkv": (1920, 1080)},             # no answer for the fetch
+    {"source_mkv": (640, 360), "output_mkv": None},               # no answer for the export
+])
+def test_a_fetch_as_large_or_unknown_is_muxed_as_before(monkeypatch, sizes) -> None:
+    seen = _fake_media(monkeypatch)
+    _sizes(monkeypatch, **sizes)
+    with tempfile.TemporaryDirectory() as td:
+        ctx = _dubbed(td)
+        ctx.work.output.write_bytes(b"old export")
+        MuxStage().run(ctx)
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+        assert len(seen.encodes) == 1 and _present(ctx.work) == []
+
+
+def test_the_first_mux_has_no_export_to_compare_and_probes_nothing(monkeypatch) -> None:
+    _fake_media(monkeypatch)
+    asked = _sizes(monkeypatch, source_mkv=(640, 360))
+    with tempfile.TemporaryDirectory() as td:
+        ctx = _dubbed(td)
+        MuxStage().run(ctx)
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+    assert asked == []
+
+
+def test_in_a_stage_major_batch_the_smaller_fetch_fails_alone(monkeypatch) -> None:
+    urls = [f"https://youtu.be/{c * 11}" for c in "bcd"]
+    shrunk = "c" * 11
+
+    def probe(path):
+        path = Path(path)
+        if path.parent.name != shrunk:
+            return None
+        return (640, 360) if path.name == "source.mkv" else (1920, 1080)
+
+    _fake_media(monkeypatch)
+    monkeypatch.setattr(workdir, "probe_video_size", probe)
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        works = [_dubbed(td, cfg, url).work for url in urls]
+        works[1].output.write_bytes(b"1080p export")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = cli._run_batch_stage_major(urls, cfg, force=True, only=None,
+                                              stages=[MuxStage()], finalize=lambda ctx: "out.mkv")
+        summary = out.getvalue().split("batch summary", 1)[1]
+        assert code == 1
+        assert works[1].output.read_bytes() == b"1080p export"
+        assert all(w.output.read_bytes().startswith(b"muxed ") for w in (works[0], works[2]))
+        assert f"[ok  ] {'b' * 11}  out.mkv" in summary
+        assert f"[ok  ] {'d' * 11}  out.mkv" in summary
+        (failed,) = [line for line in summary.splitlines() if line.startswith("[FAIL]")]
+        assert failed.startswith(f"[FAIL] {shrunk}  mux: RuntimeError: ")
+        assert "1920x1080 → 640x360" in failed and "delete source.mkv and source.wav" in failed
 
 
 # --- the other stages on a cleaned workdir ----------------------------------------------
