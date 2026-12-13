@@ -115,9 +115,13 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   (`queueview.no_speech`). A `--subs-only` run (`subs_only_stages`) is not degraded by its
   missing dub: assemble stamps `assemble.subs_only` instead of a reason, the list leaves out
   `no_dub` (a missing srt track is still listed), `run.json.subs_only` is true, and speed
-  offenders and assemble flags left in `report.json` by an earlier dub are not counted, so the
-  flag alone sets no `needs_triage`. Absent before 2026-12-13, read as false
-  (`queueview.subs_only`).
+  offenders, assemble flags and the verify record left in `report.json` by an earlier dub are
+  not counted (verify reads as round-trip off), so the flag alone sets no `needs_triage`. The
+  run counts as subtitle-only only while the mux stamp also says `tracks.dub: false`: an
+  ordinary `--only mux` over the `dub_ru.wav` such a run left behind ships a dub, and the
+  report follows the export. verify does not run in this mode, so the subs-only assemble runs
+  its completeness check (`verify.completeness_pass`) on the text `ru.srt` ships. Absent before
+  2026-12-13, read as false (`queueview.subs_only`).
 - **Phantom speaker names are deleted from Parakeet's word stream before sentences are built.**
   At a speaker change Parakeet writes the literals "Aaron Powell" / "Aaron Ross Powell" / "Trevor
   Burrus", with or without a "Jr." tail — hosts of a Cato Institute podcast, and no such person
