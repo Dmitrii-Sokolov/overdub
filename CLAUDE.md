@@ -197,8 +197,10 @@ diverge from it.
   `--force`; before any stage it asks `mux.shipped_unchanged`, and a cleaned
   workdir whose stamp matches the translation on disk gets one `[skip] <id>` line,
   no stage, no fetch and no new `run.json`, and counts as `ok` (the drain:
-  `drained`, after its build and without a tail or a mux). Nothing ran for it, so
-  it is in neither record of the run: the row in `work/runs.jsonl` lists only the
+  `drained`, after its build and without a tail or a mux). The drain prints that
+  line and nothing else for the video; `-m overdub` and `--batch` print it and,
+  when they put the export back into `out/`, their `[out ]` lines after it.
+  Nothing ran for it, so it is in neither record of the run: the row in `work/runs.jsonl` lists only the
   videos that were not skipped (an invocation that skipped every video writes no
   row), and the batch sweep leaves its old `run.json` out. `translate.pending`
   outranks the skip. A stamp written before the fingerprint has no such key: that

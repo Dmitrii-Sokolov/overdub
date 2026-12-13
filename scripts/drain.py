@@ -28,8 +28,12 @@ A VIDEO WHOSE DUB ALREADY SHIPPED gets no tail and no mux while its translation 
 That is not the fast-skip above: the mux that shipped it deleted its sources and its synthesis,
 so the tail's stage gates would fetch the video again and rebuild the dub. The drain asks
 `mux.shipped_unchanged` instead — after the build, which rewrites translation.json whether or not
-the text moved — and a video whose text is still the one its dub was built from is printed as
-`[skip]` and counted drained.
+the text moved — and a video whose text is still the one its dub was built from is counted
+drained and prints exactly one line, `[skip] <id>`. The drain puts no export back into the output
+folder, so it prints no `[out ]` line either; that is the planned run's (`-m overdub`), which
+prints `[skip] <id>` and then its `[out ]` lines when it puts the export back into `out/`. A
+video whose tail does run prints `[drain] <id> built — running its tail`, after the build and
+the STOP check: a failed build or a STOP before the tail prints no such line.
 
 WHAT IT DELIBERATELY DOES NOT DO. It never decides that a video is finished with, never writes a
 completion artifact, and never shortens the queue (queue-contract §3). A video whose agent failed
@@ -225,6 +229,8 @@ def drain_one(url: str, work: WorkDir, tail_stages: list[str],
     # has to be seen here (work.root is <work_root>/<id>)
     if (work.root.parent / STOP_NAME).exists():
         return None, "STOP present — tail not started"
+    # printed here and not before the build: only now is it known that the tail runs at all
+    print(f"[drain] {video_id(url)} built — running its tail")
     code, out = _run([py, "-X", "utf8", "-m", "overdub", url, "--config", str(config),
                       "--only", *tail_stages])
     if code == _STOP_EXIT:
@@ -383,7 +389,6 @@ def main(argv: list[str] | None = None) -> int:
                 settle_muxes(block=True)
             if stopping():
                 break
-            print(f"[drain] {vid} ready — building and running its tail")
             ok, detail = drain_one(u, w, tail_stages, config)
             if ok is None:
                 halted.append(u)

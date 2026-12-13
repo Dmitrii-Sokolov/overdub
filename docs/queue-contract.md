@@ -232,10 +232,14 @@ previous attempt's, or the draft was written again after it; either way it does 
   from that manifest, or subtitles written from another translation than the unit wavs, records
   `null`, and that video is rebuilt); after the build above, the drain compares it with
   the file on disk (`mux.shipped_unchanged`) and on a match starts neither the tail nor a mux,
-  prints `[skip] <id>` and counts the video drained. It decides after the build because the
+  counts the video drained and prints exactly one line for it, `[skip] <id>` (a video whose
+  tail runs prints `[drain] <id> built — running its tail` instead, once the build went
+  through). It decides after the build because the
   build rewrites the file every time: same records, same fingerprint, whatever the mtime. A
   planned pipeline run (no `--only`, no `--force`) applies the same rule before its first stage
-  and counts the video `ok`. `translate.pending` outranks it in both.
+  and counts the video `ok`; it prints `[skip] <id>` and, when it puts the export back into
+  `out/`, its `[out ]` lines after it — the drain restores no export and prints no `[out ]`.
+  `translate.pending` outranks it in both.
 - The pipeline reads the same mark (`pipeline.check_retranslate`): while it stands, `translate`,
   `synthesize`, `verify`, `assemble` and `mux` do not run for that video in any mode — single
   video, either batch order, `--only`, `--force` — and no `done()` is consulted, because a

@@ -396,6 +396,33 @@ def test_drain_one_reads_exit_3_as_a_STOP_and_checks_STOP_before_the_tail() -> N
             drain._run = real
 
 
+def test_drain_one_announces_the_tail_only_once_it_starts() -> None:
+    # The line used to be printed before the build, so a failed build, a STOP and a shipped video
+    # that is skipped all claimed a tail that never ran.
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ok, _detail, calls = _drain_one_calls(300.0, done=True, build_exit=1)
+    assert ok is False and calls == ["build"] and "tail" not in buf.getvalue()
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        ok, _detail, calls = _drain_one_calls(300.0, done=True)
+    assert ok is True and calls == ["build", "tail"]
+    assert buf.getvalue() == f"[drain] {VIDS[0]} built — running its tail\n"
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        w = _work(tmp, VIDS[0])
+        (tmp / "work" / STOP_NAME).write_text("", encoding="utf-8")
+        real = drain._run
+        drain._run = lambda argv: (0, "")
+        buf = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(buf):
+                ok, _detail = drain.drain_one(URLS[0], w, ["synthesize"], tmp / "overdub.toml")
+        finally:
+            drain._run = real
+    assert ok is None and "tail" not in buf.getvalue()
+
+
 def _drain_one_calls(draft_at: float | None, *, done: bool = False, build_exit: int = 0,
                      n: int = 3) -> tuple[bool | None, str, list[str]]:
     """drain_one over a workdir whose `n`-sentence transcript is stamped t=100 and whose CURRENT
@@ -572,7 +599,11 @@ def test_a_shipped_video_whose_translation_did_not_change_gets_no_tail_and_no_mu
             drain._run = real
     assert calls == [("build", VIDS[0]), ("tail", VIDS[1])]
     assert [u for u, _n in _FakeMuxes.started] == [URLS[1]]
-    assert out.count(f"[skip] {VIDS[0]}  ") == 1 and "has not changed" in out
+    # the skipped video's whole output is its [skip] line: no line announcing a tail it never ran
+    skipped = [ln for ln in out.splitlines() if VIDS[0] in ln]
+    assert len(skipped) == 1 and skipped[0].startswith(f"[skip] {VIDS[0]}  ")
+    assert "has not changed" in skipped[0]
+    assert f"[drain] {VIDS[1]} built — running its tail" in out
     assert f"[skip] {VIDS[1]}" not in out
     assert "2 drained, 0 failed, 0 pending" in out and code == 0
 

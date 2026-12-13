@@ -283,9 +283,10 @@ translated before the markers existed included; its `translation.json` is built 
 its draft still carries a fresh `translate.done`, and it goes to the tail on its existing
 `translation.json` when the build would refuse it (a joined draft, or one from before the
 markers). A video whose dub ALREADY SHIPPED gets no tail and no mux when the translation, after
-that build, still says what the shipped dub was built from: it is printed as `[skip] <id>` and
-counted `drained`. Only a changed text sends a shipped video through the tail again — a fetch of
-its source included. Step 3 skips the same videos by the same rule, so it runs unchanged after a
+that build, still says what the shipped dub was built from: it is counted `drained` and its only
+line is `[skip] <id>` (a video whose tail does run prints `[drain] <id> built — running its tail`
+once its build went through; the drain restores no export, so it prints no `[out ]`). Only a
+changed text sends a shipped video through the tail again — a fetch of its source included. Step 3 skips the same videos by the same rule, so it runs unchanged after a
 drain and costs one line for each video the drain shipped. A `pending` video
 is not lost and not finished, and its line says which of three things it waits for:
 
@@ -676,7 +677,9 @@ $t0 = Get-Date
   SYNTHESIZED from (not of the file as it stood when mux ran, so an `--only mux` behind a new
   translation does not pass the old dub off as the new text's); this command and the
   drain compare it with the translation on disk before any stage. A match is one `[skip]` line:
-  no fetch, no synthesis, no mux, and the video counts as `ok` (in the drain: `drained`). So
+  no fetch, no synthesis, no mux, and the video counts as `ok` (in the drain: `drained`). This
+  command prints its `[out ]` lines after it when it puts the export back into `out/`; the
+  drain restores no export and prints the `[skip]` line alone. So
   step 3 after a drain that shipped the whole queue prints one `[skip]` per video and runs
   nothing, and a queue that still lists finished videos costs a line for each. A skipped video
   is `ok` in the batch summary and absent from the `batch sweep` under it — the run count, the
