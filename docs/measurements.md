@@ -1155,6 +1155,26 @@ uncapped gain, one whose stamp shows the ±6 dB cap. The other two were the firs
 Over the 12 small shipped exports scanned for the pick (same day), a:1 − a:0 ran from −5.1 to
 −0.1 LU; the dub was never the louder track by more than 0.1 LU in any of the 15.
 
+**After the loudness match** (same day, same scratch copies, `--only mux --force` with the dub
+brought to the original's integrated loudness before the bed, ±6 dB cap, 0.99 peak guard kept):
+
+| video | a:0 LUFS | a:1 LUFS | a:1 − a:0 | `dub_lufs` | gain dB | cap | `peak_limit_db` |
+|---|---|---|---|---|---|---|---|
+| `EwJFSZE2kws` | −19.9 | −19.9 | +0.0 | −21.9 | +2.0 | no | 0.0 |
+| `6h89MMlbuWM` | −17.0 | −20.5 | −3.5 | −21.9 | +4.9 | no | −3.4 |
+| `_f_rtbW_uFM` | −14.0 | −19.1 | −5.1 | −21.8 | +6.0 | yes | −3.35 |
+| `kEJYLAhejfs` | −17.8 | −19.2 | −1.4 | −22.0 | +4.2 | no | −1.4 |
+| `Bkwa6d1YzVw` | −19.1 | −19.1 | +0.0 | −21.9 | +2.8 | no | 0.0 |
+
+Where the peak guard did not fire, the RU track lands on the original (0.0 LU on 2 of 2). Where
+it fired (3 of 5) the gap is the same as on the RMS mux to 0.1 LU: the guard scales the whole mix
+down by the dB the gain added, so it, not the gain, sets the level. The dub reads −21.8 to −22.0
+LUFS on all five with its peaks near full scale, so the louder the original, the more gain the
+guard takes back: it fired on every original at −17.8 LUFS or louder and on none at −19.1 or
+quieter, and 9 of the 15 originals scanned for the pick are louder than −18.
+Closing that gap needs a limiter other than one linear scale; the card ruled a true-peak limiter
+out, so the gap stays and is recorded in `report.json` as `peak_limit_db`.
+
 ## Triage and reporting
 
 ### `needs_triage` — `needs-triage-recalibration` (OVD-6)
