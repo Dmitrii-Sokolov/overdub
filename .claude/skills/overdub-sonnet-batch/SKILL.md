@@ -49,7 +49,7 @@ Route-B specifics on top of the contract:
   are unrecoverable — one more reason ids come from the queue.
 
 Then run — **stamped**. Step 4 has to divide the queue's audio by the time the machine actually
-spent, and no artifact records that (see step 4, "Capacity"). The stamp is three lines, costs
+spent, and no pipeline artifact records that: the stamps are what step 4, "Capacity", records. The stamp is three lines, costs
 nothing, and reads the same whether the command runs in the foreground or the background:
 
 ```powershell
@@ -741,8 +741,8 @@ Then summarize for the user in Russian, grounded ONLY in that output (do not inv
   once — see the throughput definition below), aggregate throughput, and WHICH video_ids need
   eyes (the `need triage` list) — so the user knows what to open first, not just that something
   is off.
-- **Capacity:** the audio-per-hour-of-machine-time ratio, computed from the step stamps — see
-  the subsection below. It is the only figure in the report that answers "how much fits in a
+- **Capacity:** the audio-per-hour-of-machine-time ratio, computed from the step stamps and
+  recorded by `scripts/record_batch.py` — see the subsection below. It is the only figure in the report that answers "how much fits in a
   night", and the digest's `throughput` is not it.
 
 Keep it short and honest: name what the digest flags, don't soften a `TRIAGE` into "всё хорошо".
@@ -769,18 +769,25 @@ carries the boundary. And the recording depends on `translate.started`: when the
 helper's output before trusting a total. What is still outside every timer, always: process starts
 and the human's gaps.
 
-So compute the real ratio from the stamps. Three `STEP_ELAPSED_S=` lines (steps 1, 1b, 3) plus
-step 2's workflow `duration_ms ÷ 1000`. The queue's audio comes off the run reports:
+So compute the real ratio from the stamps, and record it. Pass the three `STEP_ELAPSED_S=` values (steps 1, 1b, 3; leave `--step1b` out when step 1b did not
+run) and step 2's workflow `duration_ms` as it is; the script takes the queue's audio off the run
+reports (`timings.video_sec` of each `work/<id>/run.json`):
 
 ```powershell
-.venv-asr\Scripts\python.exe -X utf8 -c "import json,pathlib,sys; print('audio_s=%.0f' % sum(json.loads((pathlib.Path('work')/i/'run.json').read_text(encoding='utf-8'))['timings']['video_sec'] for i in sys.argv[1:]))" @ids
+.venv-asr\Scripts\python.exe -X utf8 scripts\record_batch.py --step1 <s> --step1b <s> --step2-ms <ms> --step3 <s> @ids
 ```
 
-Report it as `аудио X ч / машина Y ч = ×Z`, then turn it into the number the user actually plans
-with: **за 8-часовую ночь пройдёт ~8×Z часов исходного видео.**
+It appends one row to `docs/batches.jsonl` (tracked, so it survives a `work/` cleanup and batches
+can be compared with each other) and prints `аудио X ч / машина Y ч = ×Z` with the four addends
+under it. Pass the batch's `$ids` — a video skipped as already shipped inflates the ratio, and the
+script cannot tell one apart. Exit 1 means nothing was recorded: stderr names the reason (an id
+with no `run.json` or no `video_sec`, an empty list, zero machine time); report it and quote no
+capacity. Then turn the line into the number the user actually plans with: **за 8-часовую ночь
+пройдёт ~8×Z часов исходного видео.**
 
-**List the four addends you summed.** A total with no addends is indistinguishable from a
-remembered one, and this is the one figure in the report that no artifact can contradict.
+**List the four addends you summed** (the script's second line). A total with no addends is
+indistinguishable from a remembered one, and this is the one figure in the report that no
+artifact can contradict.
 
 Say once what the ratio excludes: the human's pauses between steps and the orchestrator's own
 thinking time between commands. It is therefore the MACHINE ceiling and reads slightly high for
