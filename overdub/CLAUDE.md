@@ -158,6 +158,18 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   2026-11-24): «» quotes and parentheses are DELETED — the render is byte-identical to the
   sentence without them. An em dash is not deleted although `model.symbols` lists only the en
   dash: the two render byte-identically, 0.33 s longer than the sentence with no mark and 0.16 s
-  longer than with a comma.
+  longer than with a comma. The same holds for every character outside `model.symbols`: the
+  model strips it itself (`%` without its number, `№`, `π`, `²`, `§`, `/`, 2026-12-08,
+  `../docs/measurements.md` OVD-51), the em dash being the one exception. That is the engine's
+  behaviour; `overdub/tts/silero.py` filters nothing.
+- **`apply_tts` has a ceiling of about 62 s of audio per call** (2026-12-08,
+  `../docs/measurements.md` OVD-51), and a dub unit is one call: `SileroEngine.synthesize` feeds
+  it the unit's whole `text_tts`. `group_span_max` / `group_chars_max` bound only the GLUING of
+  sentences in `build_units`; a single long sentence is a unit of its own with no limit. The
+  longest unit on disk is far below it: 599 characters of `text_tts` and 40.44 s of audio at
+  most, over 92463 units of the 683 manifests in `work/` (2026-12-13; the longest single
+  sentence is 325 characters, 21.07 s). A unit that does hit the ceiling does not fail the
+  stage: `apply_tts` raises, synthesize writes an empty wav and flags the unit `synth_error`,
+  and the original EN plays there.
 - `word_timestamps=True` stays load-bearing: sentence resegmentation, timing sync and
   `--repair-asr` are all built on it.
