@@ -71,7 +71,8 @@ the lines under the digest use it, and so does the source list of a digest of se
      and overdub give) becomes `https://www.youtube.com/watch?v=<id>`. An existing `work/<id>/` is
      reused: its `sentences.json` spares the ASR pass, but only its `source.wav` spares the network
      — a workdir whose `source.wav` a `work/` cleanup took fetches the audio from YouTube again.
-     Without a workdir, the audio comes from YouTube.
+     Without a workdir, the audio comes from YouTube. The file's path is kept beside the URL: the
+     frames of step 4 come from it, while the digest is still named by the id.
    - A local media file with no id goes to step 3.
    - Pasted text is a text, read in step 4.
 2. **Transcripts for every YouTube video and every media URL**, in one pass, so the models load
@@ -143,6 +144,31 @@ the lines under the digest use it, and so does the source list of a digest of se
      the article as WebFetch returns it; such a text without them gets no place marks.
 
    If no transcript and no text remain, write no digest.
+
+   **Frames of a local video.** What a talk shows and does not say (a slide, code, a chart on
+   screen) is read off its frames. Every local media file gets this step, the ones with a
+   YouTube id in their name included; a YouTube URL and a media URL off YouTube do not, their
+   pass fetches the audio only. One command per file, from the repo root:
+
+   ```powershell
+   .venv-asr\Scripts\python.exe -X utf8 scripts\frames.py "<path>" --out "<scratchpad>\<n>-<stem>"
+   ```
+
+   - The script picks the frames itself: the scene changes ffmpeg finds, no two kept frames
+     closer than 20 s (the higher scene score wins), at most 30, the best scores kept. Fewer than
+     5 after that: an even grid instead, a frame every `max(duration / 20, 20 s)`. Each frame is a
+     JPEG at most 1280 px wide.
+   - `frames.json` in that folder lists them: `t_sec`, `clock`, `file`, `score` (`null` for a
+     grid frame). Read the files it lists with Read, not every JPEG in the folder: an earlier run
+     into the same folder may have left others.
+   - An empty list means the file has no picture (audio only, or a cover image alone): the step
+     is skipped for it. An error exit (no ffmpeg) goes into the final report, and the digest is
+     written from the speech alone.
+   - Who reads them: with a single input, this session reads the frames itself. With several,
+     one `Agent` per file with frames, the same model, given the folder; it returns one text note
+     per frame, opening with the frame's `clock`: what is on screen that the reader needs, text
+     on a slide written out. No outside vision service is used.
+   - The frames stay in the scratchpad: never copied to `work/` or `digests/`.
 5. **Apply the prompt** in `prompt.md` beside this file, treating the transcripts and texts as the
    attached text. Read `prompt.md` fresh each run: it is the one place the wording lives. Today's
    date comes from the session environment. Speaker labels are navigation, not content: the digest
@@ -151,7 +177,9 @@ the lines under the digest use it, and so does the source list of a digest of se
    The prompt's first step, the working list of everything the talk holds in its own order, is a
    file: write it with Write to `<scratchpad>\<n>-<id, stem or slug>.ideas.md`, one line per idea,
    support or other stretch, each with its place (timecode, page or heading) when the source has
-   one, before grouping anything. The reconciliation step reads that file back line by line.
+   one, before grouping anything. What a frame shows goes into the same file in its place in
+   time, marked as a frame (`кадр 12:34`), so the reconciliation does not lose it.
+   The reconciliation step reads that file back line by line.
    A working list kept only in the head is how a grouped digest loses ideas without anyone seeing.
    When the transcripts and texts together will not fit in the session, give each to its own
    `Agent` to write that file and return its path with the claims and forecasts worth checking;
@@ -179,7 +207,8 @@ the lines under the digest use it, and so does the source list of a digest of se
 The digest itself is the answer. Under it, one line each, in Russian: the path to the digest (or
 that none was written), then one line per source, opening with its number `<n>` when the run had
 several inputs:
-- a video: the duration and speaker count from its transcript header and any `[warn]`;
+- a video: the duration and speaker count from its transcript header and any `[warn]`; for a
+  local video file also how many frames were read, «кадров: N», or that it had none;
 - a text: what it is (pasted text, the file's path, the article's URL); for a PDF of more than 10
   pages, how many of its pages were read, «прочитано N из M стр.»;
 - an article: also that its text came through WebFetch and may have been shortened, and, for a
@@ -194,7 +223,10 @@ Then every input that was dropped or rejected, with the reason.
 - The transcript is ASR output without cleanup: a name or a number may be misheard, and a
   dropped «not» can turn a sentence around. The prompt says what to do with such a spot.
 - Timecodes come from the transcript's speaker turns and section headings, so a long turn places
-  an idea only roughly.
+  an idea only roughly. A frame's timecode is the frame's own.
+- Frames are read for local video files only: a YouTube video or another media URL is digested
+  from its speech alone. At most 30 frames per video, so a talk with more slides than that is
+  read only in part.
 - A text has no timecodes and no speakers: its places are pages and headings, and a text with
   neither has none.
 - WebFetch hands over a retelling of an article, not its text, and may shorten it: a digest of a

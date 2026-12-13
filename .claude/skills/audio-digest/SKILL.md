@@ -19,7 +19,8 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
    retold for the ear, not a new text:
    - Source: the whole digest, in its own order, whatever headings it has. Nothing the digest
      does not say, and no idea of its list dropped. What is for the eye is left out: timecodes,
-     page and heading marks (`[с. 12]`, `[§ Хранение]`, `[2, с. 5]`), links, source numbers,
+     frame marks (`[кадр 12:34]`, `[2, кадр 14:05]`; the idea a frame carries stays), page and
+     heading marks (`[с. 12]`, `[§ Хранение]`, `[2, с. 5]`), links, source numbers,
      the «Опущено» line and a chronological outline with time ranges where an older digest has
      one.
    - Open with what the talk is and the date the digest was assessed on: its checks and caveats
