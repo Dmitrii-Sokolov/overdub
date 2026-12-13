@@ -2752,6 +2752,41 @@ track from 600 s of each export above (`ffmpeg -ss 600 -t 60 -i <export> -map 0:
 `dub_bitrate = "128k"`; aac-fast 192k stays the fallback for an ffmpeg without libopus. Old
 exports keep their AAC track until rebuilt with `--force`.
 
+### Promotion from the transcript route to route B — `promotion-to-dub` (OVD-10)
+
+What `docs/queue-contract.md` §4 promises a promoted video: transcribe and diarize are not run
+again, and download is, in full. The evidence is the `run_id` of each stage's span in
+`timings.json` (`spans.<stage>.run_id`): only a stage that ran writes its span. `run.json` →
+`timings.stages.transcribe` is no evidence either way: `record_stage_timing` upserts, so a
+skipped stage keeps the wall of the last run that did it, here the transcript pass. Neither is a
+console `[skip] download` line, which the download pre-pass can print over a fetch that happened.
+
+**`hm8NzEd5io0`, read 2026-12-13, nothing run on it** (transcript pass 2026-10-27, dub
+2026-10-28): `spans.transcribe.run_id` is `2026-10-27T14:01:55.851+00:00#53128`,
+`spans.diarize.run_id` is `2026-10-27T18:12:49.155+00:00#42508`, `spans.download.run_id` is
+`2026-10-28T06:24:43.725+00:00#5104`. Three processes: transcribe and diarize came from two
+earlier ones, both other than the dub's download. Gaps in that evidence: `timings.json` has no
+`detail.download` (no client recorded), `run.json` has no `download` key (no picture size),
+`run.json.degraded` is the old bool (`false`), and no hash of `sentences.json` or `diar.json` was
+taken before the promotion, so that the files were not rewritten rests on the spans and the mtimes
+alone (`sentences.json` 2026-10-27 18:13:39 UTC, `diar.json` 18:13:41 UTC, both before the
+download span).
+
+**`nvbq39yVYRk`, never fetched before, 2026-12-13** ("What is sycophancy in AI models?", 6:08,
+one speaker, 57 sentences; queued from a scratch queue file, `diarize` on, commit `2402778`):
+
+- The transcript pass (`--batch <file> --transcribe-only`, exit 0, 115 s) ran as
+  `2026-12-13T20:40:22.059+00:00#10452`: download, transcribe and diarize spans all carry it.
+  The audio-only fetch failed on `web_embedded` and came from the `default` chain on the retry.
+- sha256 after that pass: `sentences.json`
+  `5A8D46987BAC22752EC0B1BAF1F6F35C27132C7B58FA43B3EAF0692E3CD535E3`, `diar.json`
+  `31EA6A0A058DF7D1205C3D123DBEBF04C11B613F5B197123B3124D3B9835B2F9` (PowerShell `Get-FileHash`).
+- Route B step 1 (`--only download transcribe diarize`, exit 0, 16 s) ran as
+  `2026-12-13T20:42:27.515+00:00#8672`: it fetched `source.mkv` in full (1920x1080, ffprobe;
+  `detail.download.client` `web_embedded`), printed `[skip]` for transcribe and diarize, and both
+  their spans still carry the transcript pass's `run_id`. Both hashes after it are the same as
+  above.
+
 ## Triage and reporting
 
 ### `needs_triage` — `needs-triage-recalibration` (OVD-6)
