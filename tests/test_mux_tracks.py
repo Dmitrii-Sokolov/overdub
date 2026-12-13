@@ -1,4 +1,4 @@
-"""Unit tests for the mux TRACK SET — pure, no ffmpeg, no media, no numpy work.
+"""Unit tests for the mux TRACK SET and the dub's encoder — no ffmpeg, no real media.
 
 Run: .venv-asr/Scripts/python.exe -X utf8 tests/test_mux_tracks.py   (or via pytest)
 
@@ -13,7 +13,9 @@ optional. That is the whole safety argument for the refactor: the normal path mu
 byte-identical, or every muxed video since 2026-07-15 stops being comparable to the next one.
 One deliberate change since: the dub's AAC encoder runs `-aac_coder fast` (2026-10-30, ear
 verdict: no audible difference from twoloop at 192k). The encoder and bitrate are config keys
-since 2026-12-13 (`dub_codec`, `dub_bitrate`); `_SHIPPED` is the argv at their defaults.
+since 2026-12-13 (`dub_codec`, `dub_bitrate`); `_SHIPPED` is the argv at their defaults. An
+encoder this ffmpeg lacks falls back to aac-fast 192k, and the mux stamp names the encoder used;
+those run() tests fake the extractions with tones and the encode with a recorder.
 """
 
 from __future__ import annotations
@@ -113,6 +115,9 @@ def test_config_refuses_a_codec_outside_the_list() -> None:
         path = Path(td) / "overdub.toml"
         path.write_text('dub_codec = "mp3"\n', encoding="utf-8")
         with pytest.raises(ValueError, match="dub_codec"):
+            Config.load(path)
+        path.write_text("dub_bitrate = 128\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="dub_bitrate"):   # ffmpeg's argv takes strings only
             Config.load(path)
         path.write_text('dub_codec = "libopus"\ndub_bitrate = "128k"\n', encoding="utf-8")
         cfg = Config.load(path)

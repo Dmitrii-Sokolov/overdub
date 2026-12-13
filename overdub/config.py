@@ -371,4 +371,7 @@ class Config:
         if cfg.dub_codec not in DUB_CODECS:
             raise ValueError(f"dub_codec must be one of {', '.join(DUB_CODECS)}, "
                              f"not {cfg.dub_codec!r}")
+        if not isinstance(cfg.dub_bitrate, str):
+            raise ValueError(f"dub_bitrate must be a string such as \"128k\", "
+                             f"not {cfg.dub_bitrate!r}")
         return cfg
