@@ -167,7 +167,9 @@ diverge from it.
   it into `report.json` per sentence and `run.json.duration.n_flagged` counts the
   units (null when the manifest predates the check). Only Silero `v5_5_ru` with
   SSML breaks off is checked (`duration_bounds_apply`), the render the bounds were
-  measured on; any other leaves the field out and reads as unchecked. It is a
+  measured on, judged on the manifest's `synth_key`: synthesize leaves the field out
+  on any other render, and verify copies no flag from a manifest rendered under any
+  other key, so such units read as unchecked. It is a
   separate field from `flag`: it blocks no reuse and stays out of `n_flagged` and
   `units_key`; verify re-runs when the flags change (`verify.duration_key`). Bounds
   and their corpus: `docs/measurements.md`, `babble-heuristic`.

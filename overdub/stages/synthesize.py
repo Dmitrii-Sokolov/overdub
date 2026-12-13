@@ -245,7 +245,7 @@ class SynthesizeStage:
                 pass                                       # torn manifest → rebuild from wavs
 
         supports_target = False        # no shipped engine fits its own slot; atempo does it
-        check_duration = duration_bounds_apply(cfg)
+        check_duration = duration_bounds_apply(key)
 
         def slot_of(i: int) -> float | None:
             return (units[i + 1]["start"] - units[i]["start"]) if i + 1 < len(units) else None

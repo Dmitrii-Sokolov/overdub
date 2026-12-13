@@ -29,6 +29,7 @@ from .. import completeness, report, timings
 from ..asr import roundtrip_similarity
 from ..normalize import normalize_for_compare
 from ..pipeline import Context
+from ..tts import duration_bounds_apply
 from .mux import rebuild_command, shipped_stamp
 from .synthesize import unit_sim_threshold, units_of
 
@@ -118,6 +119,11 @@ class VerifyStage:
                   "checked against the audio; completeness still runs", file=sys.stderr)
         rep = report.load(ctx.work.report)                 # preserve any assemble fields
         n_flag = n_retried = n_repaired = 0
+        # Judged on the key the manifest was rendered under, not on the config: synthesize skips
+        # a complete manifest under another synth_key with a warning, so a flag stamped on a
+        # render the bounds were not measured on would otherwise reach the report.
+        duration_checked = (duration_bounds_apply(man.get("synth_key"))
+                            and all("duration_flag" in u for u in units))
         for u in units:
             lead = u["ids"][0]
             wav = ctx.work.seg_wav(lead)
@@ -164,7 +170,7 @@ class VerifyStage:
                     verify_flag=vflag, hypothesis=(hyp if sid == lead else None),
                     tts_seed=u.get("seed"), tts_attempts=(attempts or None),
                     tts_speed=u.get("speed"), synth_sim=u.get("synth_sim"),
-                    duration_flag=u.get("duration_flag"),
+                    duration_flag=(u.get("duration_flag") if duration_checked else None),
                 )
             if vflag:
                 n_flag += 1
@@ -181,9 +187,10 @@ class VerifyStage:
                          "units_key": man.get("units_key"),
                          "n_units": len(units), "n_segments": len(segs), "n_flagged": n_flag,
                          "n_retried": n_retried, "n_repaired": n_repaired,
-                         # False for a manifest synthesized before synthesize stamped
-                         # duration_flag: its units were never checked, which is not "none long"
-                         "duration_checked": all("duration_flag" in u for u in units),
+                         # False for a render the bounds were not measured on, and for a
+                         # manifest synthesized before synthesize stamped duration_flag: its
+                         # units were never checked, which is not "none long"
+                         "duration_checked": duration_checked,
                          "duration_key": duration_key(units)}
 
         # Completeness: a pure src_en<->text_ru text comparison (no audio, no model, no unit

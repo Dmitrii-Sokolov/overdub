@@ -22,14 +22,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from overdub.tts import duration_flag, duration_ratio      # noqa: E402
+from overdub.tts import duration_bounds_apply, duration_flag, duration_ratio  # noqa: E402
 
 _QUANTILES = (0.001, 0.01, 0.5, 0.99, 0.999)
 
 
 def _in_corpus(doc: dict) -> bool:
-    parts = (doc.get("synth_key") or "").split("|")
-    return parts[:2] == ["silero", "v5_5_ru"] and "breaks=0" in parts
+    return duration_bounds_apply(doc.get("synth_key"))
 
 
 def _quantile(asc: list[float], q: float) -> float:

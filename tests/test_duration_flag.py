@@ -179,6 +179,26 @@ def test_a_render_the_bounds_were_not_measured_on_is_not_checked() -> None:
             assert [s["duration_flag"] for s in rep["segments"]] == [None, None, None], knob
 
 
+def test_verify_drops_flags_a_manifest_carries_from_an_unmeasured_render() -> None:
+    # synthesize skips a complete manifest under another synth_key with a warning only, so a
+    # manifest whose flags were stamped on another render can reach verify as it is: verify
+    # judges the manifest's own key, not the config's.
+    for old, new in (("|v5_5_ru|", "|v4_ru|"), ("|breaks=0", "|breaks=1")):
+        with tempfile.TemporaryDirectory() as d:
+            ctx = _ctx(Path(d), [OK, LONG, SHORT], SECONDS)
+            SynthesizeStage().run(ctx)
+            doc = _manifest(ctx)
+            assert [u["duration_flag"] for u in doc["units"]] == [None, "long", "short"]
+            doc["synth_key"] = doc["synth_key"].replace(old, new)
+            assert old not in doc["synth_key"], old
+            ctx.work.seg_manifest.write_text(json.dumps(doc, ensure_ascii=False),
+                                             encoding="utf-8")
+            VerifyStage().run(ctx)
+            rep = json.loads(ctx.work.report.read_text(encoding="utf-8"))
+            assert rep["verify"]["duration_checked"] is False, new
+            assert [s["duration_flag"] for s in rep["segments"]] == [None, None, None], new
+
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
