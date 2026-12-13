@@ -189,11 +189,16 @@ class SynthesizeStage:
             # synth_key and grouping warnings below into a resynthesis. A fingerprint missing on
             # either side is no answer.
             rendered = doc.get(TRANSLATION_FINGERPRINT)
-            if (isinstance(rendered, str) and rendered != translation_fingerprint(segs)
-                    and self._reuses_every_unit(ctx, doc, segs, units)):
-                print("       [info] synthesize: translation changed outside text_tts — "
-                      "re-stamping the manifest, units reused", file=sys.stderr)
-                return False
+            if isinstance(rendered, str) and rendered != translation_fingerprint(segs):
+                blocker = self._render_needed(ctx, doc, segs, units)
+                if blocker is None:
+                    print("       [info] synthesize: translation changed outside text_tts — "
+                          "re-stamping the manifest, units reused", file=sys.stderr)
+                    return False
+                # the skip below leaves ru.srt and output.mkv on the old text: say so
+                print(f"       [warn] synthesize: translation changed outside text_tts (text_ru), "
+                      f"NOT carried to ru.srt and output.mkv — {blocker}; rerun with --force "
+                      "to carry it through", file=sys.stderr)
         except Exception:
             pass                                           # unreadable translation.json →
                                                            # keep the legacy gate (never crash)
@@ -221,18 +226,23 @@ class SynthesizeStage:
         return True
 
     @staticmethod
-    def _reuses_every_unit(ctx: Context, doc: dict, segs: list[dict], units: list[dict]) -> bool:
-        """run() over this manifest would render no unit: the synth_key and the grouping are the
-        config's, and every unit wav is on disk with no synth_error flag. Called once the text
-        and voice of every unit are known to match."""
+    def _render_needed(ctx: Context, doc: dict, segs: list[dict], units: list[dict]) -> str | None:
+        """Why run() over this manifest would render a unit, or None when it would render none:
+        the synth_key and the grouping are the config's, and every unit wav is on disk with no
+        synth_error flag. Called once the text and voice of every unit are known to match."""
         cfg = ctx.cfg
-        if (doc.get("synth_key") or _legacy_key(doc)) != synth_key(cfg):
-            return False
+        prior_key, key = doc.get("synth_key") or _legacy_key(doc), synth_key(cfg)
+        if prior_key != key:
+            return f"synth key changed ({prior_key} → {key})"
         grouped = build_units(segs, cfg.group_gap_max, cfg.group_span_max, cfg.group_chars_max)
         if [u["ids"] for u in grouped] != [u["ids"] for u in units]:
-            return False
-        return all(u.get("flag") != "synth_error" and ctx.work.seg_wav(u["ids"][0]).exists()
-                   for u in units)
+            return "grouping changed, the units would regroup"
+        for u in units:
+            if u.get("flag") == "synth_error":
+                return f"u{u['ids'][0]} is flagged synth_error"
+            if not ctx.work.seg_wav(u["ids"][0]).exists():
+                return f"the wav of u{u['ids'][0]} is missing"
+        return None
 
     def run(self, ctx: Context) -> None:
         from .. import timings

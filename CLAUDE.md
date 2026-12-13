@@ -215,6 +215,9 @@ diverge from it.
   manifest under the new one — only where that run renders nothing (the config's
   `synth_key` and grouping, every unit wav on disk, none flagged `synth_error`),
   so a subtitle edit never turns a key or grouping warning into a resynthesis;
+  where it would render, the stage stays skipped and a `[warn]` line says the
+  edit did not reach `ru.srt` and `output.mkv`, names the key, the grouping or
+  the unit in the way, and points at `--force`;
   `assemble` runs when its
   stamp's fingerprint differs from the manifest's and writes `ru.srt` and
   `dub_ru.wav` again, which re-muxes. `assemble` compares with the manifest, not

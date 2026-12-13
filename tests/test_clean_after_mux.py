@@ -627,7 +627,8 @@ def test_a_text_ru_change_wakes_nothing_where_a_fingerprint_is_missing(monkeypat
             assert ctx.work.output.read_bytes() == b"muxed 1", gone
 
 
-def test_a_text_ru_change_never_wakes_synthesize_into_rendering_units(monkeypatch) -> None:
+def test_a_text_ru_change_never_wakes_synthesize_into_rendering_units(monkeypatch,
+                                                                      capsys) -> None:
     # a synth_key or grouping that no longer matches the config only warns without --force; the
     # fingerprint wakes synthesize only where the run would reuse every unit and re-stamp
     def manifest_with(**fields):
@@ -649,15 +650,24 @@ def test_a_text_ru_change_never_wakes_synthesize_into_rendering_units(monkeypatc
     def wav_gone(ctx):
         ctx.work.seg_wav(1).unlink()
 
-    for name, change in (("synth_key", manifest_with(synth_key="other-engine|key")),
-                         ("grouping", regrouped), ("synth_error", unit_flagged),
-                         ("wav", wav_gone)):
+    # and the skip is loud: what was not carried through, which unit or key stops it, --force
+    for name, change, why in (
+            ("synth_key", manifest_with(synth_key="other-engine|key"), "synth key changed"),
+            ("grouping", regrouped, "grouping changed"),
+            ("synth_error", unit_flagged, "u1 is flagged synth_error"),
+            ("wav", wav_gone, "the wav of u1 is missing")):
         with tempfile.TemporaryDirectory() as td:
             ctx, engine = _shipped_uncleaned(td, monkeypatch)
             change(ctx)
             man = ctx.work.seg_manifest.read_bytes()
+            capsys.readouterr()
+            assert SynthesizeStage().done(ctx) is True, name   # unchanged text: no warning
+            assert "text_ru" not in capsys.readouterr().err, name
             _retext_ru(ctx.work, "Раз.")
             assert SynthesizeStage().done(ctx) is True, name
+            warn = [ln for ln in capsys.readouterr().err.splitlines() if "text_ru" in ln]
+            assert len(warn) == 1 and "[warn]" in warn[0] and why in warn[0], (name, warn)
+            assert "NOT carried to ru.srt" in warn[0] and "--force" in warn[0], name
             run_pipeline(ctx, [SynthesizeStage()])
             assert engine.calls == ["Один.", "Два."], name
             assert ctx.work.seg_manifest.read_bytes() == man, name
