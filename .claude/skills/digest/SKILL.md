@@ -24,7 +24,9 @@ the lines under the digest use it, and so does the source list of a digest of se
      input.
    - A URL the regex of `docs/queue-contract.md` §1 matches becomes
      `https://www.youtube.com/watch?v=<id>`, the id taken with that regex, so no `&list=`,
-     timestamp or tracking tail reaches the queue file.
+     timestamp or tracking tail reaches the queue file. A URL on `youtube.com` or `youtu.be` the
+     regex misses (a channel, a playlist, a `/@name/live` page) is dropped and named in the final
+     report, with no yt-dlp call.
    - Any other URL is asked of yt-dlp, from the repo root, with the tool's timeout at 60 s.
      `yt-dlp` is `.venv-asr\Scripts\yt-dlp.exe` when it exists, else the one on PATH; with
      neither, the URL is dropped and named in the final report.
