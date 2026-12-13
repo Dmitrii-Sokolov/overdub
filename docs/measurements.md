@@ -804,8 +804,8 @@ re-derive them here. It comes back onto the list only if units with genuinely lo
 pauses start appearing — the condition it was the right mechanism for and never met.
 
 **Punctuation rule, before / after — OVD-11 `input-prosody`, measured 2026-12-13.** The rule
-(contract rule 10, «Punctuate for the ear»: a question keeps its `?`, a long sentence is split by
-commas, a dash for a pause, an ellipsis for a trail-off) on three videos translated after the
+(tried as contract rule 10, «Punctuate for the ear»: a question keeps its `?`, a long sentence
+is split by commas, a dash for a pause, an ellipsis for a trail-off) on three videos translated after the
 2026-10-28 prompt change, each with `?` in the source and under `DEFAULT_CHUNK_CHARS`:
 `9ihdqQ2lJB4` (51 sentences, one speaker), `ghg9q7ptPtg` (79, two), `AxMzEQwPP5M` (70, four).
 "Before" is the shipped `work/<id>/translation.json` (drafts of 2026-12-07, 2026-12-11 and
@@ -835,6 +835,10 @@ inside a word not counting. No spaced ` - ` occurs in either arm.
   `AxMzEQwPP5M` 6-8, 12-14, 43-45, 54-56, 58-60. The two arms differ in punctuation in 10 of the 15
   windows. A first pick around the `?` sentences differed in 8 of 15, one of them only `...`
   against `…`, because no question had lost its `?`. Its text is `ab.narration.txt` beside it.
+
+**Ear verdict, 2026-12-13 (owner, on `ab.mp3`): «не стало»** — "if there is a difference, it is
+minimal". The rule was removed from all four places it stood: the route-B contract,
+`translate-batch.js`, `translate-chunks.js` and `SYSTEM` in `overdub/stages/translate.py`.
 
 ### What `narrate.py` refuses before synthesis — `narrate-refusals` (OVD-51)
 

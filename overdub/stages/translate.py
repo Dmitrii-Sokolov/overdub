@@ -47,10 +47,6 @@ SYSTEM = (
     "- Numbers take the same shape: [[4080|четыре тысячи восемьдесят]], "
     "[[50%|пятьдесят процентов]]. Inflect the spoken side to fit the sentence. Outside the "
     "markup use no Latin and no digits. No nesting, and no | or bracket inside either side.\n"
-    "- Punctuate for the ear: the narrator pauses and changes pitch only where the punctuation "
-    "tells it to, so a flat line is read flat. A question stays a question and ends with ?. "
-    "Split a long sentence with commas into the chunks of sense a speaker says in one breath. "
-    "Put a dash — where speech pauses and an ellipsis … where it trails off or breaks.\n"
     "- Output ONLY the Russian translation of SENTENCE — a single line. No quotes, no English, "
     "no labels, no notes, no explanations."
 )

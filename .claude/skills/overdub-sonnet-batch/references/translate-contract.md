@@ -110,10 +110,6 @@ are filled deterministically by the helper. One `text_ru` = one natural spoken-R
    Russian forces a form, take it from the text (a name, «as a mother»), and failing that use the
    masculine. The text also wins over a measured gender it contradicts. Between speakers keep one
    form of address («ты» or «вы») per pair for the whole video.
-10. Punctuate for the ear: the narrator pauses and changes pitch only where the punctuation tells
-    it to, so a flat line is read flat. A question stays a question and ends with ?. Split a long
-    sentence with commas into the chunks of sense a speaker says in one breath. Put a dash — where
-    speech pauses and an ellipsis … where it trails off or breaks.
 
 ### Why rules 5-6 ask for BOTH forms (2026-08-11)
 

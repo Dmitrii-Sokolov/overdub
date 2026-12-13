@@ -122,12 +122,6 @@ Follow the contract file's rules exactly. Three of them decide most of the outco
     and nothing downstream can see a semantic garble that carries no timing anomaly. Every record
     gets a src; "ok" is a POSITIVE claim that you read that sentence and it is sound.
 
-One more rule, contract rule 10, decides how the dub SOUNDS:
-  - Punctuate for the ear: the narrator pauses and changes pitch only where the punctuation tells
-    it to, so a flat line is read flat. A question stays a question and ends with ?. Split a long
-    sentence with commas into the chunks of sense a speaker says in one breath. Put a dash — where
-    speech pauses and an ellipsis … where it trails off or breaks.
-
 Write ${dir}\\translation.draft.json — a JSON list
 [{"id": 0, "text_ru": "...", "src": "ok"}, ...] with one entry for EVERY id, in order. Output only
 text_ru, src and (when src is not "ok") src_note. Do NOT add text_tts, do NOT respell numbers, do
