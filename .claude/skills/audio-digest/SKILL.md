@@ -20,8 +20,9 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
      an older digest has one.
    - Open with what the talk is and the date the digest was assessed on: its checks and caveats
      hold as of that date, not as of the day the narration is written. The date stands in the
-     header under the digest's title («оценка на …»; an older digest says «Оценка на …» or
-     «Выжимка на …», sometimes on the header's second line). A header with no assessment date,
+     header line under the digest's title, before the link, as «оценка на ДД.ММ.ГГГГ». An older
+     digest has another form: «оценка на YYYY-MM-DD», «оценено ДД.ММ.ГГГГ», «Оценка на …» or
+     «Выжимка на …», sometimes on the header's second line. A header with no assessment date,
      or a digest with no header line: the date is the `<YYYY-MM-DD>` of the file name. The
      title and the publication date are spoken only when the digest itself has them; neither is
      looked up or worked out from anything else.
@@ -42,8 +43,13 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
      автора» after every sentence is noise; say once whose experience the talk is.
    - Every check line, and every «(устарело)», «(не сбылось)» and «(по памяти)» mark of an older
      digest, is spoken as a caveat beside the claim it concerns. A narration without them voices
-     a stale claim as a fact. A line that carries a date of its own is spoken with that date,
-     not with the assessment date of the header.
+     a stale claim as a fact. A check line is a nested item under its claim that opens with
+     «Проверка на ДД.ММ.ГГГГ: …». An older digest has other forms: a bare «Проверка:», a check
+     saying how things stand «на сегодня», or the checks gathered in a section «Проверка на
+     сегодня» (`## Часть 3. Проверка на сегодня`) instead of under their claims. A check line's
+     date is spoken only when it is a different day from the header's assessment date, whatever
+     format either is written in: a check made on the assessment day holds as of the date the
+     opening already said, and one added later is heard with its own day.
    - The text is what the voice says, letter for letter. Cyrillic only: no Latin, no digits, no
      markdown, no URLs. Numbers, years and dates in words, in the case the sentence needs. Names
      transliterated (Лекун, Мета), an abbreviation replaced by its Russian term or spelled as it
@@ -84,8 +90,9 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
 - The log checks duration, not sound. Say in the report that nobody listened to the result: a
   wrong stress or a flat phrase is found by ear only.
 - A digest is rewritten when the narration needs a claim it lacks, never the narration alone:
-  the mp3 must not say more than the digest of record. A check or a caveat the rewrite adds
-  carries the day it was made in its own line («Проверка на 2026-12-08: …»), and the narration
-  says that date beside it. The header's assessment date moves to the day of the rewrite only
-  when every check of the digest was gone through again on that day; otherwise it stays, or
-  the older checks would be voiced as fresh.
+  the mp3 must not say more than the digest of record. A check or a caveat the rewrite adds is
+  written as a check line, «Проверка на ДД.ММ.ГГГГ: …», with the day it was made, and
+  the narration says that day beside it when it differs from the header's. The header's
+  assessment date moves to the day of the rewrite only when every check line of the digest
+  was gone through again on that day; otherwise it stays, or the older checks would be voiced
+  as fresh.
