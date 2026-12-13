@@ -780,8 +780,11 @@ reports (`timings.video_sec` of each `work/<id>/run.json`):
 It appends one row to `docs/batches.jsonl` (tracked, so it survives a `work/` cleanup and batches
 can be compared with each other) and prints `аудио X ч / машина Y ч = ×Z` with the four addends
 under it. Pass the batch's `$ids` — a video skipped as already shipped inflates the ratio, and the
-script cannot tell one apart. Exit 1 means nothing was recorded: stderr names the reason (an id
-with no `run.json` or no `video_sec`, an empty list, zero machine time); report it and quote no
+script cannot tell one apart. A video that never reached mux (failed or held) keeps its id in the
+row under `not_done` and its audio out of the sum, and the script names it under the addends:
+say so beside the ratio, which then reads low. Exit 1 means nothing was recorded: stderr names
+the reason (an id with no `run.json` or no `video_sec`, no video that reached mux, an empty list,
+a step time that is not a finite number ≥ 0, zero machine time); report it and quote no
 capacity. Then turn the line into the number the user actually plans with: **за 8-часовую ночь
 пройдёт ~8×Z часов исходного видео.**
 
