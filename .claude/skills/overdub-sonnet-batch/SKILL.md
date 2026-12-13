@@ -781,7 +781,9 @@ Then summarize for the user in Russian, grounded ONLY in that output (do not inv
 - **Batch totals:** pipeline work across videos (translate left out, concurrent muxes counted
   once — see the throughput definition below), aggregate throughput, and WHICH video_ids need
   eyes (the `need triage` list) — so the user knows what to open first, not just that something
-  is off.
+  is off. The videos without speech get a line of their own, in the words `run_report.py` prints
+  («без речи (N): ids»), never inside the triage list: they shipped without a dub by design, and
+  the digest prints that line only when there is at least one.
 - **Capacity:** the audio-per-hour-of-machine-time ratio, computed from the step stamps and
   recorded by `scripts/record_batch.py` — see the subsection below. It is the only figure in the report that answers "how much fits in a
   night", and the digest's `throughput` is not it.
