@@ -253,7 +253,8 @@ def run_cold(wav: Path, n: int, log) -> list[dict]:
     return rows
 
 
-def run_load(wav: Path, n: int, load_mb: int, log) -> tuple[list[dict], dict]:
+def run_load(wav: Path, n: int, load_mb: int, log, *,
+             allow_busy: bool = False) -> tuple[list[dict], dict]:
     """The warm series beside a load process; returns (rows, the nvidia-smi readings and the wait
     for the card to read idle again)."""
     info: dict = {"smi_before": smi()}
@@ -271,7 +272,7 @@ def run_load(wav: Path, n: int, load_mb: int, log) -> tuple[list[dict], dict]:
     finally:
         gen.kill()
         gen.wait(timeout=30)
-    v, waited = settle(IDLE_WAIT_SEC)
+    v, waited = settle(IDLE_WAIT_SEC, clock_only=allow_busy)
     info["idle_after_sec"] = waited
     info["idle_after"] = not v["busy"]
     info["smi_after"] = smi()
@@ -279,14 +280,18 @@ def run_load(wav: Path, n: int, load_mb: int, log) -> tuple[list[dict], dict]:
     return rows, info
 
 
-def settle(limit: float) -> tuple[dict, float]:
+def settle(limit: float, *, clock_only: bool = False) -> tuple[dict, float]:
     """Poll the guard until it reads idle or `limit` seconds pass → (last verdict, seconds waited).
     The card holds its boost clock for a while after a decode, so a series that follows another
-    would otherwise be refused by the clock the previous one left behind."""
+    would otherwise be refused by the clock the previous one left behind — or, on a card measured
+    busy anyway, start on that clock. `clock_only` waits for the clock alone: a memory baseline
+    held by other programs never drops, and waiting for it would only burn the limit."""
     t0 = time.perf_counter()
     while True:
         v = host_guard.verdict(host_guard.sample())
-        if not v["busy"] or time.perf_counter() - t0 > limit:
+        quiet = (not v["known"] or v["sm_clock"] < host_guard.BUSY_SM_MHZ) if clock_only \
+            else not v["busy"]
+        if quiet or time.perf_counter() - t0 > limit:
             return v, round(time.perf_counter() - t0, 1)
         time.sleep(5)
 
@@ -326,9 +331,8 @@ def run_pass(args, out: Path) -> dict:
                      encoding="utf-8")
     passes = []
     for k in range(2):
-        if not args.allow_busy_gpu:
-            settle(SETTLE_SEC)
-        host_guard.require_idle(allow_busy=args.allow_busy_gpu)
+        settle(SETTLE_SEC, clock_only=args.allow_busy_gpu)
+        guard = host_guard.require_idle(allow_busy=args.allow_busy_gpu)
         argv = [str(args.asr_python), "-X", "utf8", "-m", "overdub", "--batch", str(queue),
                 "--only", "transcribe", "--config", str(cfg)] + (["--force"] if k else [])
         t0 = time.perf_counter()
@@ -343,7 +347,7 @@ def run_pass(args, out: Path) -> dict:
                                                  "decode_sec", "hole_reread_sec",
                                                  "worker_n_words", "vad_speech_sec")},
                         "audio_sec": round((root / vid / "source.wav").stat().st_size / 32000.0, 1)}
-        passes.append({"exit": code, "wall_sec": round(wall, 1), "videos": per})
+        passes.append({"exit": code, "wall_sec": round(wall, 1), "guard": guard, "videos": per})
         print(f"[pass {k + 1}] exit {code}, {wall:.1f}s", file=sys.stderr)
     return {"ids": ids, "passes": passes}
 
@@ -423,15 +427,16 @@ def main(argv: list[str] | None = None) -> int:
 
         ref = None
         for name in names:
-            if not args.allow_busy_gpu:
-                settle(SETTLE_SEC)
-            host_guard.require_idle(allow_busy=args.allow_busy_gpu)
+            settle(SETTLE_SEC, clock_only=args.allow_busy_gpu)
+            summary.setdefault("guard", {})[name] = host_guard.require_idle(
+                allow_busy=args.allow_busy_gpu)
             if name == "warm":
                 rows = run_warm("warm", args.wav, args.warm_n, log)
             elif name == "cold":
                 rows = run_cold(args.wav, args.cold_n, log)
             else:
-                rows, info = run_load(args.wav, args.warm_n, args.load_mb, log)
+                rows, info = run_load(args.wav, args.warm_n, args.load_mb, log,
+                                      allow_busy=args.allow_busy_gpu)
                 summary["load"] = info
             if sha256(args.wav) != summary["sha256"]:
                 raise SystemExit(f"{args.wav} changed during the {name} series")

@@ -110,6 +110,14 @@ def test_pass_picks_videos_with_speech_of_a_bounded_length() -> None:
         assert tv.pick_pass_ids(root, 1) == ["a_ok"]
 
 
+def test_settle_on_the_clock_ignores_a_memory_baseline_but_not_a_boost() -> None:
+    boosted = dict(BUSY, sm_clock=2430)
+    with mock.patch.object(tv.host_guard, "sample", side_effect=[[boosted] * 3, [BUSY] * 3]), \
+            mock.patch.object(tv.time, "sleep"):
+        v, _ = tv.settle(3600.0, clock_only=True)
+    assert v["busy"] and v["sm_clock"] == 210
+
+
 class _WorkerStarted(Exception):
     pass
 
