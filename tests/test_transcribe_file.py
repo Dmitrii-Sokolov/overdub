@@ -357,6 +357,27 @@ def test_chapters_are_counted_from_the_start_of_the_audio_track() -> None:
         [{"start_time": "0.0", "tags": {"title": "До звука"}}]
 
 
+def test_an_encoder_priming_start_does_not_move_a_chapter_past_its_first_sentence() -> None:
+    # An .m4a's audio starts at -0.023 s (AAC priming; Opus: -0.007 s). Its chapters start
+    # exactly where speech does, and the ASR stamps those sentences at the same instants.
+    for priming in ("-0.023220", "-0.006500"):
+        data = {"streams": [{"start_time": priming}],
+                "chapters": [{"start_time": "0.000000", "tags": {"title": "Вступление"}},
+                             {"start_time": "30.000000", "tags": {"title": "Одна фраза"}},
+                             {"start_time": "40.000000", "tags": {"title": "Финал"}}],
+                "format": {"tags": {}}}
+        tags, chapters = transcribefile.meta_from_probe(data)
+        sents = [{"id": 0, "text": "Hello.", "start": 0.0, "end": 2.0},
+                 {"id": 1, "text": "Second.", "start": 3.0, "end": 5.0},
+                 {"id": 2, "text": "Only one.", "start": 30.0, "end": 32.0},
+                 {"id": 3, "text": "The end.", "start": 40.0, "end": 42.0}]
+        doc = transcribefile.render(sents, source=Path("a.m4a"), asr_key="k", tags=tags,
+                                    chapters=chapters)
+        assert "### [0:00] Вступление\n\n**[0:00]** Hello." in doc, (priming, doc)
+        assert "### [0:30] Одна фраза\n\n**[0:30]** Only one." in doc, (priming, doc)
+        assert "### [0:40] Финал\n\n**[0:40]** The end." in doc, (priming, doc)
+
+
 def test_the_real_probe_reports_a_missing_ffprobe_as_none() -> None:
     from overdub.stages import download
 

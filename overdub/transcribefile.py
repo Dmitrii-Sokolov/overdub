@@ -193,12 +193,17 @@ def meta_from_probe(data: dict) -> tuple[dict, list]:
     first sample of the audio track it was cut from (`-map 0:a:0`), and every sentence time
     counts from there. A track that starts late — an mp4 edit list, a broadcast .ts — would put
     each heading that many seconds off its sentence, so the track's own `start_time` is taken
-    off every chapter. A chapter that begins before the audio does lands at 0. A negative track
-    start (an AAC encoder's priming, -0.023 s) is taken off too: the extraction keeps those
-    samples, so a tone at 1.000 s of such a file sat at 1.023 s of its wav (measured 2026-12-13)."""
+    off every chapter. A chapter that begins before the audio does lands at 0.
+
+    A negative track start is NOT taken off, although the extraction keeps those samples (an AAC
+    encoder's priming, -0.023 s: a tone at 1.000 s of such a file sat at 1.023 s of its wav,
+    measured 2026-12-13; Opus starts at -0.007 s). Nearly every .m4a and .opus carries one, and
+    taking it off would move each chapter those milliseconds later — past a sentence that the
+    ASR stamps at the chapter's very start, so the heading would land one sentence late, or be
+    lost with a one-sentence chapter. Left on, a heading can only come those milliseconds early."""
     streams = data.get("streams") or [{}]
     try:
-        offset = float(streams[0].get("start_time"))
+        offset = max(0.0, float(streams[0].get("start_time")))
     except (TypeError, ValueError):
         offset = 0.0
     chapters = []
