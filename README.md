@@ -46,7 +46,10 @@ a procedure that will be wrong here first.
 7. **Separate** — htdemucs extracts a no-vocals bed from the original audio (`dub_mix = "bed"`,
    the production default; `replace`/`duck` skip this stage). Long audio is chunked with an
    overlap blend; the wall it works around is host RAM, see STACK.
-8. **Mux** — dub loudness is aligned to the original and the final MKV is written. **The original
+8. **Mux** — the dub, before the bed goes under it, gets one gain that brings its integrated
+   loudness (ffmpeg `ebur128`) to that of the whole original track, capped at ±6 dB; then the
+   final MKV is written. A 0.99 peak guard on the finished mix can still leave the RU track
+   quieter, and `report.json` says when it did (`mux.peak_limit_db`). **The original
    video stream is never re-encoded.** Where the dub covers nothing, the ORIGINAL audio plays
    through instead of the bare bed.
 

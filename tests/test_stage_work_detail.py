@@ -249,6 +249,7 @@ def test_mux_bills_the_extractions_and_the_encode_as_work(monkeypatch, clock) ->
 
     monkeypatch.setattr(mux_mod.shutil, "which", lambda _name: "ffmpeg")
     monkeypatch.setattr(mux_mod, "_extract", extract)
+    monkeypatch.setattr(mux_mod, "integrated_lufs", lambda _path: None)
     monkeypatch.setattr(mux_mod.host, "pin", lambda _proc, _mask: False)
     monkeypatch.setattr(mux_mod.subprocess, "Popen", _Encode)
     with tempfile.TemporaryDirectory() as td:

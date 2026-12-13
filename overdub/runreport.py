@@ -685,6 +685,15 @@ def _build_run_report(work, cfg):
         "mux": {
             "dub_mix": mr.get("dub_mix"),
             "dub_gain_db": mr.get("dub_gain_db"),
+            # The integrated loudness (LUFS) the gain was matched on, and what kept the dub off
+            # the original's: the ±6 dB cap, the 0.99 peak guard (dB, 0.0 = did not fire). None
+            # on a report written before the loudness match (its gain was RMS-aligned) and on a
+            # dub-less one.
+            "orig_lufs": mr.get("orig_lufs"),
+            "dub_lufs": mr.get("dub_lufs"),
+            "gain_method": mr.get("gain_method"),
+            "gain_capped": mr.get("gain_capped"),
+            "peak_limit_db": mr.get("peak_limit_db"),
             # {"dub": bool, "en_srt": bool, "ru_srt": bool} — what the container ACTUALLY
             # carries. None for a report written before 2026-07-28 (unknown, not "complete").
             "tracks": mux_tracks,

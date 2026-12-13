@@ -62,6 +62,7 @@ def _dub_workdir(td: str) -> Context:
 def _no_media_tools(monkeypatch) -> None:
     monkeypatch.setattr(mux_mod.shutil, "which", lambda _name: "ffmpeg")
     monkeypatch.setattr(mux_mod, "_extract", _fake_extract)
+    monkeypatch.setattr(mux_mod, "integrated_lufs", lambda _path: None)
     monkeypatch.setattr(mux_mod.host, "pin", lambda _proc, _mask: False)
 
 

@@ -163,6 +163,7 @@ def _fake_media(monkeypatch) -> SimpleNamespace:
 
     monkeypatch.setattr(mux_mod.shutil, "which", lambda _name: "ffmpeg")
     monkeypatch.setattr(mux_mod, "_extract", extract)
+    monkeypatch.setattr(mux_mod, "integrated_lufs", lambda _path: None)
     monkeypatch.setattr(mux_mod.host, "pin", lambda _proc, _mask: False)
     monkeypatch.setattr(mux_mod.subprocess, "Popen", Encode)
     monkeypatch.setattr(workdir, "probe_video_size", lambda _path: None)

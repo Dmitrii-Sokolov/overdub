@@ -18,9 +18,14 @@ you hear an English voice, badly recorded or not, and the failure explains itsel
 never play under Russian speech; the dub's timeline is untouched, so picture sync cannot move.
 
 
-All modes align the dub's RMS to the original speech loudness (one static gain, ±6 dB cap)
-so an A/B between modes compares MECHANISMS, not loudness. Units whose wav is empty
-(empty_tts / synth_error) are NOT ducked — the original EN plays there at full level as the
+All modes give the dub one static gain, before the bed or the original is added under it, that
+brings its integrated loudness (ffmpeg ebur128, the whole track) to that of the WHOLE original
+track: switching tracks in a player should not jump in loudness, and an A/B between modes
+compares MECHANISMS, not loudness. The gain is capped at ±6 dB and is 1.0 when either side has
+no measurable loudness; the 0.99 peak guard on the finished sum still scales the whole mix down
+when it fires, so the stamp records the cap and the guard beside both loudness values.
+
+Units whose wav is empty (empty_tts / synth_error) are NOT ducked — the original EN plays there at full level as the
 honest fallback. The mix is built in numpy at 48 kHz stereo and encoded by the same ffmpeg
 invocation that muxes; video is stream-copied, never re-encoded. done() self-heals: a
 dub_mix flip, a resynthesis (synth_key stamp) or a track that has APPEARED since the last
@@ -65,6 +70,7 @@ source.mkv smaller than output.mkv; bed mode with no bed; a dub with no manifest
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -117,37 +123,49 @@ def dub_peak_dbfs(path) -> float:
     return 20 * float(np.log10(peak)) if peak > 0 else float("-inf")
 
 
-def _sqsum(x: np.ndarray) -> float:
-    """Chunked float64 sum of squares — no full-array float64 copy (a 39-min stereo track
-    is ~200M samples; whole-array astype would transiently cost ~1.6 GB per call)."""
-    flat = x.reshape(-1)
-    acc = 0.0
-    for i in range(0, flat.size, _CHUNK):
-        c = flat[i:i + _CHUNK].astype("float64")
-        acc += float(np.dot(c, c))
-    return acc
+GAIN_METHOD = "ebur128_integrated"
+"""The `gain_method` the mux stamp carries: the dub's integrated loudness matched to the whole
+original track's. A stamp without the key was aligned on RMS over the unit spans."""
+
+_SILENT_LUFS = -70.0              # ebur128's absolute gate: a signal with no block above it reads
+                                  # exactly this, which is "no loudness", not a quiet track
 
 
-def _nonzero(x: np.ndarray) -> int:
-    flat = x.reshape(-1)
-    return sum(int(np.count_nonzero(flat[i:i + _CHUNK])) for i in range(0, flat.size, _CHUNK))
+def parse_integrated_lufs(log: str) -> float | None:
+    """The integrated loudness in the summary ffmpeg's ebur128 filter prints at the end of its
+    log; None for a signal with no block above the absolute gate. Raises when there is no
+    summary: a measurement that did not happen is not a quiet track."""
+    found = re.findall(r"^\s*I:\s+(\S+) LUFS", log, re.M)
+    if not found:
+        raise RuntimeError("ffmpeg ebur128 printed no integrated loudness")
+    value = float(found[-1])
+    return value if value > _SILENT_LUFS else None             # nan compares False too
 
 
-def _dub_gain(orig: np.ndarray, dub: np.ndarray, spans: list[tuple[int, int]]) -> float:
-    """Static gain aligning dub loudness to the original's speech loudness (±6 dB cap)."""
-    sq = 0.0
-    cnt = 0
-    for a, b in (spans or [(0, len(orig))]):
-        c = orig[a:b]
-        sq += _sqsum(c)
-        cnt += c.size
-    r_orig = (sq / cnt) ** 0.5 if cnt else 0.0
-    nz = _nonzero(dub)                                     # zeros add nothing to the sq-sum
-    r_dub = (_sqsum(dub) / nz) ** 0.5 if nz else 0.0
-    if r_orig <= 0 or r_dub <= 0:
-        return 1.0
-    cap = 10 ** (_GAIN_CAP_DB / 20)
-    return float(np.clip(r_orig / r_dub, 1 / cap, cap))
+def integrated_lufs(path) -> float | None:
+    """Integrated loudness of the first audio track of `path` (ffmpeg ebur128), None when it has
+    none (parse_integrated_lufs)."""
+    proc = subprocess.run(["ffmpeg", "-nostats", "-hide_banner", "-i", str(path),
+                           "-map", "0:a:0", "-af", "ebur128=framelog=quiet", "-f", "null", "-"],
+                          capture_output=True, text=True, encoding="utf-8", errors="replace")
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg ebur128 failed on {path}: {proc.stderr.strip()[-500:]}")
+    return parse_integrated_lufs(proc.stderr)
+
+
+def _lufs_text(lufs: float | None) -> str:
+    return "silent" if lufs is None else f"{lufs:.1f} LUFS"
+
+
+def loudness_gain(orig_lufs: float | None, dub_lufs: float | None) -> tuple[float, bool]:
+    """(linear gain, capped): the static gain that brings the dub's integrated loudness to the
+    original's, and whether the ±6 dB cap cut it short. (1.0, False) when either side has no
+    measurable loudness — a silent original gives the dub nothing to match."""
+    if orig_lufs is None or dub_lufs is None:
+        return 1.0, False
+    want = orig_lufs - dub_lufs
+    db = float(np.clip(want, -_GAIN_CAP_DB, _GAIN_CAP_DB))
+    return 10 ** (db / 20), db != want
 
 
 def _duck_envelope(n: int, spans: list[tuple[int, int]]) -> np.ndarray:
@@ -620,6 +638,9 @@ class MuxStage:
         bed48 = w.root / "_mix_bed48.wav"
         mix_wav = w.root / "_mix_ru.wav"
         gain = 1.0
+        orig_lufs = dub_lufs = None
+        capped = False
+        peak_limit_db = 0.0
         pass_sec = 0.0
         pass_patches: list[tuple[int, np.ndarray]] = []
         try:
@@ -628,14 +649,19 @@ class MuxStage:
                 # nothing reads it again, and on a long video the three together are gigabytes
                 # of scratch that would otherwise sit on disk through the whole encode — times
                 # the number of muxes running at once. The finally still covers the error path.
+                # Both loudness values are read off these 48 kHz stereo extractions, the signals
+                # that enter the mix: ebur128 sums channel energies, so the mono dub measured
+                # before its upmix would read quieter than the stereo track it becomes.
                 _extract(w.dub_audio, dub48)               # 24k mono → 48k stereo
                 dub, _ = sf.read(str(dub48), dtype="float32")
+                dub_lufs = integrated_lufs(dub48)
                 dub48.unlink()
                 _extract(video, orig48)                    # original: gain reference (+ duck base)
                 orig, _ = sf.read(str(orig48), dtype="float32")
+                orig_lufs = integrated_lufs(orig48)
                 orig48.unlink()
 
-                # duck/gain intervals = unit spans EXTENDED to the placed audio: the slot-fill
+                # duck intervals = unit spans EXTENDED to the placed audio: the slot-fill
                 # neutral branch deliberately spills RU past the span into the free gap, and
                 # that tail must not ride over full-level EN. samples/man_sr is the pre-atempo
                 # upper bound (atempo only shortens; overshoot lands in the next ducked span).
@@ -645,8 +671,8 @@ class MuxStage:
                     if (u.get("samples") or 0) > 0:
                         end_sec = max(u["end"], u["start"] + u["samples"] / man_sr)
                         spans.append((round(u["start"] * _MIX_SR), round(end_sec * _MIX_SR)))
-                gain = _dub_gain(orig, dub, spans)         # loudness ref is ALWAYS the original
-                dub *= gain
+                gain, capped = loudness_gain(orig_lufs, dub_lufs)
+                dub *= gain                                # before anything is added under it
                 if cfg.dub_mix == "bed":
                     _extract(w.source_bed, bed48)
                     base = sf.read(str(bed48), dtype="float32")[0]
@@ -691,6 +717,7 @@ class MuxStage:
                     peak = max(peak, float(c.max(initial=0.0)), float(-c.min(initial=0.0)))
                 if peak > 0.99:                            # summing headroom guard
                     mix *= 0.99 / peak
+                    peak_limit_db = round(20 * float(np.log10(0.99 / peak)), 2)
                 sf.write(str(mix_wav), mix, _MIX_SR, format="WAV", subtype="PCM_16")
                 del base, dub, mix, flat
 
@@ -724,6 +751,16 @@ class MuxStage:
                           "tracks": tracks,
                           "dub_gain_db": (round(20 * float(np.log10(gain)), 2)
                                           if tracks["dub"] else None),
+                          # What the gain was computed from, and what kept the RU track off the
+                          # original's loudness: the cap cut the gain short, or the peak guard
+                          # scaled the finished mix down (dB, 0.0 when it did not fire). None
+                          # throughout when no dub was mixed; the lufs keys are also None for a
+                          # side with no measurable loudness, which leaves the gain at 1.0.
+                          "orig_lufs": orig_lufs,
+                          "dub_lufs": dub_lufs,
+                          "gain_method": GAIN_METHOD if tracks["dub"] else None,
+                          "gain_capped": capped if tracks["dub"] else None,
+                          "peak_limit_db": peak_limit_db if tracks["dub"] else None,
                           # How much of this container plays the ENGLISH original because the ASR
                           # lost the speech there. Reported for the same reason the degraded
                           # `tracks` stamp is: the export name is unchanged, so without this a
@@ -750,6 +787,11 @@ class MuxStage:
                 p.unlink(missing_ok=True)
         # The whole wall is work: the extractions, the mix and the encode all grow with the video.
         timings.record_stage_detail(ctx.work, "mux", work_sec=round(time.perf_counter() - t0, 3))
+        if tracks["dub"]:
+            print(f"       loudness: original {_lufs_text(orig_lufs)}, dub {_lufs_text(dub_lufs)} → "
+                  f"gain {20 * float(np.log10(gain)):+.1f} dB"
+                  + (" (capped at ±6 dB)" if capped else "")
+                  + (f", peak guard {peak_limit_db:+.1f} dB" if peak_limit_db else ""))
         if pass_sec:
             print(f"       {len(pass_patches)} span(s) / {pass_sec:.1f}s of uncovered speech play "
                   f"the ENGLISH original instead of the bed")
