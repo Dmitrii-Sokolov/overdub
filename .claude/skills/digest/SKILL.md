@@ -22,11 +22,14 @@ the lines under the digest use it, and so does the source list of a digest of se
      single-line argument that names a file on disk, or ends in a file extension, is a path. Anything
      else, a paragraph, several or a whole pasted article, is pasted text; one pasted block is one
      input.
-   - A URL the regex of `docs/queue-contract.md` §1 matches becomes
-     `https://www.youtube.com/watch?v=<id>`, the id taken with that regex, so no `&list=`,
-     timestamp or tracking tail reaches the queue file. A URL on `youtube.com` or `youtu.be` the
-     regex misses (a channel, a playlist, a `/@name/live` page) is dropped and named in the final
-     report, with no yt-dlp call.
+   - A URL whose host is `youtube.com` or `youtube-nocookie.com` (any subdomain: `www.`, `m.`,
+     `music.`) or `youtu.be` is YouTube. The regex of `docs/queue-contract.md` §1 is applied to
+     these URLs only: its `v=` and `/embed/` forms match other sites too, and would turn their
+     pages into made-up YouTube ids.
+     A match becomes `https://www.youtube.com/watch?v=<id>`, the id taken with that regex, so no
+     `&list=`, timestamp or tracking tail reaches the queue file. A YouTube URL the regex misses
+     (a channel, a playlist, a `/@name/live` page) is dropped and named in the final report, with
+     no yt-dlp call.
    - Any other URL is asked of yt-dlp, from the repo root, with the tool's timeout at 60 s.
      `yt-dlp` is `.venv-asr\Scripts\yt-dlp.exe` when it exists, else the one on PATH; with
      neither, the URL is dropped and named in the final report.
@@ -35,11 +38,17 @@ the lines under the digest use it, and so does the source list of a digest of se
      & <yt-dlp> --simulate --dump-json "<url>" 2>&1
      ```
 
-     The extractor is the `extractor` field of the JSON (the first line, when several come back).
-     When yt-dlp fails, it is the `[name]` tag of its `ERROR:` or `WARNING:` lines: a failed
-     extraction prints `ERROR: [vimeo] …` with no JSON. An extractor other than `generic` makes the
-     URL media: a media URL not from YouTube is dropped and named in the final report. `generic`,
-     no tag at all or the timeout make it an article, read in step 4.
+     The URL is media only when yt-dlp extracted it: a JSON line came back (the first one counts
+     when several do), its `extractor` is neither `generic` nor `html5`, and its `webpage_url` is
+     on the host of the URL given, `www.` aside. A media URL is dropped and named in the final
+     report. Everything else is an article, read in step 4:
+     - a failed extraction, whatever extractor its error names: `ERROR: [Substack] …` and the
+       like come from text posts on Substack, Reddit or X;
+     - `generic` and `html5`, the generic extractor's names for a direct file link and for a
+       player embedded in the page: a page with its own audio reading (`https://sive.rs/hellyeah`)
+       answers `html5`;
+     - another site's player embedded in the page, which answers with that site's `webpage_url`;
+     - the timeout.
    - A path to a `.txt`, `.md` or `.pdf` file is a text, read in step 4. One that does not exist, or
      is empty (zero bytes, or a text file with nothing but whitespace), is rejected: the final
      report names it, it gets no digest, and the other inputs carry on.
