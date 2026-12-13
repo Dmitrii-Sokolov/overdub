@@ -619,8 +619,9 @@ class TranscribeStage:
               f"for speed offenders.", file=sys.stderr)
         return flat
 
-    def _run_parakeet(self, ctx: Context) -> tuple[list[W], dict]:
-        """Decode through the .venv-parakeet worker. Returns (words, worker meta).
+    def _run_parakeet(self, ctx: Context, worker) -> tuple[list[W], dict, int]:
+        """Decode through the .venv-parakeet worker. Returns (words, worker meta, the number of
+        words the worker returned, before _dehallucinate).
 
         No `_guard` here, and that is not an omission: the guard re-runs whisper with context
         feedback off when the word alignment collapses, and BOTH halves of that are whisper-only.
@@ -632,14 +633,13 @@ class TranscribeStage:
         The worker does its own defect handling instead — a VAD speech gate, and a re-read of any
         speech span it left uncovered — and reports both in its meta, which the caller records.
         """
-        worker = ctx.session.parakeet(ctx.cfg)
         raw, meta = worker.transcribe(ctx.work.source_audio)
         flat = [W(w["text"], float(w["start"]), float(w["end"]), bool(w.get("seg_end", False)))
                 for w in raw]
         # _dehallucinate STILL applies. It was written for whisper's silence loops, but Parakeet
         # produces the same shape on non-speech ("That's the seven three" x15, 2026-08-06) — the
         # engine changed, the defect class did not.
-        return _dehallucinate(flat), meta
+        return _dehallucinate(flat), meta, len(raw)
 
     def run(self, ctx: Context) -> None:
         from .. import timings
@@ -648,8 +648,14 @@ class TranscribeStage:
         cfg = ctx.cfg
         if cfg.asr_engine == "parakeet":
             self._warn_mixed_rewrite(ctx)
+            # The session starts the worker on first use and returns once its models are loaded,
+            # so the video that starts it pays the load; it is timed apart from the work and is
+            # 0.0 for every later video of the sweep.
+            t_load = time.perf_counter()
+            worker = ctx.session.parakeet(cfg)
+            load_s = time.perf_counter() - t_load
             t0 = time.perf_counter()
-            flat, wmeta = self._run_parakeet(ctx)
+            flat, wmeta, worker_n_words = self._run_parakeet(ctx, worker)
             flat, names_dropped = drop_phantom_names(flat)
             ctx.work.words.write_text(
                 json.dumps([{"text": w.text, "start": w.start, "end": w.end, "seg_end": w.seg_end}
@@ -681,12 +687,23 @@ class TranscribeStage:
                 # would have made impossible.
                 hole_spans_unrecovered=unrecovered,
                 # Written at 0 as well, for the same reason as holes_unrecovered above.
-                phantom_names_removed=names_dropped)
+                phantom_names_removed=names_dropped,
+                # Written on every run, 0.0 included: the entry is merged into the file, so a run
+                # that loaded nothing would otherwise keep the load of an earlier one that did.
+                model_load_sec=round(load_s, 3),
+                # Where the worker's time went: reading the wav and the VAD, the decode, the
+                # second read of the holes.
+                vad_sec=wmeta.get("vad_sec"),
+                decode_sec=wmeta.get("decode_sec"),
+                hole_reread_sec=wmeta.get("hole_reread_sec"),
+                # The decoder's own count, before _dehallucinate and the phantom names; the words
+                # that reach words.json are counted by run.json's asr.n_words.
+                worker_n_words=worker_n_words)
             note = (f", {len(holes)} uncovered span(s) re-read (+"
                     f"{wmeta.get('hole_words_recovered', 0)} words)") if holes else ""
             note += phantom_names_note(names_dropped)
             print(f"       {len(flat)} words → {len(sentences)} sentences  "
-                  f"({work_s:.1f}s excl. model load{note})")
+                  f"({work_s:.1f}s work, {load_s:.1f}s model load{note})")
             if unrecovered:
                 print(f"       [warn] {len(unrecovered)} span(s) of speech still have NO words "
                       f"after a second read ({wmeta.get('hole_sec_unrecovered', 0.0):.0f}s total, "
@@ -760,6 +777,11 @@ class TranscribeStage:
                                       # ...and the count a Parakeet pass over this workdir left,
                                       # which would stand beside a transcript no name was removed
                                       # from. Null, not 0: nothing was checked here.
-                                      phantom_names_removed=None)
+                                      phantom_names_removed=None,
+                                      # The Parakeet worker's figures, nulled for the same reason:
+                                      # no worker ran, and a Parakeet pass's numbers would stand
+                                      # beside a whisper transcript.
+                                      model_load_sec=None, vad_sec=None, decode_sec=None,
+                                      hole_reread_sec=None, worker_n_words=None)
         print(f"       {len(flat)} words → {len(sentences)} sentences  "
               f"({work_s:.1f}s excl. model load, {passes} ASR pass(es))")

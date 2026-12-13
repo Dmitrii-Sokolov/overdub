@@ -15,6 +15,7 @@ stage's own figure are read off one clock and the expected numbers are exact:
 
   download, assemble, mux, translate — the whole wall is work, overhead 0.0
   verify — the model load is left out of work_sec and written beside it as model_load_sec
+  transcribe (Parakeet) — the same, for the start of the worker the session hands every video
 """
 
 from __future__ import annotations
@@ -38,13 +39,15 @@ sys.path.insert(0, str(_ROOT))
 sys.path.insert(0, str(_ROOT / "scripts"))
 
 import build_translation                                             # noqa: E402
+from overdub import parakeet as parakeet_mod                         # noqa: E402
 from overdub import runreport, timings                               # noqa: E402
 from overdub.config import Config                                    # noqa: E402
-from overdub.pipeline import Context, run_pipeline                   # noqa: E402
+from overdub.pipeline import Context, Session, run_pipeline          # noqa: E402
 from overdub.stages import assemble as assemble_mod                  # noqa: E402
 from overdub.stages import download as download_mod                  # noqa: E402
 from overdub.stages import mux as mux_mod                            # noqa: E402
 from overdub.stages import verify as verify_mod                      # noqa: E402
+from overdub.stages.transcribe import TranscribeStage                # noqa: E402
 from overdub.stages.translate import TranslateStage                  # noqa: E402
 from overdub.workdir import WorkDir                                  # noqa: E402
 
@@ -187,6 +190,75 @@ def test_verify_with_the_roundtrip_off_overwrites_an_earlier_load_with_zero(monk
     assert stages == {"verify": 1.0}                       # two units, 0.5 s of text work each
     assert detail["verify"] == {"work_sec": 1.0, "model_load_sec": 0.0}
     assert overhead == {"verify": 0.0}
+
+
+# --- transcribe (Parakeet) -----------------------------------------------------
+_SENTENCE = "The first sentence is long enough to stand alone."
+
+
+def _starting_worker(clock: _Clock, *, load: float, decode: float):
+    """A ParakeetWorker stand-in: its constructor is the model load, transcribe the decode."""
+    class _Worker:
+        def __init__(self, python, **kw) -> None:
+            clock.tick(load)
+
+        def transcribe(self, wav):
+            clock.tick(decode)
+            words = [{"text": t, "start": i * 0.4, "end": i * 0.4 + 0.3, "seg_end": False}
+                     for i, t in enumerate(_SENTENCE.split())]
+            return words, {"holes": [], "hole_words_recovered": 0, "vad_blocks": 1,
+                           "vad_speech_sec": 4.0, "vad_sec": 0.5, "decode_sec": 2.0,
+                           "hole_reread_sec": 0.0}
+
+        def close(self) -> None:
+            pass
+    return _Worker
+
+
+def _transcribe_sweep(monkeypatch, clock: _Clock, td: str) -> list[tuple[Context, str]]:
+    """Two videos through the transcribe stage on one session, as the stage-major driver runs a
+    sweep: the first starts the worker (20 s), each decode takes 3 s. → [(ctx, output)]."""
+    monkeypatch.setattr(parakeet_mod, "ParakeetWorker",
+                        _starting_worker(clock, load=20.0, decode=3.0))
+    session = Session()
+    out = []
+    for url in ("https://youtu.be/vid00000001", "https://youtu.be/vid00000002"):
+        cfg = Config(asr_engine="parakeet")
+        cfg.work_root = Path(td)
+        ctx = Context(url=url, cfg=cfg, work=WorkDir.for_url(url, cfg.work_root),
+                      session=session)
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            run_pipeline(ctx, [TranscribeStage()], force=False, only=None, owns_session=False)
+        out.append((ctx, buf.getvalue()))
+    session.clear()
+    return out
+
+
+def test_transcribe_keeps_the_worker_start_out_of_work_and_records_it_beside(monkeypatch,
+                                                                             clock) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        (first, _), (second, _) = _transcribe_sweep(monkeypatch, clock, td)
+        stages1, detail1, overhead1 = _timings(first)
+        stages2, detail2, overhead2 = _timings(second)
+    assert stages1 == {"transcribe": 23.0}
+    assert detail1["transcribe"]["work_sec"] == 3.0
+    assert detail1["transcribe"]["model_load_sec"] == 20.0
+    assert overhead1 == {"transcribe": 20.0}
+    # the second video gets the running worker: no load, and the field is written at 0.0
+    assert stages2 == {"transcribe": 3.0}
+    assert detail2["transcribe"]["work_sec"] == 3.0
+    assert detail2["transcribe"]["model_load_sec"] == 0.0
+    assert overhead2 == {"transcribe": 0.0}
+
+
+def test_the_transcribe_line_prints_the_work_and_the_load_apart(monkeypatch, clock) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        (_, out1), (_, out2) = _transcribe_sweep(monkeypatch, clock, td)
+    line1 = next(ln for ln in out1.splitlines() if "sentences" in ln)
+    line2 = next(ln for ln in out2.splitlines() if "sentences" in ln)
+    assert "(3.0s work, 20.0s model load)" in line1, line1
+    assert "(3.0s work, 0.0s model load)" in line2, line2
 
 
 # --- assemble ------------------------------------------------------------------

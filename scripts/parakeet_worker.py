@@ -310,6 +310,18 @@ def _windows(duration: float) -> list[tuple[float, float]]:
 _vad_model = None
 
 
+def _load_vad():
+    """The Silero VAD model, loaded once per process; None when silero_vad is not installed."""
+    global _vad_model
+    if _vad_model is None:
+        try:
+            from silero_vad import load_silero_vad
+        except ImportError:
+            return None
+        _vad_model = load_silero_vad()
+    return _vad_model
+
+
 def speech_blocks(audio, sr: int = 16000, *, want_segments: bool = False):
     """Contiguous regions worth decoding, or [] when the file has no speech at all.
 
@@ -337,15 +349,15 @@ def speech_blocks(audio, sr: int = 16000, *, want_segments: bool = False):
     single second into the model) and None when the VAD itself is unavailable, which is a
     different thing and must not be silently read as silence.
     """
-    global _vad_model
     try:
         import torch
-        from silero_vad import get_speech_timestamps, load_silero_vad
+        from silero_vad import get_speech_timestamps
     except ImportError:
         return (None, None) if want_segments else None
-    if _vad_model is None:
-        _vad_model = load_silero_vad()
-    stamps = get_speech_timestamps(torch.from_numpy(audio), _vad_model, sampling_rate=sr,
+    vad = _load_vad()
+    if vad is None:
+        return (None, None) if want_segments else None
+    stamps = get_speech_timestamps(torch.from_numpy(audio), vad, sampling_rate=sr,
                                    speech_pad_ms=VAD_PAD_MS,
                                    min_silence_duration_ms=VAD_MIN_SILENCE_MS)
     if not stamps:
@@ -501,9 +513,14 @@ def _fill_holes(model, audio, segments, words: list[dict]) -> tuple[list, int]:
 def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict], dict]:
     import torch
 
+    # Three phase clocks beside wall_sec, which starts after the VAD and so cannot say where the
+    # time of a slow video went: vad_sec (reading the wav and the VAD), decode_sec (the windows
+    # and their stitch), hole_reread_sec (the second read of uncovered speech).
+    t_vad = time.perf_counter()
     audio, duration = _read_wav(wav)
 
     blocks, segments = speech_blocks(audio, want_segments=True) if use_vad else (None, None)
+    vad_sec = round(time.perf_counter() - t_vad, 3)
     vad_state = "off"
     if blocks is not None:
         vad_state = "on"
@@ -515,7 +532,8 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict
                         "chunks": 0, "n_words": 0, "vram_peak_mb": None,
                         "vad": "on", "vad_speech_sec": 0.0, "vad_blocks": 0,
                         "holes": [], "hole_sec": 0.0, "hole_words_recovered": 0,
-                        "holes_unrecovered": [], "hole_sec_unrecovered": 0.0}
+                        "holes_unrecovered": [], "hole_sec_unrecovered": 0.0,
+                        "vad_sec": vad_sec, "decode_sec": 0.0, "hole_reread_sec": 0.0}
     elif use_vad:
         print("       [warn] silero-vad unavailable — decoding without a speech gate; "
               "non-speech stretches may come back as invented words", file=sys.stderr)
@@ -546,8 +564,11 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict
         # allocator makes the next replay read freed memory. Bounding the peak is the CHUNK SIZE's
         # job, and only that: same-sized chunks let the allocator reuse the same blocks anyway.
     words = _stitch(per_window)
+    t_holes = time.perf_counter()
     holes, recovered, still_empty = _fill_holes(model, audio, segments, words)
     wall = time.perf_counter() - t0
+    decode_sec = t_holes - t0
+    hole_reread_sec = wall - decode_sec
 
     meta = {
         "audio_sec": round(duration, 1),
@@ -568,6 +589,9 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict
         "hole_words_recovered": recovered,
         "holes_unrecovered": [[round(a, 1), round(b, 1)] for a, b in still_empty],
         "hole_sec_unrecovered": round(sum(b - a for a, b in still_empty), 1),
+        "vad_sec": vad_sec,
+        "decode_sec": round(decode_sec, 3),
+        "hole_reread_sec": round(hole_reread_sec, 3),
     }
     return words, meta
 
@@ -608,6 +632,10 @@ def serve(attn: str, use_vad: bool, kind: str = "asr") -> int:
         proto.flush()
 
     model = _load_diar() if kind == "diar" else _load_model(attn)
+    if kind != "diar" and use_vad:
+        # Before "ready", so the caller's model-load clock carries the VAD load as well and the
+        # first video's vad_sec is the same kind of figure as every later one's.
+        _load_vad()
     reply({"ready": True})
     for line in sys.stdin:
         line = line.strip()

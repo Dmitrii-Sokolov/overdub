@@ -25,10 +25,13 @@ The failure classes this pins:
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import sys
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 _ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(_ROOT))
@@ -37,7 +40,7 @@ sys.path.insert(0, str(_ROOT / "scripts"))
 import parakeet_worker as pw                                       # noqa: E402
 from overdub.asr import asr_key, asr_key_core                      # noqa: E402
 from overdub.config import Config                                  # noqa: E402
-from overdub.pipeline import Context                               # noqa: E402
+from overdub.pipeline import Context, Session                      # noqa: E402
 from overdub.stages.diarize import DiarizeStage                    # noqa: E402
 from overdub.stages.transcribe import TranscribeStage              # noqa: E402
 from overdub.workdir import WorkDir                                # noqa: E402
@@ -275,6 +278,113 @@ def test_the_stage_collapses_a_repetition_loop() -> None:
         TranscribeStage().run(ctx)
         kept = json.loads(ctx.work.words.read_text(encoding="utf-8"))
         assert len(kept) == 1, kept
+
+
+# --- 5. where the worker's time went --------------------------------------------------
+
+def _detail(ctx: Context) -> dict:
+    return json.loads((ctx.work.root / "timings.json").read_text(
+        encoding="utf-8"))["detail"]["transcribe"]
+
+
+def test_the_stage_records_the_worker_phases_and_its_word_count() -> None:
+    # Six words of a repetition loop: the worker returned six, _dehallucinate keeps one. The
+    # decoder's own count is the six — words.json and run.json carry the one.
+    meta = {"holes": [[10.0, 20.0]], "hole_words_recovered": 0, "vad_blocks": 1,
+            "vad_speech_sec": 12.0, "vad_sec": 0.75, "decode_sec": 4.25,
+            "hole_reread_sec": 1.5}
+    words = [{"text": "seven", "start": float(i), "end": float(i) + 0.5, "seg_end": False}
+             for i in range(6)]
+    with tempfile.TemporaryDirectory() as d:
+        ctx = _ctx(Path(d), _FakeWorker(words, meta))
+        TranscribeStage().run(ctx)
+        detail = _detail(ctx)
+        assert len(json.loads(ctx.work.words.read_text(encoding="utf-8"))) == 1
+    assert detail["vad_sec"] == 0.75, detail
+    assert detail["decode_sec"] == 4.25, detail
+    assert detail["hole_reread_sec"] == 1.5, detail
+    assert detail["worker_n_words"] == 6, detail
+
+
+def test_a_video_without_speech_records_its_vad_time_and_zeros() -> None:
+    meta = {"holes": [], "hole_words_recovered": 0, "vad_blocks": 0, "vad_speech_sec": 0.0,
+            "vad_sec": 0.4, "decode_sec": 0.0, "hole_reread_sec": 0.0}
+    with tempfile.TemporaryDirectory() as d:
+        ctx = _ctx(Path(d), _FakeWorker([], meta))
+        TranscribeStage().run(ctx)
+        detail = _detail(ctx)
+    assert (detail["vad_sec"], detail["decode_sec"], detail["hole_reread_sec"],
+            detail["worker_n_words"]) == (0.4, 0.0, 0.0, 0), detail
+    assert detail["model_load_sec"] == 0.0, detail     # the fake session starts nothing
+
+
+def test_a_whisper_pass_nulls_the_parakeet_figures_an_earlier_pass_left() -> None:
+    # timings.json is merged key by key: without the nulls a whisper transcript would carry the
+    # load, phases and word count of the Parakeet worker that decoded the file before it.
+    words = [{"text": "One.", "start": 0.0, "end": 0.4, "seg_end": True}]
+    meta = {"holes": [], "hole_words_recovered": 0, "vad_blocks": 1, "vad_speech_sec": 1.0,
+            "vad_sec": 0.1, "decode_sec": 0.2, "hole_reread_sec": 0.0}
+    segment = SimpleNamespace(words=[SimpleNamespace(word="One.", start=0.0, end=0.4)])
+    model = SimpleNamespace(transcribe=lambda *a, **kw: ([segment], None))
+    with tempfile.TemporaryDirectory() as d:
+        ctx = _ctx(Path(d), _FakeWorker(words, meta))
+        TranscribeStage().run(ctx)
+        assert _detail(ctx)["worker_n_words"] == 1
+        ctx.cfg = Config(asr_engine="whisper")
+        ctx.cfg.work_root = Path(d)
+        ctx.cfg.transcribe_floor_run_max = 0.0             # the alignment guard is not under test
+        ctx.session = Session()
+        ctx.session.whisper = lambda c, m, *, role: model  # type: ignore[method-assign]
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            TranscribeStage().run(ctx)
+        detail = _detail(ctx)
+    for key in ("model_load_sec", "vad_sec", "decode_sec", "hole_reread_sec", "worker_n_words"):
+        assert key in detail and detail[key] is None, (key, detail)
+
+
+class _Hypothesis:
+    """A NeMo hypothesis as _to_words reads it: word and segment timestamps."""
+
+    def __init__(self, words: list[tuple[str, float, float]]) -> None:
+        self.timestamp = {"word": [{"word": t, "start": s, "end": e} for t, s, e in words],
+                          "segment": []}
+
+
+class _FakeModel:
+    def __init__(self, words: list[tuple[str, float, float]]) -> None:
+        self.words = words
+
+    def transcribe(self, clips, **kw):
+        return [_Hypothesis(self.words)]
+
+
+def _transcribe_one(blocks, segments, words) -> tuple[list[dict], dict]:
+    import numpy as np
+
+    saved = pw._read_wav, pw.speech_blocks
+    pw._read_wav = lambda path: (np.zeros(16000 * 60, dtype="float32"), 60.0)
+    pw.speech_blocks = lambda audio, want_segments=False: (blocks, segments)
+    try:
+        return pw.transcribe_one(_FakeModel(words), Path("source.wav"))
+    finally:
+        pw._read_wav, pw.speech_blocks = saved
+
+
+def test_the_worker_reports_its_three_phases() -> None:
+    # One segment 0-60 s with words only at the start: a hole, so the second read runs too.
+    words, meta = _transcribe_one([(0.0, 60.0)], [(0.0, 60.0)], [("Hello.", 0.0, 0.5)])
+    for key in ("vad_sec", "decode_sec", "hole_reread_sec"):
+        assert isinstance(meta[key], float) and meta[key] >= 0.0, (key, meta)
+    assert meta["holes"], meta                              # the second read did run
+    # wall_sec keeps its meaning: the decode and the second read, the VAD outside it
+    assert abs(meta["decode_sec"] + meta["hole_reread_sec"] - meta["wall_sec"]) < 0.02, meta
+
+
+def test_the_worker_without_speech_reports_vad_time_and_zeros() -> None:
+    words, meta = _transcribe_one([], [], [])
+    assert words == []
+    assert isinstance(meta["vad_sec"], float) and meta["vad_sec"] >= 0.0, meta
+    assert (meta["decode_sec"], meta["hole_reread_sec"]) == (0.0, 0.0), meta
 
 
 if __name__ == "__main__":

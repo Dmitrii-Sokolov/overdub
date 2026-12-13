@@ -113,9 +113,16 @@ def record_stage_detail(work, stage, **fields) -> None:
     Kept apart from `stages` because the two answer different questions and must never be summed
     together. `stages[x]` is the pipeline's wall clock for the whole stage — model load included,
     which is what the run's cost actually was. `detail[x]` is what the stage measured about
-    ITSELF (transcribe: decode time with the load excluded, and how many ASR passes ran), which
-    is what a before/after optimization comparison needs and what the wall clock cannot give:
-    load lands on whichever video happens to be first in the sweep.
+    ITSELF, which is what a before/after optimization comparison needs and what the wall clock
+    cannot give: load lands on whichever video happens to be first in the sweep.
+
+    transcribe's entry, on Parakeet: `work_sec` with the worker's start left out and written beside
+    as `model_load_sec` (the ASR model and the Silero VAD; non-zero only on the video that started
+    the worker, 0.0 on every other), then the worker's own split — `vad_sec` (reading the wav and
+    the VAD), `decode_sec` (the windows and their stitch), `hole_reread_sec` (the second read of
+    uncovered speech; `hole_sec` is the seconds of audio in those holes, not time spent) — and
+    `worker_n_words`, the words the worker returned before `_dehallucinate` and the phantom-name
+    filter. A whisper pass writes those five as null: no worker ran.
 
     One field is common to every stage: `work_sec`, the part of the stage that scales with the
     length of the audio. runreport subtracts it from `stages[x]` to get the stage's overhead, and
