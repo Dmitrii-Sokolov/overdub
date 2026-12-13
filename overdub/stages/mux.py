@@ -257,7 +257,20 @@ def swap_in_original(base: np.ndarray, patches, *, sr=_MIX_SR) -> float:
     return total / sr
 
 
-def mux_args(video, *, dub=None, subs=(), out, dub_mix: str) -> list[str]:
+FALLBACK_ENCODER = ("aac", "192k")
+"""(codec, bitrate) the RU track is encoded with when this ffmpeg lacks the configured encoder:
+the native aac encoder is part of every ffmpeg build."""
+
+
+def encoder_available(name: str) -> bool:
+    """Whether this ffmpeg lists `name` among its encoders (`ffmpeg -encoders`, second column)."""
+    proc = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True,
+                          text=True, encoding="utf-8", errors="replace")
+    return any(line.split()[1:2] == [name] for line in proc.stdout.splitlines())
+
+
+def mux_args(video, *, dub=None, subs=(), out, dub_mix: str,
+             codec: str = "aac", bitrate: str = "192k") -> list[str]:
     """The complete ffmpeg argv for the final MKV, given only the tracks that EXIST.
 
     `dub` is the mixed RU wav or None; `subs` is an ordered sequence of (lang, path) whose
@@ -283,9 +296,14 @@ def mux_args(video, *, dub=None, subs=(), out, dub_mix: str) -> list[str]:
     if dub is not None:
         inputs += ["-i", str(dub)]
         maps += ["-map", f"{idx}:a:0"]
-        # fast coder, not the default twoloop: the encode was 94% of mux (575 of 621 s on a
-        # 2.66 h video, 2026-10-29), fast is 4.8x quicker, and the ear found no difference
-        codecs += ["-c:a:1", "aac", "-aac_coder:a:1", "fast", "-b:a:1", "192k"]
+        codecs += ["-c:a:1", codec]
+        if codec == "aac":
+            # fast coder, not the default twoloop: the encode was 94% of mux (575 of 621 s on a
+            # 2.66 h video, 2026-10-29), fast is 4.8x quicker, and the ear found no difference
+            codecs += ["-aac_coder:a:1", "fast"]
+        else:
+            codecs += ["-application:a:1", "audio"]        # libopus: music-and-speech tuning
+        codecs += ["-b:a:1", bitrate]
         meta += ["-metadata:s:a:1", "language=rus",
                  "-metadata:s:a:1", f"title=Russian dub ({dub_mix})"]
         disp += ["-disposition:a:0", "0", "-disposition:a:1", "default"]
@@ -632,6 +650,11 @@ class MuxStage:
         else:
             man = {}
             fingerprint = None
+        codec, bitrate = cfg.dub_codec, cfg.dub_bitrate
+        if tracks["dub"] and codec != "aac" and not encoder_available(codec):
+            codec, bitrate = FALLBACK_ENCODER
+            print(f"       [warn] mux: ffmpeg has no {cfg.dub_codec} encoder — the RU track is "
+                  f"encoded {codec} {bitrate} instead", file=sys.stderr)
 
         dub48 = w.root / "_mix_dub48.wav"
         orig48 = w.root / "_mix_orig48.wav"
@@ -723,8 +746,8 @@ class MuxStage:
 
             tmp = w.output.with_suffix(".mkv.tmp")
             argv = mux_args(video, dub=(mix_wav if tracks["dub"] else None),
-                            subs=subs, out=tmp, dub_mix=cfg.dub_mix)
-            # the AAC encode is single-threaded and nearly all of this stage's wall clock, so it
+                            subs=subs, out=tmp, dub_mix=cfg.dub_mix, codec=codec, bitrate=bitrate)
+            # the dub's encode is single-threaded and nearly all of this stage's wall clock, so it
             # goes to the P-cores rather than wherever the scheduler happens to put it
             proc = subprocess.Popen(argv)
             try:
@@ -749,6 +772,11 @@ class MuxStage:
                           # track, and run.json reads it to mark a dub-less export for triage —
                           # the export name is unchanged, so this stamp is the only record
                           "tracks": tracks,
+                          # The encoder and bitrate the RU track was actually encoded with, after
+                          # the fallback for a missing encoder; None when no dub was mixed.
+                          # done() does not read them: a new codec reaches an export via --force.
+                          "dub_codec": codec if tracks["dub"] else None,
+                          "dub_bitrate": bitrate if tracks["dub"] else None,
                           "dub_gain_db": (round(20 * float(np.log10(gain)), 2)
                                           if tracks["dub"] else None),
                           # What the gain was computed from, and what kept the RU track off the

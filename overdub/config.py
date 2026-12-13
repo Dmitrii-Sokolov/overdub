@@ -6,6 +6,9 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+DUB_CODECS = ("aac", "libopus")
+"""The encoders mux knows how to drive for the RU track; Config.load refuses any other."""
+
 
 @dataclass
 class Config:
@@ -25,7 +28,7 @@ class Config:
                                      # that has never been measured above 3.
     mux_concurrency: int = 4         # videos muxed at once — the stage-major mux sweep and the
                                      # drain's background muxes (1 = serial). Each mux is one
-                                     # single-threaded AAC encode pinned to the P-cores, so several
+                                     # single-threaded dub encode pinned to the P-cores, so several
                                      # fit beside each other; the bound that bites first is RAM — a
                                      # mux holds ~3.8 GiB per hour of video at its peak (2.92 GiB
                                      # measured on a 46.6-min video, 2026-10-30) — and the scheduler
@@ -266,6 +269,14 @@ class Config:
                                      # forces a resynthesis. Auto-skipped when the cutoff is
                                      # not comfortably below Nyquist — a 24 kHz track has
                                      # nothing up there to cut (see assemble.effective_lowpass).
+    dub_codec: str = "aac"           # encoder of the RU track in the MKV, one of DUB_CODECS:
+                                     # "aac" runs with `-aac_coder fast` (4.8x quicker than the
+                                     # default twoloop, no audible difference at 192k, 2026-10-30);
+                                     # "libopus" runs with `-application audio` in its default
+                                     # VBR. An encoder this ffmpeg lacks falls back to aac at 192k
+                                     # with a [warn], and the mux stamp names what was used. A
+                                     # change reaches a shipped export only through --force.
+    dub_bitrate: str = "192k"        # the RU track's bitrate, as ffmpeg's -b:a takes it
     demucs_python: Path = Path(".venv-demucs/Scripts/python.exe")  # bed mode only
     separate_chunk_sec: int = 3600   # 0 = never chunk. htdemucs allocates its OUTPUT tensor for
                                      # all FOUR stems over the whole track even under
@@ -357,4 +368,7 @@ class Config:
                 continue
             current = getattr(cfg, key)
             setattr(cfg, key, Path(value) if isinstance(current, Path) else value)
+        if cfg.dub_codec not in DUB_CODECS:
+            raise ValueError(f"dub_codec must be one of {', '.join(DUB_CODECS)}, "
+                             f"not {cfg.dub_codec!r}")
         return cfg
