@@ -190,6 +190,80 @@ different mechanism and is not covered by the list.
 `9V6tWC4CdFQ` window holds both sides of the threshold: one name at 0.08 s per word and the one
 at 0.187 s. The `PrSf7IOYu-I` window is the period that sits on the name.
 
+### `MIN_SENT_CHARS` on Silero — `min-sent-chars-silero` (OVD-28)
+
+`MIN_SENT_CHARS = 15` (`stages/transcribe.py`, `_merge_short`) was calibrated on the retired F5
+engine. The question is whether a sentence shorter than that breaks on Silero when it reaches the
+engine alone; the answer is an ear verdict on rendered pairs.
+
+**Material, rendered 2026-12-13** by `scripts/min_sent_chars_probe.py` (its docstring is the
+runbook: what it selects, how the neighbour is picked, what it skips):
+
+    .venv-asr\Scripts\python.exe -X utf8 scripts\min_sent_chars_probe.py
+
+into `work-exp/min-sent-chars/`: `<id>_<sid>_alone.wav` (the short's `text_tts` alone) and
+`<id>_<sid>_merged.wav` (joined with its neighbour in timeline order), Silero `v5_5_ru`, voice
+`eugene`, plain text, both versions in one process; `sample.json` beside them holds both texts
+and both durations. A candidate is a render unit (`build_units`, shipped grouping) of one
+sentence with `src_en` under 15 chars and a non-empty `text_tts`, from the workdirs whose
+`translation.json` was written on or after 2026-07-26: **1782 such units on 2026-12-13**, i.e.
+the threshold leaves a short sentence to the engine whenever `_merge_short` declined the merge
+(a pause over `MERGE_GAP_MAX`, a speaker change). The sample takes each `text_tts` once, cycles
+through EN lengths 1-14 and caps a video at 3: 42 pairs from 25 videos, no render error. Several
+shorts are not short utterances but sentences cut mid-phrase ("The", "What I", "I jump in the"),
+so the sample mixes two classes: a short that is complete on its own and a fragment of a longer
+sentence.
+
+The sample (`side` names the neighbour the merged version joins):
+
+| video | sid | EN len | `src_en` | `text_tts` | side |
+|---|---|---|---|---|---|
+| `xAfdSak2fs8` | 334 | 1 | I | Я | prev 333 |
+| `4G8Ov9ZN6Rs` | 1973 | 2 | Uh | Эм | prev 1972 |
+| `6yQEA18C-XI` | 189 | 2 | Um | Эм. | prev 188 |
+| `EGiY_Q5mu64` | 1333 | 2 | Um | Э. | prev 1332 |
+| `GDN3mPqJdvo` | 2855 | 2 | Um | Э-э. | prev 2854 |
+| `L_Guz73e6fw` | 1036 | 3 | The | Кривая | prev 1035 |
+| `WLBsUarvWTw` | 1937 | 3 | And | И | prev 1936 |
+| `bIEivGo2Ybw` | 2209 | 3 | Oh. | О. | next 2210 |
+| `cOehASNva8A` | 2 | 3 | No! | Нет! | prev 1 |
+| `69mQPj-c77M` | 229 | 4 | 1-0. | один:ноль. | next 230 |
+| `bIEivGo2Ybw` | 1955 | 4 | Hmm. | Хм. | prev 1954 |
+| `ul0WwD1Jjac` | 120 | 4 | Yes! | Да! | prev 119 |
+| `4G8Ov9ZN6Rs` | 2771 | 5 | Yeah. | Да. | prev 2770 |
+| `5epxvUlBRgs` | 632 | 5 | Yeah. | Ага. | next 633 |
+| `x4hLyM_aGhM` | 3580 | 5 | Okay. | Окей. | next 3581 |
+| `C7307qRmlMI` | 0 | 6 | Hello. | Привет. | next 1 |
+| `FV3079hBPnU` | 469 | 6 | Still? | Всё ещё? | prev 468 |
+| `_xbGK_5wlfs` | 607 | 6 | What I | Что я | next 608 |
+| `FGCP2F_7rQk` | 895 | 7 | cherry. | вишня. | next 896 |
+| `krXjSmyLUC0` | 1316 | 7 | Orange. | Оранжевый. | next 1317 |
+| `x4hLyM_aGhM` | 1873 | 7 | Really? | Серьёзно? | next 1874 |
+| `EGiY_Q5mu64` | 2112 | 8 | Uh Okay. | Э, ладно. | prev 2111 |
+| `Y_ZHGak4U-o` | 1567 | 8 | I think. | Кажется. | prev 1566 |
+| `krXjSmyLUC0` | 2030 | 8 | I guess. | Наверное. | prev 2029 |
+| `4G8Ov9ZN6Rs` | 3248 | 9 | Um, okay. | Эм, ладно. | prev 3247 |
+| `GDN3mPqJdvo` | 3066 | 9 | Maybe I'm | Может, я | prev 3065 |
+| `Y_ZHGak4U-o` | 234 | 9 | Um, okay. | Так, ладно. | next 235 |
+| `5t1vTLU7s40` | 777 | 10 | something. | чего-то ещё. | next 778 |
+| `E4PHFnvMzFc` | 1789 | 10 | Hell yeah. | Вот это да. | prev 1788 |
+| `dORGO8kTc4U` | 666 | 10 | Thank you. | Спасибо. | next 667 |
+| `GDN3mPqJdvo` | 2586 | 11 | I will what | Передам, что | prev 2585 |
+| `dkITChVXii0` | 294 | 11 | GP10 sound? | Звук джи-пи десять? | next 295 |
+| `nVA0ASqbBhY` | 913 | 11 | Okay. So... | Ладно. Так... | next 914 |
+| `5epxvUlBRgs` | 1050 | 12 | Right. Okay. | Верно. Так. | prev 1049 |
+| `dORGO8kTc4U` | 1550 | 12 | Um You know? | Знаете? | next 1551 |
+| `x4hLyM_aGhM` | 2816 | 12 | That's neat. | Классно. | next 2817 |
+| `FGCP2F_7rQk` | 818 | 13 | I jump in the | Я прыгаю в | prev 817 |
+| `dORGO8kTc4U` | 898 | 13 | Look at that. | Смотрите-ка. | prev 897 |
+| `krXjSmyLUC0` | 470 | 13 | Yes, it does. | Да, делает. | next 471 |
+| `EGiY_Q5mu64` | 1908 | 14 | Text mesh pro. | текстмешпро. | next 1909 |
+| `P03bQlczlK0` | 225 | 14 | run by itself. | работало само по себе. | next 226 |
+| `bIEivGo2Ybw` | 3037 | 14 | Mail settings. | Настройки почты. | prev 3036 |
+
+`work/` and `work-exp/` are consumables: a later run over a changed corpus selects a different
+sample, so this table, not `sample.json`, is the record of what was heard.
+
 ## Diarization and multi-speaker
 
 ### Multi-speaker dubbing — closed 2026-10-28 (DECISIONS 2026-10-27, 2026-10-28)
