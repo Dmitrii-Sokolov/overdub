@@ -1133,6 +1133,28 @@ on a cleaned workdir whose sidecar names no duration, so `video_sec` stays what 
 Run with the real ffprobe over the 11 workdirs that hold `output.mkv` and neither source, it
 lands within 0.5 s of the sidecar's whole-second `duration` in 11 of 11.
 
+### Dub loudness against the original — `dub-track-polish` (OVD-90)
+
+**Measured 2026-12-13**, integrated loudness of `output.mkv` a:0 (original) and a:1 (RU dub,
+`dub_mix = bed`) by ffmpeg `ebur128` (`-map 0:a:N -af ebur128 -f null -`, the summary's `I:`).
+Every workdir was copied out of `work/` into a scratch work root and re-muxed there with
+`--only mux --force` on the mux of `next` at 26a2507 (RMS alignment, ±6 dB cap, 0.99 peak guard),
+`clean_after_mux = false`; the re-muxed a:0/a:1 read the same to 0.1 LU as the shipped copies.
+The three named first were picked off the shipped exports' a:1 − a:0 alone, out of 15 small
+workdirs that still hold every mux input: one with almost no gap, one with a large gap and an
+uncapped gain, one whose stamp shows the ±6 dB cap. The other two were the first sample.
+
+| video | a:0 LUFS | a:1 LUFS | a:1 − a:0 | `dub_gain_db` (RMS) |
+|---|---|---|---|---|
+| `EwJFSZE2kws` | −19.9 | −20.2 | −0.3 | 1.68 |
+| `6h89MMlbuWM` | −17.0 | −20.4 | −3.4 | 3.69 |
+| `_f_rtbW_uFM` | −14.0 | −19.1 | −5.1 | 6.0 (cap) |
+| `kEJYLAhejfs` | −17.8 | −19.2 | −1.4 | 3.94 |
+| `Bkwa6d1YzVw` | −19.1 | −19.0 | +0.1 | 3.13 |
+
+Over the 12 small shipped exports scanned for the pick (same day), a:1 − a:0 ran from −5.1 to
+−0.1 LU; the dub was never the louder track by more than 0.1 LU in any of the 15.
+
 ## Triage and reporting
 
 ### `needs_triage` — `needs-triage-recalibration` (OVD-6)
