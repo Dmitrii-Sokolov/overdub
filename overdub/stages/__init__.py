@@ -57,3 +57,23 @@ def transcribe_only_stages(cfg: Config) -> list[Stage]:
     a single expression.
     """
     return [DownloadStage(audio_only=True), TranscribeStage(), DiarizeStage(keep_dub=True)]
+
+
+def subs_only_stages(cfg: Config, *, force: bool = False) -> list[Stage]:
+    """The --subs-only list: the run after the translate seam that ships the original audio with
+    both subtitle tracks and no dub, as the intended result rather than a degradation.
+
+    translate only checks that translation.json is there; assemble writes the two srt tracks off
+    the translation's source timings and nothing else; mux ships the container without a dub.
+    separate, synthesize and verify are left out, and so are the stages before the seam: the
+    seam cannot be crossed in one call, so download and transcribe are route B's steps 1-2.
+
+    `force` reaches mux alone, through its constructor, and the caller runs this list with
+    force off. Forcing the whole list would run translate's body, which raises on any video
+    with speech and, where it did not, would overwrite the seam's wall in timings.json; assemble
+    in this mode runs on every call anyway.
+
+    Like transcribe_only_stages, the mode lives in the stage constructors, so the list and the
+    behaviour of its stages cannot drift apart. `cfg` is unused, for the same symmetry.
+    """
+    return [TranslateStage(), AssembleStage(subs_only=True), MuxStage(subs_only=True, force=force)]

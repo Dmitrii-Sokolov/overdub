@@ -62,9 +62,17 @@ accept the smaller picture. A probe with no answer on either side skips the chec
 raises the same refusal (smaller_picture_refusal), so a rebuild stops before the GPU stages, and
 shipped_unchanged does not skip such a workdir, so every later run stops there again.
 
+SUBTITLES ONLY (MuxStage(subs_only=True), the --subs-only run). The container carries the
+original audio and the two subtitle tracks and never a dub: dub_ru.wav, the bed and the manifest
+are neither muxed nor read by done(), so a leftover dub neither re-muxes the export nor reaches
+it. The stamp records `tracks.dub` false, and nothing is cleaned. Such a run writes over no export
+but its own: an output.mkv whose stamp does not say it shipped without a dub is refused
+(subs_only_refusal), cleaned after mux or not.
+
 The refusals, in the order run() raises them, all before anything is written: no ffmpeg; an
-unknown dub_mix; no dub_ru.wav where output.mkv is the only copy of the dub; no source.mkv; a
-source.mkv smaller than output.mkv; bed mode with no bed; a dub with no manifest; a silent dub.
+unknown dub_mix; --subs-only over an export that is not a dub-less one; no dub_ru.wav where
+output.mkv is the only copy of the dub; no source.mkv; a source.mkv smaller than output.mkv; bed
+mode with no bed; a dub with no manifest; a silent dub.
 """
 
 from __future__ import annotations
@@ -417,6 +425,23 @@ def smaller_picture_refusal(work, url: str) -> str | None:
             f"and run the same command")
 
 
+def subs_only_refusal(work, url: str) -> str | None:
+    """Why a --subs-only run must not write over this workdir's output.mkv, or None when it may.
+
+    It may when there is no output.mkv, or when the stamp of the mux that wrote it says it
+    shipped without a dub — a second --subs-only run over its own export. Every other export is
+    refused: one whose stamp says it carries a dub, cleaned after mux or not, and one with no
+    readable stamp, which may be either. A shipped dub is never replaced by a dub-less export.
+    assemble raises this before writing its srt tracks, mux before writing anything."""
+    if not work.output.exists() or (shipped_tracks(work) or {}).get("dub") is False:
+        return None
+    return (f"{work.output.name} carries a dub (or its mux stamp does not say it shipped without "
+            f"one) — --subs-only refuses to replace it with a dub-less container; "
+            f"{work.output.name} is left as it was. To ship this video with subtitles only, "
+            f"delete {work.output.name} (and, if the workdir was cleaned after mux, fetch the "
+            f"source again with `-m overdub {url} --only download`), then run the same command")
+
+
 def shipped_tracks(work) -> dict | None:
     """The `tracks` stamp of the mux that wrote output.mkv: which optional tracks that container
     carries. None when there is no output.mkv or its report holds no stamp (written before
@@ -511,9 +536,25 @@ def shipped_unchanged(work) -> str | None:
 class MuxStage:
     name = "mux"
 
+    def __init__(self, *, subs_only: bool = False, force: bool = False) -> None:
+        # subs_only: ship the original audio and the subtitle tracks, never a dub, whatever
+        # dub_ru.wav and the manifest left on disk say. force: re-mux in that mode even when the
+        # container is current — the --subs-only list runs with the pipeline's force off.
+        self.subs_only = subs_only
+        self.force = force
+
+    def tracks(self, work) -> dict[str, bool]:
+        """The optional tracks this mux carries: those on disk, without the dub in --subs-only."""
+        tracks = tracks_on_disk(work)
+        if self.subs_only:
+            tracks["dub"] = False
+        return tracks
+
     def done(self, ctx: Context) -> bool:
         if not ctx.work.output.exists():
             return False
+        if self.subs_only:
+            return not self.force and self._subs_only_current(ctx.work)
         try:                                               # make-style freshness: a re-assembled
             for dep in (ctx.work.dub_audio, ctx.work.source_bed,    # dub, a new bed or a
                         ctx.work.en_srt, ctx.work.ru_srt):          # rewritten srt re-muxes
@@ -563,6 +604,31 @@ class MuxStage:
             return False
         return True
 
+    def _subs_only_current(self, work) -> bool:
+        """--subs-only: output.mkv is a dub-less export of the subtitle tracks on disk now.
+
+        The dub, the bed and the manifest are not read: this mode ships none of them, so a
+        leftover dub_ru.wav must neither re-mux the container on every run nor count as a track
+        it carries. An export that carries a dub, or has no readable stamp, is not current, and
+        run() refuses it (subs_only_refusal)."""
+        tracks = shipped_tracks(work)
+        if tracks is None or tracks.get("dub") is not False:
+            return False
+        try:
+            for dep in (work.en_srt, work.ru_srt):
+                if dep.exists() and dep.stat().st_mtime > work.output.stat().st_mtime:
+                    print(f"       [info] mux: {dep.name} newer than output.mkv — re-muxing",
+                          file=sys.stderr)
+                    return False
+        except OSError:
+            return False
+        gained = gained_tracks(tracks, self.tracks(work))
+        if gained:
+            print(f"       [info] mux: {', '.join(gained)} now present — re-muxing",
+                  file=sys.stderr)
+            return False
+        return True
+
     def run(self, ctx: Context) -> None:
         cfg = ctx.cfg
         t0 = time.perf_counter()
@@ -573,7 +639,12 @@ class MuxStage:
         video = w.source_video
         if cfg.dub_mix not in ("replace", "duck", "bed"):
             raise ValueError(f"unknown dub_mix: {cfg.dub_mix!r}")
-        tracks = tracks_on_disk(w)
+        tracks = self.tracks(w)
+        refusal = subs_only_refusal(w, ctx.url) if self.subs_only else None
+        if refusal:
+            # ahead of the check below, whose exception for a dub deleted by hand beside its
+            # manifest would let a dub-less export replace a dubbed one this mode never removed
+            raise RuntimeError(refusal)
         if not tracks["dub"]:
             # Degrading here would not lose a track, it would DESTROY one: the container about
             # to be replaced is the only place the dub still exists. Raised before anything is
@@ -619,7 +690,8 @@ class MuxStage:
         subs = [(lang, p) for lang, p in (("eng", w.en_srt), ("rus", w.ru_srt)) if p.exists()]
         missing = [name for name, present in (("dub_ru.wav", tracks["dub"]),
                                               ("en.srt", tracks["en_srt"]),
-                                              ("ru.srt", tracks["ru_srt"])) if not present]
+                                              ("ru.srt", tracks["ru_srt"]))
+                   if not present and not (self.subs_only and name == "dub_ru.wav")]
         if missing:
             print(f"       [warn] mux: DEGRADED — {', '.join(missing)} missing; the MKV ships "
                   f"without {'those tracks' if len(missing) > 1 else 'that track'}",
@@ -769,8 +841,10 @@ class MuxStage:
             rep = report.load(w.report)
             rep["mux"] = {"dub_mix": cfg.dub_mix, "synth_key": man.get("synth_key"),
                           # what the container ACTUALLY carries. done() re-muxes on a gained
-                          # track, and run.json reads it to mark a dub-less export for triage —
-                          # the export name is unchanged, so this stamp is the only record
+                          # track, and run.json reads it to list the tracks a dub-less export
+                          # lacks in `degraded` — the export name is unchanged, so this stamp is
+                          # the only record. A --subs-only export lacks its dub by design, and
+                          # run.json leaves `no_dub` out for it (assemble.subs_only)
                           "tracks": tracks,
                           # The encoder and bitrate the RU track was actually encoded with, after
                           # the fallback for a missing encoder; None when no dub was mixed.
@@ -823,7 +897,8 @@ class MuxStage:
         if pass_sec:
             print(f"       {len(pass_patches)} span(s) / {pass_sec:.1f}s of uncovered speech play "
                   f"the ENGLISH original instead of the bed")
-        shipped = "dub_mix=" + cfg.dub_mix if tracks["dub"] else "NO DUB"
+        shipped = ("dub_mix=" + cfg.dub_mix if tracks["dub"]
+                   else "subtitles only" if self.subs_only else "NO DUB")
         print(f"       → {w.output.name} ({shipped}, subs: "
               f"{'+'.join(lang for lang, _ in subs) or 'none'})")
         # LAST, after the container and its stamp are both in place: until then every one of

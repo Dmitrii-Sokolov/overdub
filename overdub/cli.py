@@ -18,7 +18,7 @@ from . import queueview, repair, runreport, timings
 from .config import Config
 from .pipeline import (Context, RetranslatePending, STOP_NAME, Session, StopRequested, check_stop,
                        run_pipeline)
-from .stages import all_stages, transcribe_only_stages
+from .stages import all_stages, subs_only_stages, transcribe_only_stages
 from .stages.download import _SINGLE_VIDEO_ARGV, _tool_exe
 from .stages.mux import shipped_unchanged
 from .transcript_md import write_transcript
@@ -56,6 +56,13 @@ def main(argv: list[str] | None = None) -> None:
                         "composable with --only. With --force this also re-runs the "
                         "transcribe, not just the fetch — except on a video that already has a "
                         "translation.json, which fails instead: a re-decode would cost its dub.")
+    p.add_argument("--subs-only", action="store_true",
+                   help="the run after the translate seam that ships the original audio with "
+                        "EN and RU subtitles and NO dub: translate only checks translation.json, "
+                        "assemble writes the two srt tracks, mux ships the container; separate, "
+                        "synthesize and verify are skipped. For this one call only — the next run "
+                        "without it builds the dub. Refuses to replace an export that carries a "
+                        "dub. Not composable with --only")
     args = p.parse_args(argv)
     if sum(x is not None for x in (args.url, args.batch, args.transcribe_file)) != 1:
         p.error("give exactly one of: URL, --batch FILE or --transcribe-file PATH")
@@ -68,7 +75,7 @@ def main(argv: list[str] | None = None) -> None:
         # honor. --video-major needs no entry here — its own "--batch only" check fires first.
         for flag, name in ((args.force, "--force"), (args.only, "--only"),
                            (args.transcribe_only, "--transcribe-only"),
-                           (args.repair_asr, "--repair-asr")):
+                           (args.repair_asr, "--repair-asr"), (args.subs_only, "--subs-only")):
             if flag:
                 p.error(f"{name} does not apply to --transcribe-file (it runs no stages)")
         if not args.transcribe_file.is_file():   # before any side effect, like the queue check
@@ -79,6 +86,16 @@ def main(argv: list[str] | None = None) -> None:
         p.error("--only does not apply to --transcribe-only (it IS a stage list: download, "
                 "transcribe, diarize — and its download is audio-only, which --only cannot "
                 "express)")
+    if args.subs_only:
+        # A stage list of its own, like --transcribe-only, and one whose assemble and mux run in
+        # a mode no --only list can ask for. --repair-asr and --transcribe-file have their own
+        # checks, which fire first.
+        if args.only:
+            p.error("--only does not apply to --subs-only (it IS a stage list: translate, "
+                    "assemble, mux — with assemble and mux in a mode --only cannot express)")
+        if args.transcribe_only:
+            p.error("--transcribe-only and --subs-only are two different runs: the transcript "
+                    "pass before the translate seam, the subtitle-only export after it")
 
     # usage errors before any side effects. Erroring rather than ignoring matches the --only
     # typo validation below: a silent no-op at 2am is the failure mode this repo prevents.
@@ -89,7 +106,8 @@ def main(argv: list[str] | None = None) -> None:
     else:
         for flag, name in ((args.force, "--force"), (args.only, "--only"),
                            (args.video_major, "--video-major"),
-                           (args.transcribe_only, "--transcribe-only")):
+                           (args.transcribe_only, "--transcribe-only"),
+                           (args.subs_only, "--subs-only")):
             if flag:
                 p.error(f"{name} does not apply to --repair-asr (repair runs no stages)")
         if args.repair_asr != "auto":
@@ -141,12 +159,14 @@ def main(argv: list[str] | None = None) -> None:
         order = "video-major" if args.video_major else "stage-major"
         with _run_window(cfg, [video_id(u) for u in urls], order) as skipped:
             code = run(urls, cfg, force=args.force, only=only,
-                       transcribe_only=args.transcribe_only, skipped=skipped)
+                       transcribe_only=args.transcribe_only, skipped=skipped,
+                       subs_only=args.subs_only)
         sys.exit(code)
     with _run_window(cfg, [video_id(args.url)], "single") as skipped:
         try:
             _run_one(args.url, cfg, force=args.force, only=only,
-                     transcribe_only=args.transcribe_only, skipped=skipped)
+                     transcribe_only=args.transcribe_only, skipped=skipped,
+                     subs_only=args.subs_only)
         except StopRequested as e:
             print(f"[stop] STOP file honored — halted {e}; re-run the same command to resume")
             sys.exit(3)
@@ -220,13 +240,21 @@ def _run_window(cfg, ids, order):
 
 
 def _shipped_skip(work: WorkDir, *, force: bool, only: set[str] | None,
-                  transcribe_only: bool) -> str | None:
+                  transcribe_only: bool, subs_only: bool = False) -> str | None:
     """Why a PLANNED run leaves this video alone, or None when it runs. Planned is the whole
-    pipeline with nothing forced: --only, --force and the transcript pass each ask for specific
-    work and get the stage gates as they are."""
-    if force or only is not None or transcribe_only:
+    pipeline with nothing forced: --only, --force, the transcript pass and the subtitle-only run
+    each ask for specific work and get the stage gates as they are."""
+    if force or only is not None or transcribe_only or subs_only:
         return None
     return shipped_unchanged(work)
+
+
+def _stages_for(cfg: Config, *, transcribe_only: bool, subs_only: bool, force: bool):
+    """(stages, force to run them with) for one invocation's mode. --subs-only hands its force
+    to its own mux and runs the list with force off (subs_only_stages)."""
+    if subs_only:
+        return subs_only_stages(cfg, force=force), False
+    return (transcribe_only_stages(cfg) if transcribe_only else all_stages(cfg)), force
 
 
 def _finish_shipped(ctx: Context, export) -> str:
@@ -240,13 +268,15 @@ def _finish_shipped(ctx: Context, export) -> str:
 
 
 def _run_one(url: str, cfg: Config, *, force: bool, only: set[str] | None,
-             transcribe_only: bool = False, skipped: set[str] | None = None) -> str | None:
+             transcribe_only: bool = False, skipped: set[str] | None = None,
+             subs_only: bool = False) -> str | None:
     """Run one video. `skipped` receives its id when it is skipped as already shipped: the
     return value alone does not tell a skip from a run, and the run window and the batch sweep
     both leave such a video out."""
     work = WorkDir.for_url(url, cfg.work_root)
     ctx = Context(url=url, cfg=cfg, work=work)
-    skip = _shipped_skip(work, force=force, only=only, transcribe_only=transcribe_only)
+    skip = _shipped_skip(work, force=force, only=only, transcribe_only=transcribe_only,
+                         subs_only=subs_only)
     if skip:
         # the one line this run prints for the video: no stage is asked, no rollup is rebuilt
         print(f"[skip] {work.root.name}  {skip}")
@@ -258,8 +288,9 @@ def _run_one(url: str, cfg: Config, *, force: bool, only: set[str] | None,
     refusal = _forced_transcript_refusal(work) if transcribe_only and force else None
     if refusal:
         raise ForcedTranscriptRefused(refusal)
-    run_pipeline(ctx, transcribe_only_stages(cfg) if transcribe_only else all_stages(cfg),
-                 force=force, only=only)
+    stages, run_force = _stages_for(cfg, transcribe_only=transcribe_only, subs_only=subs_only,
+                                    force=force)
+    run_pipeline(ctx, stages, force=run_force, only=only)
     _rollup_and_print(work, cfg)
     return _finalize_transcript(ctx) if transcribe_only else _export_output(ctx)
 
@@ -605,7 +636,7 @@ def _finalize_transcript(ctx: Context) -> str:
 
 def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
                            only: set[str] | None, transcribe_only: bool = False,
-                           skipped: set[str] | None = None) -> int:
+                           skipped: set[str] | None = None, subs_only: bool = False) -> int:
     """Videos outer, stages inner — the pre-2026-07-19 order, kept behind --video-major.
 
     Every video reloads every model, which is why it is no longer the default. (The ~72 s/video
@@ -630,7 +661,7 @@ def _run_batch_video_major(urls: list[str], cfg: Config, *, force: bool,
         print(f"\n=== [{i}/{len(urls)}] {vid}  {url}")
         try:
             name = _run_one(url, cfg, force=force, only=only, transcribe_only=transcribe_only,
-                            skipped=skipped)
+                            skipped=skipped, subs_only=subs_only)
             results.append((vid, "ok  ", name or "(no output.mkv)"))
         except StopRequested as e:                  # from run_pipeline, between stages —
             results.append((vid, "stop", str(e)))   # MUST precede `except Exception`
@@ -814,7 +845,8 @@ def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool, only: se
 
 def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
                            only: set[str] | None, transcribe_only: bool = False,
-                           stages=None, finalize=None, skipped: set[str] | None = None) -> int:
+                           stages=None, finalize=None, skipped: set[str] | None = None,
+                           subs_only: bool = False) -> int:
     """Stages outer, videos inner — the default. Each model loads ONCE PER BATCH instead
     of once per video, because a model's lifetime is one stage sweep (pipeline.Session).
 
@@ -826,8 +858,11 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
     `skipped` is the run window's set of videos skipped as already shipped; this driver fills it.
     """
     skipped = set() if skipped is None else skipped
-    stages = ((transcribe_only_stages(cfg) if transcribe_only else all_stages(cfg))
-              if stages is None else stages)
+    # --subs-only moves its force into its own mux (_stages_for); every use of `force` below is
+    # then the force the stages run with
+    mode_stages, force = _stages_for(cfg, transcribe_only=transcribe_only, subs_only=subs_only,
+                                     force=force)
+    stages = mode_stages if stages is None else stages
     finalize = ((_finalize_transcript if transcribe_only else _export_output)
                 if finalize is None else finalize)
     session = Session()                              # one cache for the whole batch; cleared
@@ -838,7 +873,8 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
             for u in urls]
     refused: set[str] = set()
     for j in jobs:
-        skip = _shipped_skip(j.ctx.work, force=force, only=only, transcribe_only=transcribe_only)
+        skip = _shipped_skip(j.ctx.work, force=force, only=only, transcribe_only=transcribe_only,
+                             subs_only=subs_only)
         if skip:                                     # out of every sweep, the prefetch included:
             print(f"[skip] {j.vid}  {skip}")         # its download gate reads as not done
             j.status = "skip"
@@ -1015,6 +1051,9 @@ def _summarize(results: list[tuple[str, str, str]], not_run: list[str], halted: 
         no_speech = queueview.no_speech_line(runs)
         if no_speech:
             print(no_speech)
+        subs_only = queueview.subs_only_line(runs)
+        if subs_only:
+            print(subs_only)
     # A held video outranks a stop for the reason a FAIL does: 3 means "nothing needs eyes, resume
     # later", and a re-run alone does not move a held video.
     return 1 if fails or held else (3 if halted else 0)

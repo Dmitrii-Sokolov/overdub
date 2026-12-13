@@ -232,7 +232,7 @@ def test_a_video_with_a_draft_is_drained_and_one_without_stays_pending() -> None
         q, c = _setup(tmp)
         _full_draft(_work(tmp, VIDS[0]), 3)
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (seen.append(work.root.name), (True, "tail"))[1]
+        drain.drain_one = lambda url, work, stages, config, **_: (seen.append(work.root.name), (True, "tail"))[1]
         try:
             code, out = _run(q, c)
         finally:
@@ -260,7 +260,7 @@ def test_a_retranslate_in_flight_is_pending_and_never_drained_on_the_text_it_rep
         _draft(w, json.dumps([{"id": i, "text_ru": "Привет."} for i in range(3)]))
         os.utime(w.root / "translation.draft.json", (base + 300, base + 300))
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (seen.append(work.root.name), (True, "tail"))[1]
+        drain.drain_one = lambda url, work, stages, config, **_: (seen.append(work.root.name), (True, "tail"))[1]
         try:
             code, out = _run(q, c)
             assert seen == [] and "0 drained, 0 failed, 2 pending" in out and code == 0
@@ -279,7 +279,7 @@ def test_a_failed_drain_is_reported_and_never_silently_dropped() -> None:
         for v in VIDS:
             _full_draft(_work(tmp, v), 3)
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (False, "pipeline exit 1: boom")
+        drain.drain_one = lambda url, work, stages, config, **_: (False, "pipeline exit 1: boom")
         try:
             code, out = _run(q, c)
         finally:
@@ -298,7 +298,7 @@ def test_a_STOP_is_observed_and_not_consumed() -> None:
         _draft(_work(tmp, VIDS[0]), json.dumps([{"id": 0, "text_ru": "Привет."}]))
         (tmp / "work" / STOP_NAME).write_text("", encoding="utf-8")
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (True, "tail")
+        drain.drain_one = lambda url, work, stages, config, **_: (True, "tail")
         try:
             code, out = _run(q, c)
         finally:
@@ -321,7 +321,7 @@ def _stop_during_a_wait(*, mux_width: int, ram) -> tuple[list, int, str, bool]:
             _full_draft(_work(tmp, v), 3)
         stop = tmp / "work" / STOP_NAME
         real_one, real_ram = drain.drain_one, host.available_ram
-        drain.drain_one = lambda url, work, stages, config: (seen.append(work.root.name), (True, "tail"))[1]
+        drain.drain_one = lambda url, work, stages, config, **_: (seen.append(work.root.name), (True, "tail"))[1]
         host.available_ram = ram
         _HeldMuxes.on_wait = lambda: stop.write_text("", encoding="utf-8")
         try:
@@ -365,7 +365,7 @@ def test_a_tail_halted_by_STOP_stops_the_drain_and_is_not_a_failure() -> None:
         for v in VIDS:
             _full_draft(_work(tmp, v), 3)
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (seen.append(work.root.name),
+        drain.drain_one = lambda url, work, stages, config, **_: (seen.append(work.root.name),
                                                      (None, "tail halted by STOP"))[1]
         try:
             code, out = _run(q, c)
@@ -424,7 +424,7 @@ def test_drain_one_announces_the_tail_only_once_it_starts() -> None:
 
 
 def _drain_one_calls(draft_at: float | None, *, done: bool = False, build_exit: int = 0,
-                     n: int = 3) -> tuple[bool | None, str, list[str]]:
+                     n: int = 3, subs_only: bool = False) -> tuple[bool | None, str, list[str]]:
     """drain_one over a workdir whose `n`-sentence transcript is stamped t=100 and whose CURRENT
     translation.json t=200, with the draft at `draft_at` (None: no draft) and optionally its
     translate.done. Returns (ok, detail, the children it started: "build" / "tail")."""
@@ -451,7 +451,8 @@ def _drain_one_calls(draft_at: float | None, *, done: bool = False, build_exit: 
         real = drain._run
         drain._run = run
         try:
-            ok, detail = drain.drain_one(URLS[0], w, ["synthesize"], tmp / "overdub.toml")
+            ok, detail = drain.drain_one(URLS[0], w, ["synthesize"], tmp / "overdub.toml",
+                                         subs_only=subs_only)
         finally:
             drain._run = real
         return ok, detail, calls
@@ -657,7 +658,7 @@ def test_a_no_speech_video_translated_on_an_earlier_run_is_drained_without_a_dra
         os.utime(w.translation, (base + 200, base + 200))
         _full_draft(_work(tmp, VIDS[1]), 3)
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (seen.append(work.root.name), (True, "tail"))[1]
+        drain.drain_one = lambda url, work, stages, config, **_: (seen.append(work.root.name), (True, "tail"))[1]
         try:
             code, out = _run(q, c)
         finally:
@@ -748,7 +749,7 @@ def _watch(q: Path, c: Path, *deadlines: str, clock: _Clock, tail=None,
            pool=_FakeMuxes) -> tuple[int, str]:
     """The drain over queue `q` on a fake clock, polling every 10 s, with `tail` for drain_one."""
     real = drain.drain_one
-    drain.drain_one = tail or (lambda url, work, stages, config: (True, "tail"))
+    drain.drain_one = tail or (lambda url, work, stages, config, **_: (True, "tail"))
     try:
         return _main(["--queue", str(q), "--config", str(c), "--poll", "10", *deadlines],
                      pool=pool, clock=clock)
@@ -770,7 +771,7 @@ def test_a_video_that_becomes_ready_inside_another_videos_tail_is_drained() -> N
             _unmarked(early)
             _full_draft(_work(tmp, VIDS[1]), 3)
 
-            def tail(url, work, stages, config):
+            def tail(url, work, stages, config, **_):
                 seen.append(work.root.name)
                 if work.root.name == VIDS[1]:
                     clock.now += 500                       # the tail outlasts the deadline,
@@ -801,7 +802,7 @@ def test_a_deadline_that_fires_gets_one_more_pass_and_the_loop_ends_only_on_an_e
                 if clk.now > 100 and not late.translate_done.exists():
                     _done(late)
 
-            def tail(url, work, stages, config):
+            def tail(url, work, stages, config, **_):
                 seen.append(work.root.name)
                 if work.root.name == VIDS[1]:
                     _done(early)
@@ -829,7 +830,7 @@ def test_idle_time_is_counted_from_the_last_activity_not_from_the_start() -> Non
             if clk.now >= 150 and not late.translate_done.exists():
                 _done(late)
 
-        def tail(url, work, stages, config):
+        def tail(url, work, stages, config, **_):
             if work.root.name == VIDS[0]:
                 clock.now += 80
             return True, "tail"
@@ -978,7 +979,7 @@ def test_url_drains_one_video_with_no_queue_file() -> None:
         for v in VIDS:
             _full_draft(_work(tmp, v), 3)
         real_one, real_reader = drain.drain_one, drain._read_queue
-        drain.drain_one = lambda url, work, stages, config: (seen.append(url), (True, "tail"))[1]
+        drain.drain_one = lambda url, work, stages, config, **_: (seen.append(url), (True, "tail"))[1]
         drain._read_queue = _no_queue_reader
         try:
             code, out = _main(["--url", URLS[1], "--config", str(c),
@@ -1005,7 +1006,7 @@ def test_two_spellings_of_one_video_are_drained_once() -> None:
         for v in VIDS:
             _full_draft(_work(tmp, v), 3)
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (seen.append(url), (True, "tail"))[1]
+        drain.drain_one = lambda url, work, stages, config, **_: (seen.append(url), (True, "tail"))[1]
         try:
             code, out = _run(q, c)
         finally:
@@ -1068,6 +1069,62 @@ def test_a_background_mux_child_is_given_the_config() -> None:
     assert "--config" not in got[1]
 
 
+# --- --subs-only --------------------------------------------------------------
+def test_subs_only_children_run_the_build_and_one_subs_only_run_and_no_tail() -> None:
+    # Without the flag on its children a video drained with --subs-only would get a dub. The flag
+    # cannot ride on an --only list, so the build is followed by no tail child and the background
+    # child is the video's whole `--subs-only` run; the shipped skip is not asked either.
+    argvs: list = []
+    pools: list = []
+
+    class Pool(_FakeMuxes):
+        def start(self, url: str, need: int) -> None:
+            pools.append((self.subs_only, need))
+            super().start(url, need)
+
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        q, c = _setup(tmp)
+        _full_draft(_work(tmp, VIDS[0]), 3)
+        real_run, real_shipped = drain._run, drain.mux_stage.shipped_unchanged
+        drain._run = lambda argv: (argvs.append(argv), (0, ""))[1]
+        drain.mux_stage.shipped_unchanged = lambda work: "would have been skipped"
+        try:
+            code, out = _run(q, c, "--subs-only", pool=Pool)
+        finally:
+            drain._run, drain.mux_stage.shipped_unchanged = real_run, real_shipped
+    assert code == 0, out
+    assert len(argvs) == 1 and "build_translation.py" in " ".join(argvs[0])   # the build alone
+    assert pools == [(True, 0)]
+    assert "[skip]" not in out and "subs-only run started in the background" in out
+
+
+def test_drain_one_with_subs_only_runs_the_build_and_nothing_after_it() -> None:
+    ok, detail, calls = _drain_one_calls(draft_at=150, done=True, subs_only=True)
+    assert ok is True and detail == "built"
+    assert calls == ["build"]
+
+
+def test_a_subs_only_background_child_runs_the_subs_only_mode() -> None:
+    got: list = []
+
+    class Popen:
+        def __init__(self, argv, **kw):
+            got.append(argv)
+
+    real = drain.subprocess.Popen
+    drain.subprocess.Popen = Popen
+    try:
+        pool = drain.MuxPool(width=1, admits=_admits(10), config=Path("C:/x/exp.toml"),
+                             subs_only=True)
+        pool.start(URLS[0], 0)
+        pool.running[URLS[0]][1].close()
+    finally:
+        drain.subprocess.Popen = real
+    assert got[0][got[0].index("--config") + 1] == str(Path("C:/x/exp.toml"))
+    assert got[0][-1] == "--subs-only" and "--only" not in got[0]
+
+
 # --- mux in the background ----------------------------------------------------
 def test_the_tail_stops_before_mux_and_mux_runs_in_the_background() -> None:
     # mux needs no GPU, so it is split off the serial tail; the tail must still run every OTHER
@@ -1079,7 +1136,7 @@ def test_the_tail_stops_before_mux_and_mux_runs_in_the_background() -> None:
         for v in VIDS:
             _full_draft(_work(tmp, v), 3)
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (got.append(list(stages)), (True, "tail"))[1]
+        drain.drain_one = lambda url, work, stages, config, **_: (got.append(list(stages)), (True, "tail"))[1]
         try:
             code, out = _run(q, c)
         finally:
@@ -1096,7 +1153,7 @@ def test_a_failed_background_mux_is_a_failed_video() -> None:
         q, c = _setup(tmp)
         _full_draft(_work(tmp, VIDS[0]), 3)
         real = drain.drain_one
-        drain.drain_one = lambda url, work, stages, config: (True, "tail")
+        drain.drain_one = lambda url, work, stages, config, **_: (True, "tail")
         _FakeMuxes.result = (False, "mux exit 1: encoder died")
         try:
             code, out = _run(q, c)

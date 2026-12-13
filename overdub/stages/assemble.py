@@ -23,6 +23,12 @@ video whose translate or synthesize died still yields a container instead of not
 line is missing vs INCONSISTENT: a non-contiguous id set, units that do not cover the ids and
 a sample-rate mismatch still raise — they mean the artifacts disagree, and shipping a
 confidently wrong dub is worse than shipping none.
+
+SUBTITLES ONLY (AssembleStage(subs_only=True), the --subs-only run). The same two source-timed
+tracks as the no-synthesis exit, but as the intended result: stamped `assemble.subs_only`, not
+`degraded`, and written whatever dub_ru.wav or manifest is on disk, neither of which is read. An
+empty translation still takes the no-speech exit above. Over an export that is not dub-less it
+raises mux's refusal before writing anything.
 """
 
 from __future__ import annotations
@@ -42,7 +48,7 @@ from .. import report, timings
 from ..pipeline import Context
 from ..tts import engine_sample_rate
 from ..workdir import TRANSLATION_FINGERPRINT, replace_retry, translation_fingerprint
-from .mux import shipped_tracks
+from .mux import shipped_tracks, subs_only_refusal
 from .synthesize import units_of
 
 _BROKEN = 1.8   # combined compression factor at/above which a unit is "candidate broken"
@@ -336,10 +342,43 @@ def _degraded(ctx: Context, reason: str, en_rows, ru_rows) -> None:
           f"wrote {' + '.join(wrote) or 'nothing'}", file=sys.stderr)
 
 
+def _subs_only(ctx: Context, segs) -> None:
+    """--subs-only: write both srt tracks off the translation's SOURCE timings, build no dub, stamp
+    the mode. The intended result of that run, not a degradation, so nothing here warns.
+
+    dub_ru.wav and the manifest are not read: ru.srt is source-timed like the degraded track,
+    because the export carries no dub whose placement a cue could follow. The stamp REPLACES the
+    previous assemble block for the reason _degraded's does, and one reason more: a kept
+    units_key and fingerprint would let the next ordinary run skip assemble over these
+    source-timed tracks and let mux vouch for them as the dub's."""
+    w = ctx.work
+    en = source_timed_rows(turn_marked(segs, "src_en"), "src_en")
+    ru = source_timed_rows(turn_marked(segs, "text_ru"), "text_ru")
+    wrote: list[str] = []
+    if en:
+        _write_srt(w.en_srt, en)
+        wrote.append("en.srt")
+    if ru:
+        _write_srt(w.ru_srt, ru)
+        wrote.append("ru.srt")
+    rep = report.load(w.report)
+    rep["assemble"] = {"subs_only": True, "wrote": wrote}
+    report.save(w.report, rep)
+    print(f"       subtitles only — no dub built; wrote {' + '.join(wrote) or 'nothing'}")
+
+
 class AssembleStage:
     name = "assemble"
 
+    def __init__(self, *, subs_only: bool = False) -> None:
+        # subs_only: the --subs-only run's mode — the two srt tracks and nothing else (_subs_only)
+        self.subs_only = subs_only
+
     def done(self, ctx: Context) -> bool:
+        if self.subs_only:
+            # Every call: writing two srt files is cheap, _write_srt leaves an identical file
+            # untouched, and the dub-keyed gate below would skip this pass over a leftover dub.
+            return False
         # The dub is the gate, so a DEGRADED run never sticks: the stage re-runs on every
         # resume and does the real work the moment translation.json / the manifest appear.
         # Cheap by construction — _write_srt leaves an identical file untouched.
@@ -395,10 +434,18 @@ class AssembleStage:
         # The two degraded exits come BEFORE the ffmpeg check on purpose: neither builds audio,
         # so neither needs the tool, and demanding it would turn a missing translation into an
         # environment error naming the wrong cause.
+        if self.subs_only:
+            # Before any write: mux would refuse this export after the tracks were rewritten and
+            # the stamp of a shipped dub replaced.
+            refusal = subs_only_refusal(ctx.work, ctx.url)
+            if refusal:
+                raise RuntimeError(refusal)
         segs = _load_json(ctx.work.translation)
         if not isinstance(segs, list) or not segs:
             en = source_timed_rows(turn_marked(_load_json(ctx.work.sentences), "text"), "text")
             return _degraded(ctx, "no_translation" if en else "no_transcript", en, None)
+        if self.subs_only:
+            return _subs_only(ctx, segs)
         if not ctx.work.seg_manifest.exists():
             return _degraded(ctx, "no_synthesis",
                              source_timed_rows(turn_marked(segs, "src_en"), "src_en"),

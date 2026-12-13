@@ -59,6 +59,12 @@ Run it in the background right after the Workflow call, from the repo root:
 
 `--url` drains that one video and reads no queue file.
 
+`--subs-only` drains every video into a container with the original audio and both subtitle
+tracks and no dub: the build as above, then the video's whole `-m overdub <url> --subs-only` run
+in the background in place of the mux, and no tail. Without it the children would build the dub.
+The shipped skip is not asked in this mode: `--subs-only` is not a planned run, and its child
+refuses an export that carries a dub.
+
 It REPLACES the separate sweep and the per-video build loop in the route-B runbook: draining a
 video runs both, in the right order, so the two cannot race on that video's timings.json.
 """
@@ -191,7 +197,7 @@ def _last_line(out: str) -> str:
 
 
 def drain_one(url: str, work: WorkDir, tail_stages: list[str],
-              config: Path) -> tuple[bool | None, str]:
+              config: Path, *, subs_only: bool = False) -> tuple[bool | None, str]:
     """Build this video's translation, then run its pipeline up to (not including) mux.
 
     The build runs whenever it can: it re-derives `text_tts` with the normalizer and dictionary as
@@ -210,7 +216,12 @@ def drain_one(url: str, work: WorkDir, tail_stages: list[str],
     Both children get the drain's own `config` (absolute: they run from the repo root), or they
     would read the root overdub.toml and work in its work_root instead of the one being watched.
 
-    `ok` is None when a STOP halted the video: neither drained nor failed, the resume owes it."""
+    `ok` is None when a STOP halted the video: neither drained nor failed, the resume owes it.
+
+    `subs_only`: the build and nothing after it. The video's whole --subs-only run is the one
+    background child (MuxPool with subs_only), because the flag cannot ride on an --only list
+    and that run has no GPU stage to serialize. Nor is the shipped skip asked: --subs-only is
+    not a planned run, and over a shipped dub its child refuses loudly instead."""
     py = sys.executable
     buildable = unsettled(work.root / "translation.draft.json", work.translate_done) is None
     if buildable or not translation_stands(work):
@@ -218,6 +229,8 @@ def drain_one(url: str, work: WorkDir, tail_stages: list[str],
                           str(work.root), "--config", str(config)])
         if code != 0:
             return False, f"build failed: {_last_line(out)}"
+    if subs_only:
+        return True, "built"
     # AFTER the build, which rewrites translation.json every time: what decides is whether the
     # text it wrote is still the text the shipped dub speaks. The tail child cannot decide it —
     # it runs with --only, and --only keeps the stage gates, which on a workdir cleaned after mux
@@ -243,10 +256,13 @@ def drain_one(url: str, work: WorkDir, tail_stages: list[str],
 class MuxPool:
     """Background `-m overdub <url> --only mux` children, at most `width` at once, admitted by
     `admits` — host.ram_admission's rule, the one the stage-major mux sweep uses too. Each child
-    reads `config` when one is given, as the drain's tail children do."""
+    reads `config` when one is given, as the drain's tail children do. With `subs_only` each
+    child is `-m overdub <url> --subs-only` instead: the video's whole subtitle-only run."""
 
-    def __init__(self, width: int, admits, config: Path | None = None):
+    def __init__(self, width: int, admits, config: Path | None = None, *,
+                 subs_only: bool = False):
         self.width, self.admits, self.config = max(1, width), admits, config
+        self.subs_only = subs_only
         self.running: dict[str, tuple[subprocess.Popen, object, int]] = {}
 
     def fits(self, need: int) -> bool:
@@ -266,8 +282,9 @@ class MuxPool:
         # unbuffered, so the child's stdout and stderr land in the log in the order they were
         # written and the last line of a failure is its exception, not a flushed progress line
         config = ["--config", str(self.config)] if self.config is not None else []
+        mode = ["--subs-only"] if self.subs_only else ["--only", "mux"]
         proc = subprocess.Popen([sys.executable, "-X", "utf8", "-u", "-m", "overdub", url,
-                                 *config, "--only", "mux"],
+                                 *config, *mode],
                                 cwd=str(_ROOT), stdout=log, stderr=subprocess.STDOUT)
         self.running[url] = (proc, log, need)
 
@@ -305,6 +322,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
                         "drain stops waiting, drains what is ready and exits "
                         "(default: %(default).0f)")
     p.add_argument("--poll", type=float, default=_POLL_S)
+    p.add_argument("--subs-only", action="store_true",
+                   help="drain every video as `-m overdub <url> --subs-only`: the build, then a "
+                        "background run that ships the original audio with both subtitle tracks "
+                        "and no dub — no synthesize, separate or verify")
     return p.parse_args(argv)
 
 
@@ -339,7 +360,8 @@ def main(argv: list[str] | None = None) -> int:
     done: dict[str, str] = {}
     failed: dict[str, str] = {}
     tail_stages = [st.name for st in all_stages(cfg) if st.name != "mux"]
-    muxes = MuxPool(int(getattr(cfg, "mux_concurrency", 1) or 1), host.ram_admission(), config)
+    muxes = MuxPool(int(getattr(cfg, "mux_concurrency", 1) or 1), host.ram_admission(), config,
+                    subs_only=args.subs_only)
 
     halted: list[str] = []                                # a child that honored a STOP, if any
 
@@ -384,12 +406,13 @@ def main(argv: list[str] | None = None) -> int:
             # the tail runs BESIDE the background muxes, and its separate is the biggest single
             # allocation in the pipeline: a long previous mux plus this separate can exceed RAM,
             # which on Windows pages instead of failing — a slow night with no error in it
-            tail_need = tail_ram_need(u, w, cfg)
+            # a --subs-only drain runs no tail: no separate, nothing to wait for
+            tail_need = 0 if args.subs_only else tail_ram_need(u, w, cfg)
             while not muxes.fits_beside(tail_need):
                 settle_muxes(block=True)
             if stopping():
                 break
-            ok, detail = drain_one(u, w, tail_stages, config)
+            ok, detail = drain_one(u, w, tail_stages, config, subs_only=args.subs_only)
             if ok is None:
                 halted.append(u)
                 print(f"[stop] {vid}  {detail}")
@@ -397,19 +420,21 @@ def main(argv: list[str] | None = None) -> int:
             if not ok:
                 failed[u] = detail
                 print(f"[FAIL] {vid}  {detail}")
-            elif mux_stage.shipped_unchanged(w):
+            elif not args.subs_only and mux_stage.shipped_unchanged(w):
                 # drain_one ran no tail for it, and there is no mux to start either: the dub in
                 # output.mkv is the dub of this translation. Counted as drained.
                 done[u] = detail
                 print(f"[skip] {vid}  {detail}")
             else:
-                need = mux_stage.ram_need(w)
+                # a dub-less mux holds none of the audio arrays ram_need counts
+                need = 0 if args.subs_only else mux_stage.ram_need(w)
                 while not muxes.fits(need):
                     settle_muxes(block=True)
                 if stopping():
                     break
                 muxes.start(u, need)
-                print(f"[drain] {vid} tail done — mux started in the background "
+                what = "subs-only run" if args.subs_only else "tail done — mux"
+                print(f"[drain] {vid} {what} started in the background "
                       f"({len(muxes.running)} running)")
             progressed = True
         if stopping():
