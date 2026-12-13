@@ -124,6 +124,24 @@ def picture_stream(probe: dict) -> int | None:
     return None
 
 
+def picture_duration(probe: dict, n: int) -> float | None:
+    """Length of video stream n: its own duration, else its Matroska DURATION tag, else the
+    container's. The container is as long as its longest track, and a dub can outlast the
+    picture, so a grid laid over the container's length would seek past the last frame."""
+    s = [s for s in probe.get("streams", []) if s.get("codec_type") == "video"][n]
+    own = _float(s.get("duration"))
+    if own:
+        return own
+    tag = next((v for k, v in (s.get("tags") or {}).items() if k.upper() == "DURATION"), None)
+    if tag:
+        try:
+            h, m, sec = tag.split(":")
+            return int(h) * 3600 + int(m) * 60 + float(sec)
+        except ValueError:
+            pass
+    return _float((probe.get("format") or {}).get("duration"))
+
+
 def _probe(ffprobe: str, video: Path) -> dict:
     r = subprocess.run([ffprobe, "-v", "error", "-print_format", "json", "-show_streams",
                         "-show_format", str(video)],
@@ -170,7 +188,7 @@ def run(video: Path, out_dir: Path) -> list[dict]:
     stream = picture_stream(probe)
     rows: list[dict] = []
     if stream is not None:
-        duration = _float((probe.get("format") or {}).get("duration"))
+        duration = picture_duration(probe, stream)
         cands = _scene_candidates(ffmpeg, video, stream)
         for n, (t, score) in enumerate(select_frames(cands, duration), 1):
             name = file_name(n, t)

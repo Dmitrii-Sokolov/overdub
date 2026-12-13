@@ -125,6 +125,20 @@ def test_cover_art_is_not_a_picture_stream() -> None:
     assert frames.picture_stream(probe) == 1
 
 
+def test_the_grid_spans_the_picture_not_a_longer_dub() -> None:
+    probe = {"streams": [{"codec_type": "video", "tags": {"DURATION": "00:09:06.280000000"}},
+                         {"codec_type": "audio", "tags": {"DURATION": "00:12:00.000000000"}}],
+             "format": {"duration": "720.0"}}
+    assert frames.picture_duration(probe, 0) == 546.28
+
+
+def test_a_stream_duration_wins_and_the_container_is_the_last_resort() -> None:
+    assert frames.picture_duration({"streams": [{"codec_type": "video", "duration": "61.5"}],
+                                    "format": {"duration": "90"}}, 0) == 61.5
+    assert frames.picture_duration({"streams": [{"codec_type": "video"}],
+                                    "format": {"duration": "90"}}, 0) == 90.0
+
+
 # --- main with a stubbed ffprobe ---------------------------------------------------------------
 
 def _run_main(probe: dict | None, missing: str | None = None) -> tuple[int, list, Path | None]:
