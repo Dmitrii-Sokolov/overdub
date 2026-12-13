@@ -64,7 +64,9 @@ class VerifyStage:
             man = json.loads(ctx.work.seg_manifest.read_text(encoding="utf-8"))
             # absent stamp counts as mismatch: a legacy report must re-verify ONCE (writing
             # the stamp), or the transition itself becomes the silent-staleness hole.
-            # units_key catches SAME-synth_key resynthesis (--force) — content, not config.
+            # units_key catches a SAME-synth_key resynthesis only where a unit's ids, text_tts,
+            # sample count or voice changed — it does not hash the audio, so a render of the
+            # same text to the same length keeps it and only --force re-verifies that.
             if (marker.get("synth_key") != man.get("synth_key")
                     or marker.get("units_key") != man.get("units_key")):
                 print("       [info] verify: manifest synth/units key changed — re-verifying",

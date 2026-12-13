@@ -457,9 +457,10 @@ class SynthesizeStage:
     def _write_manifest(ctx, cfg, key, sr, out, *, complete: bool, text: str) -> tuple[int, int]:
         n_flag = sum(1 for e in out if e.get("flag"))
         n_retried = sum(1 for e in out if (e.get("attempts") or 0) > 1)
-        # units_key: content fingerprint of what was actually rendered — a SAME-synth_key
-        # resynthesis (e.g. --force) still changes it, so the downstream self-heal gates
-        # (verify/assemble) can never skip over refreshed wavs
+        # units_key: fingerprint of each unit's ids, text_tts, sample count and voice — not of
+        # its audio. A SAME-synth_key resynthesis (e.g. --force) that renders the same text in
+        # the same voice to the same length keeps it, so the verify/assemble gates still read
+        # as done over the refreshed wavs; only --force on those stages runs them again.
         uk = hashlib.sha1(json.dumps(
             [(e["ids"], e.get("text_tts"), e.get("samples"), e.get("voice")) for e in out],
             ensure_ascii=False).encode("utf-8")).hexdigest()[:12]

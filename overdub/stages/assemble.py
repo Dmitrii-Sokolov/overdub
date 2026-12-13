@@ -356,7 +356,10 @@ class AssembleStage:
             stamp = rep.get("assemble") or {}
             man = json.loads(ctx.work.seg_manifest.read_text(encoding="utf-8"))
             # absent stamp counts as mismatch — a legacy report re-assembles ONCE and gains
-            # the stamp; units_key catches same-synth_key (--force) resynthesis
+            # the stamp; units_key catches a same-synth_key (--force) resynthesis only where a
+            # unit's ids, text_tts, sample count or voice changed — it does not hash the audio,
+            # so a render of the same text to the same length keeps it and only --force
+            # re-assembles over those wavs
             # lowpass joins the gate because it is the one audio knob that lands HERE, not in
             # synth: without it a cutoff change would leave the old dub in place under a
             # matching synth_key. Absent from a legacy stamp reads as None, which equals the
