@@ -1044,6 +1044,66 @@ both stand under 1.2% `length_short`.
 was on that earlier loop; the shipped one has no cold figure. The drain pays it once per video it
 builds.
 
+### Lines from another video's draft — `cross-video-contamination` (OVD-89)
+
+**The mechanism, established 2026-12-13** from the session transcripts of the 2026-10-28 wave
+(`wf_55037280-2a7`, 20 per-video translators; times UTC, an hour behind the card's local times).
+The prompt of the day asked a translator to split a write above ~400 sentences into batches of
+~200 and did not say where the batches go. All 20 put them into the session's scratchpad
+(`%TEMP%\claude\<project>\<session>\scratchpad`), which every sub-agent of a session shares, and 18
+of them under a name another agent of the wave also wrote (`p1.json`…, `b1.json`…). A `Write` over
+a file another agent had written went through ("has been updated successfully"). Then each merged
+`p1..pN` into its draft:
+
+- `Wo95ob_s_NI` wrote `p1` at 20:46:54; `XCLODgdCmKA` wrote its `p1` at 20:49:07; `Wo95ob_s_NI`
+  merged at 20:50:51, and its ids 0-199 are `XCLODgdCmKA`'s.
+- `rYXeQbTuVl0` wrote `p1` and `p2` at 20:47:16 and 20:48:21; `XCLODgdCmKA` wrote its own at
+  20:49:07 and 20:50:56; `rYXeQbTuVl0` merged at 20:51:24, and its ids 0-399 are `XCLODgdCmKA`'s.
+  Its edit of its own `p3` at 20:50:02 had failed with "File has been modified since read", and it
+  merged anyway.
+- Both merges passed the agents' own check (count, contiguity, `src` on every record): a foreign
+  batch carries the right ids. The build then took them for the same reason.
+- `XCLODgdCmKA`'s merge check at 20:59:37 found 1225 records with gaps; it moved its parts into a
+  private subfolder and wrote the overwritten ones again, so its own draft is clean. The folder
+  listing it took at 20:59:57 shows at least six such private folders of other agents.
+
+Ruled out: carryover between chunks (neither victim has `translate/`), two agents on one id (the
+three ids are distinct), and a race in the build or the drain (the foreign lines are already in
+the agent's own draft, which the build only reads).
+
+**What reached the two drafts**, 2026-12-13: each draft's Russian against every wave video's
+English (length correlation per 15-line block) and against the other drafts (same id, equal line).
+
+| video | lines | not its own | where they came from |
+|---|---|---|---|
+| `Wo95ob_s_NI` | 770 | ids 0-604 (605) | 0-199 `XCLODgdCmKA`, 200-399 `aR20FWCCjAs`, 400-459 `bc6uFV9CJGg`, 460-504 equal only to `rYXeQbTuVl0`'s, 505-604 equal to no draft on disk |
+| `rYXeQbTuVl0` | 749 | ids 0-559 (560) | 0-399 `XCLODgdCmKA`, 400-459 `bc6uFV9CJGg`, 460-504 as above, 505-559 equal to no draft on disk |
+
+The lines no draft holds are batches whose writers later wrote their own part again, as
+`XCLODgdCmKA` did. This settles the question the OVD-40 entry leaves open: `aR20FWCCjAs` and
+`bc6uFV9CJGg` are sources, not copies. The grooming counts (206, 405) were the `XCLODgdCmKA` lines
+alone, and `length_short` sees 175 and 141 of the foreign lines.
+
+**How often**, 2026-12-13, over every translate wave in this project's transcripts (73 waves,
+2026-07-28 to 2026-12-07): 134 translators wrote into the shared scratchpad, and 12 waves had a
+file name there written by two or more of their agents — all 12 between 2026-10-22 and 2026-10-31,
+none earlier. The transcripts do not show why agents began to use the scratchpad then. On disk the
+damage is the two drafts above: of 733 `translation.json` with 50 lines or more (5835 full 50-line
+blocks), three have a block whose `text_ru` lengths correlate with their `src_en` lengths under 0.5
+— these two (12 and 11 blocks) and `cc5l66FwpQ4` (6 blocks, ids 350-699), which is no other
+video's text but its own one id late: the Russian at id N translates id N+1 (draft of 2026-08-04).
+
+**The guard.** The cause was the prompt, so the prompts now send every batch into the agent's own
+draft or chunk file and forbid the scratchpad. That still rests on the agent, so the build checks
+the result: every record carries `en`, the first three words of the English it translates, and a
+draft whose echoes do not start their own English is refused from 3 lines that are also 1% of the
+video. The echo travels with the line it was written beside, so a batch filed under the wrong
+video brings the wrong video's words, and a shift like `cc5l66FwpQ4`'s is refused too. Three words
+rather than the sentence: the whole English would double what an agent writes, and the chunk budget
+was set by the 64000-token output limit. Not measured yet: how often a translator miscopies its
+echo, on a live wave. A guard that needs no agent at all exists in the numbers above — the block
+length correlation flagged these three videos and nothing else in the corpus — and is not built.
+
 ## Pronunciation and TTS input
 
 ### Dotted tokens, ranges after a unit, decades — `normalize-polish` (OVD-29)
