@@ -13,14 +13,17 @@ unit's sentences in translation.json; over-run = max(0, raw_sec - slot_sec). Hol
 or of the corpus = sum of holes / sum of speech.
 
 A unit whose audio never reached the dub (`assemble_flag` assemble_error or missing_audio,
-`placed_sec` 0) and a unit with nothing to say (every sentence's `text_tts` empty, an empty wav
-placed at 0 s with no flag) say nothing about the fit: they are left out of every figure and
-counted on lines of their own with the speech they cover. The corpus line pools the remaining
-units; the p10/p50/p90 after it are taken over the per-video medians of raw/slot (medians of
-different videos are never averaged). A workdir that cannot be read consistently is skipped and
-counted by reason: no translation.json; a translation.json other than the one assemble read
-(its fingerprint differs from `assemble.translation_sha256`, or, on a stamp without that key,
-the file is newer than ru.srt); ids that differ from the report's; a unit with no raw or slot
+`placed_sec` 0) and a unit with nothing to say (`raw_sec` 0 with no such flag: synthesize wrote
+an empty wav for an empty text) say nothing about the fit: they are left out of every figure and
+counted on lines of their own with the speech they cover. Emptiness is read off the render, not
+off translation.json, so a render of another text cannot move a unit between the two. The corpus
+line pools the remaining units; the p10/p50/p90 after it are taken over the per-video medians of
+raw/slot (medians of different videos are never averaged). A workdir that cannot be read
+consistently is skipped and counted by reason: no translation.json; a translation.json other
+than the one assemble read (its fingerprint differs from `assemble.translation_sha256`, or, on a
+stamp without that key, the file is newer than ru.srt); units rendered from another translation
+than the one assemble read (`assemble.manifest_translation_sha256` set and different from
+`assemble.translation_sha256`); ids that differ from the report's; a unit with no raw or slot
 before the last; rows of one group that disagree. The last line checks the grouping against the
 report's own stamps: units with speed_factor > 1 against `assemble.n_sped`, units with
 stretch_factor < 1 against `assemble.n_stretched`, both counted over the units with audio.
@@ -40,6 +43,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from overdub.stages.assemble import ASSEMBLED_AGAINST  # noqa: E402
 from overdub.workdir import TRANSLATION_FINGERPRINT, translation_fingerprint  # noqa: E402
 
 _UNIT_KEYS = ("speed_factor", "slot_sec", "raw_sec", "placed_sec", "stretch_factor",
@@ -74,6 +78,9 @@ def _check_translation(assemble: dict, translation: list, tr_path: Path) -> None
     if stamped is not None:
         if stamped != translation_fingerprint(translation):
             raise Skip("translation.json differs from the one assemble read")
+        rendered = assemble.get(ASSEMBLED_AGAINST)
+        if rendered is not None and rendered != stamped:
+            raise Skip("units rendered from another translation than assemble read")
         return
     srt = tr_path.parent / "ru.srt"
     if not srt.is_file():
@@ -94,7 +101,6 @@ def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], lis
     if not rows:
         raise Skip("no segments")
     spans = {s["id"]: s["end"] - s["start"] for s in translation}
-    silent = {s["id"] for s in translation if not (s.get("text_tts") or "").strip()}
     if set(spans) != {r["id"] for r in rows}:
         raise Skip("ids differ from translation.json")
     groups: dict[int, list[dict]] = {}
@@ -110,7 +116,7 @@ def _units(report: dict, translation: list) -> tuple[list[dict], list[dict], lis
             raise Skip("rows of one group disagree")
         vals["speech"] = sum(spans[r["id"]] for r in g)
         vals["lost"] = vals["assemble_flag"] in _LOST
-        vals["empty"] = all(r["id"] in silent for r in g)
+        vals["empty"] = not vals["lost"] and vals["raw_sec"] == 0
         units.append(vals)
     voiced = [u for u in units if not u["lost"]]
     sped = sum(1 for u in voiced if (u["speed_factor"] or 0) > 1.0)
@@ -210,7 +216,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"left out, audio never placed ({'/'.join(_LOST)}): {len(lost_units)} units in "
           f"{lost_videos} videos, {sum(u['speech'] for u in lost_units):.1f} s speech, "
           f"{sum(max(0.0, u['raw_sec'] - u['slot_sec']) for u in lost_units):.1f} s over-run")
-    print(f"left out, nothing to say (every sentence's text_tts empty): {len(empty_units)} units "
+    print(f"left out, nothing to say (raw_sec 0, no flag): {len(empty_units)} units "
           f"in {empty_videos} videos, {sum(u['speech'] for u in empty_units):.1f} s speech")
     print("skipped videos: "
           + (", ".join(f"{k} {v}" for k, v in sorted(skipped.items())) or "none"))

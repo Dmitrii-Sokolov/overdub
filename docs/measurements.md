@@ -1093,7 +1093,8 @@ docstring is the runbook: what a unit is, what it leaves out, what it skips):
 Corpus: the 872 workdirs of `work/` whose `report.json` `assemble.synth_key` names `v5_5_ru`;
 `work-exp/` and `work-silero-v5/` not read. 804 measured, 68 skipped: 51 whose `translation.json`
 may not be the one assemble read (no `assemble.translation_sha256` and the file is newer than
-`ru.srt`; no workdir with that stamp disagreed with it), 8 with no unit before the last that has
+`ru.srt`; no workdir with that stamp disagreed with it, nor with
+`assemble.manifest_translation_sha256`), 8 with no unit before the last that has
 both audio and text, 8 with one unit only, 1 with a unit that has no slot before the last. A unit
 is the rows of one `group_id`; the last unit of a video is out of every figure, its speech
 included. Hole = max(0, speech − `placed_sec`), speech being the unit's sentence spans in
@@ -1105,8 +1106,8 @@ figure here compares with the 2026-08-01 one above.**
 - Per-video medians of `raw/slot`: p10 0.721 · p50 0.887 · p90 1.065.
 - Left out, audio never reached the dub (`assemble_flag` `assemble_error` / `missing_audio`,
   `placed_sec` 0): 9906 units in 14 videos, 96907.0 s of speech, 73.7 s of over-run. Left out,
-  nothing to say (every sentence's `text_tts` empty, an empty wav at 0 s with no flag): 4 units
-  in 1 video, 14.6 s of speech. Counted in, as the hole definition read literally does, they put
+  nothing to say (`raw_sec` 0 with no flag: the empty wav synthesize writes for an empty text):
+  4 units in 1 video, 14.6 s of speech. Counted in, as the hole definition read literally does, they put
   the hole at 153432.0 s (56510.4 + 96907.0 + 14.6) of 1451623.3 s of speech, 10.57%, against
   38425.8 s (38352.1 + 73.7) of over-run, ratio 3.99: a missing-audio defect, not a fit figure.
 - Spread: hole over 5% of speech in 84 of 804 videos, over 1% in 287. Three long videos sit at
