@@ -96,6 +96,15 @@ DURATION_RATIO_LONG = 1.9
 DURATION_LONG_MIN_CHARS = 11
 
 
+def duration_bounds_apply(cfg: Config) -> bool:
+    """True only for the render the bounds above were measured on: Silero v5_5_ru with SSML
+    breaks off. Breaks on puts the pauses grouping swallowed back into a unit, and v4_ru is a
+    different voice under the same speaker name, so on either the units go unchecked — the same
+    rule as voice_rate for an unmeasured voice."""
+    return (cfg.tts_engine == "silero" and cfg.silero_model == "v5_5_ru"
+            and not cfg.silero_ssml_breaks)
+
+
 def duration_ratio(text: str, duration: float, voice: str | None) -> tuple[float, int] | None:
     """(actual/expected duration, spoken characters) of one unit, or None when the voice has no
     rate or the unit has no text. Stress marks (`+`) are not spoken and are not counted."""

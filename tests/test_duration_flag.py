@@ -155,6 +155,29 @@ def test_a_reused_unit_gets_the_flag_and_units_key_does_not_move() -> None:
         assert [u["duration_flag"] for u in doc["units"]] == [None, "long"]
         assert doc["units_key"] == key
 
+        # same units_key, new flags: verify must run again or the flag never reaches the report
+        assert VerifyStage().done(ctx) is False
+        VerifyStage().run(ctx)
+        rep = json.loads(ctx.work.report.read_text(encoding="utf-8"))
+        assert rep["verify"]["duration_checked"] is True
+        assert [s["duration_flag"] for s in rep["segments"]] == [None, "long"]
+        assert VerifyStage().done(ctx) is True
+
+
+def test_a_render_the_bounds_were_not_measured_on_is_not_checked() -> None:
+    # The bounds come from v5_5_ru with SSML breaks off. Breaks on puts the swallowed pauses back
+    # into a grouped unit, and v4_ru is another voice under the same name: unmeasured, so unchecked.
+    for knob, value in (("silero_ssml_breaks", True), ("silero_model", "v4_ru")):
+        with tempfile.TemporaryDirectory() as d:
+            ctx = _ctx(Path(d), [OK, LONG, SHORT], SECONDS)
+            setattr(ctx.cfg, knob, value)
+            SynthesizeStage().run(ctx)
+            assert all("duration_flag" not in u for u in _manifest(ctx)["units"]), knob
+            VerifyStage().run(ctx)
+            rep = json.loads(ctx.work.report.read_text(encoding="utf-8"))
+            assert rep["verify"]["duration_checked"] is False, knob      # unchecked, not clean
+            assert [s["duration_flag"] for s in rep["segments"]] == [None, None, None], knob
+
 
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):

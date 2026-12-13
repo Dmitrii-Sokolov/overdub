@@ -48,7 +48,7 @@ import soundfile as sf
 from ..asr import roundtrip_similarity
 from ..normalize import normalize_for_compare
 from ..pipeline import Context
-from ..tts import duration_flag, engine_sample_rate, synth_key
+from ..tts import duration_bounds_apply, duration_flag, engine_sample_rate, synth_key
 from ..tts.base import TtsFatalError
 from ..workdir import TRANSLATION_FINGERPRINT, replace_retry, translation_fingerprint
 
@@ -245,6 +245,7 @@ class SynthesizeStage:
                 pass                                       # torn manifest → rebuild from wavs
 
         supports_target = False        # no shipped engine fits its own slot; atempo does it
+        check_duration = duration_bounds_apply(cfg)
 
         def slot_of(i: int) -> float | None:
             return (units[i + 1]["start"] - units[i]["start"]) if i + 1 < len(units) else None
@@ -407,23 +408,28 @@ class SynthesizeStage:
             if frames and srate != sr:
                 raise RuntimeError(f"u{lead} wav sr {srate} != engine sr {sr}")
             duration = round(frames / sr, 3)
-            # Recomputed for a reused unit too, so a manifest from before the check gains it.
-            # Kept apart from `flag`: it neither blocks reuse nor counts in n_flagged.
-            dflag = (None if flag in ("empty_tts", "synth_error")
-                     else duration_flag(u["text"], duration, u["voice"]))
-            if dflag:
-                print(f"       [flag] u{lead}: duration_{dflag} ({duration}s for "
-                      f"{len(u['text'])} chars)", file=sys.stderr)
-            out.append({
+            entry = {
                 "ids": u["ids"], "path": f"segments/{lead:05d}.wav",
-                "samples": frames, "duration": duration, "duration_flag": dflag,
+                "samples": frames, "duration": duration,
                 "sample_rate": srate, "start": u["start"], "end": u["end"],
                 "target_sec": (round(target, 3) if u["text"] else None),
                 "max_sec": (round(slot, 3) if slot is not None else None),
                 "text_tts": u["text"], "speaker": u["speaker"], "voice": u["voice"],
                 "flag": flag, "speed": speed_used,
                 "seed": seed_used, "attempts": attempts, "synth_sim": synth_sim,
-            })
+            }
+            # Recomputed for a reused unit too, so a manifest from before the check gains it.
+            # Kept apart from `flag`: it neither blocks reuse nor counts in n_flagged. Absent,
+            # not null, on a render the bounds were not measured on: verify reads absence as
+            # "unchecked".
+            if check_duration:
+                dflag = (None if flag in ("empty_tts", "synth_error")
+                         else duration_flag(u["text"], duration, u["voice"]))
+                entry["duration_flag"] = dflag
+                if dflag:
+                    print(f"       [flag] u{lead}: duration_{dflag} ({duration}s for "
+                          f"{len(u['text'])} chars)", file=sys.stderr)
+            out.append(entry)
             if fresh_since_flush >= _FLUSH_EVERY:
                 self._write_manifest(ctx, cfg, key, sr, out, complete=False, text=text)
                 fresh_since_flush = 0

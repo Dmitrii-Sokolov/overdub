@@ -18,6 +18,7 @@ of silently shipping a stale report over new wavs.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import sys
 import time
@@ -30,6 +31,14 @@ from ..normalize import normalize_for_compare
 from ..pipeline import Context
 from .mux import rebuild_command, shipped_stamp
 from .synthesize import unit_sim_threshold, units_of
+
+
+def duration_key(units: list[dict]) -> str:
+    """Fingerprint of the manifest's duration verdicts, absence included. units_key leaves them
+    out, so a synthesize pass that only (re)stamps duration_flag on reused units keeps it — this
+    is what makes verify copy the new verdicts instead of skipping."""
+    return hashlib.sha1(json.dumps(
+        [("duration_flag" in u, u.get("duration_flag")) for u in units]).encode()).hexdigest()[:12]
 
 
 def _frames(wav) -> int:
@@ -58,6 +67,11 @@ class VerifyStage:
             if (marker.get("synth_key") != man.get("synth_key")
                     or marker.get("units_key") != man.get("units_key")):
                 print("       [info] verify: manifest synth/units key changed — re-verifying",
+                      file=sys.stderr)
+                return False
+            # A report from before the stamp re-verifies once, by the same rule as above.
+            if marker.get("duration_key") != duration_key(units_of(man)):
+                print("       [info] verify: unit duration flags changed — re-verifying",
                       file=sys.stderr)
                 return False
             return True
@@ -169,7 +183,8 @@ class VerifyStage:
                          "n_retried": n_retried, "n_repaired": n_repaired,
                          # False for a manifest synthesized before synthesize stamped
                          # duration_flag: its units were never checked, which is not "none long"
-                         "duration_checked": all("duration_flag" in u for u in units)}
+                         "duration_checked": all("duration_flag" in u for u in units),
+                         "duration_key": duration_key(units)}
 
         # Completeness: a pure src_en<->text_ru text comparison (no audio, no model, no unit
         # grouping) — a SEPARATE loop over sentences, run here on the CPU; the whisper model

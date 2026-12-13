@@ -165,8 +165,11 @@ diverge from it.
   `duration` over `chars / rate + fixed` of its own voice (`overdub.tts.duration_flag`)
   falls below 0.85, or above 1.9 on a unit of 11 characters or more; `verify` copies
   it into `report.json` per sentence and `run.json.duration.n_flagged` counts the
-  units (null when the manifest predates the check). It is a separate field from
-  `flag`: it blocks no reuse and stays out of `n_flagged` and `units_key`. Bounds
+  units (null when the manifest predates the check). Only Silero `v5_5_ru` with
+  SSML breaks off is checked (`duration_bounds_apply`), the render the bounds were
+  measured on; any other leaves the field out and reads as unchecked. It is a
+  separate field from `flag`: it blocks no reuse and stays out of `n_flagged` and
+  `units_key`; verify re-runs when the flags change (`verify.duration_key`). Bounds
   and their corpus: `docs/measurements.md`, `babble-heuristic`.
 - **What sets `needs_triage`:** an actionable flag — a failed translation other
   than `english_echo`, a verify flag, a completeness flag outside the advisory set
