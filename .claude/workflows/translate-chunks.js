@@ -151,18 +151,27 @@ Follow the contract file's rules exactly. Three of them decide most of the outco
     gets a src; "ok" is a POSITIVE claim that you read that sentence and it is sound.
 
 Write ${dir}\\translate\\${name} — a JSON list
-[{"id": ${job.from}, "text_ru": "...", "src": "ok"}, ...] with one entry for EVERY id in your range,
-in order. Output only text_ru, src and (when src is not "ok") src_note. Do NOT add text_tts, do NOT
-respell numbers, do NOT touch timings, do NOT copy the English text back — all of that is filled
-deterministically by scripts/build_translation.py, and a hand-spelled text_tts silently breaks ASR
-verification. Create the directory first if it does not exist.
+[{"id": ${job.from}, "text_ru": "...", "en": "So today we", "src": "ok"}, ...] with one entry for
+EVERY id in your range, in order. Output only text_ru, en, src and (when src is not "ok") src_note.
+en is the FIRST THREE WORDS of that id's English text, copied as they stand (the whole text when it
+is shorter): build_translation.py compares them with sentences.json and refuses a draft whose lines
+do not start like their own English — the one check that sees a line filed under the wrong id or
+the wrong video. Do NOT add text_tts, do NOT respell numbers, do NOT touch timings, do NOT copy more
+of the English back than those three words — all of that is filled deterministically by
+scripts/build_translation.py, and a hand-spelled text_tts silently breaks ASR verification. Create
+the directory first if it does not exist.
 
 Write the file incrementally — batches of ~50 entries per edit, never one giant single-shot write.
+Every batch goes into that file itself: write no batch, part or merge file anywhere else, and above
+all never into a scratchpad or temp folder, which every translator running in parallel shares — on
+2026-10-28 translators that kept their batches there under the same names merged each other's, and
+two dubs shipped with most of their lines taken from other videos.
 UTF-8 without a BOM: the helper reads it with json.loads and a BOM breaks that.
 
 THEN VERIFY YOUR OWN OUTPUT BEFORE ANSWERING. Read the file you just wrote back from disk and check
-three things: it holds exactly ${count} records; the ids run from ${job.from} to ${job.to} with no
-gaps and no duplicates; every record has a src. This check is the whole reason you are trusted with
+four things: it holds exactly ${count} records; the ids run from ${job.from} to ${job.to} with no
+gaps and no duplicates; every record has a src; every record's en is the start of its own id's
+English. This check is the whole reason you are trusted with
 a file — build_translation.py --join exits hard on a gap and that costs this chunk a respawn,
 whereas you can still fix it right now. It also exits hard when 15% of the video's lines or more
 come out under 0.45 of the length of their English: that is the shape of a retold chunk or of

@@ -15,8 +15,8 @@ The division of labour is the whole point:
 | Who | Produces | Owns |
 |---|---|---|
 | transcribe stage | `sentences.json` | id, source text, timings |
-| **Sonnet sub-agent** | `translation.draft.json` | **`text_ru` + `src`** (the two judgement parts) |
-| `scripts/build_translation.py` | `translation.json` + `pronounce_audit.json` | src_en/timings copy, `text_tts`, gate, contiguity, src vocab clamp + coverage count |
+| **Sonnet sub-agent** | `translation.draft.json` | **`text_ru` + `src`** (the two judgement parts), and `en`, the echo of each line's English |
+| `scripts/build_translation.py` | `translation.json` + `pronounce_audit.json` | src_en/timings copy, `text_tts`, gate, contiguity, echo check, src vocab clamp + coverage count |
 
 ## Input — `work/<id>/sentences.json`
 
@@ -52,15 +52,29 @@ A JSON list, one entry per sentence, covering **every** id in `sentences.json`:
 
 ```json
 [ {"id": 0,  "text_ru": "Итак, сегодня мы смотрим на [[RTX 4080|эр-ти-экс четыре тысячи восемьдесят]].",
-   "src": "ok"},
+   "en": "So today we're", "src": "ok"},
   {"id": 19, "text_ru": "Описание выходит за рамки различия.",
+   "en": "The description goes",
    "src": "truncated",
    "src_note": "ends mid-thought; id 20 reads as its continuation"} ]
 ```
 
 `src` is REQUIRED on every record; `src_note` is required whenever `src` is not `"ok"` and is
-ignored otherwise. Nothing else. No `text_tts`, no `src_en`, no `start`/`end`, no `status`. Those
-are filled deterministically by the helper. One `text_ru` = one natural spoken-Russian line.
+ignored otherwise. `en` is REQUIRED on every record: the **first three words** of that id's
+English `text`, copied as they stand (the whole text when it is shorter). The helper compares it
+with `sentences.json` at the record's id, case, apostrophes and punctuation aside, and **refuses**
+the draft when 3 lines or more, and at least 1% of the video, do not start like their own English:
+such lines were written for other sentences, another video's or shifted off their ids, and the id
+alone cannot show it. Fewer mismatches warn with their ids; a draft with no `en` at all builds with
+a warning that it was not checked. Nothing else. No `text_tts`, no `src_en`, no `start`/`end`, no
+`status`. Those are filled deterministically by the helper. One `text_ru` = one natural
+spoken-Russian line.
+
+The draft is written into its own folder and nowhere else. A write split into batches appends
+each batch to the draft itself (the chunked path: to its chunk file); no batch, part or merge file
+goes into a scratchpad or temp folder, which every translator of a wave shares. On 2026-10-28
+translators that kept same-named batch files there merged each other's batches, and two dubs
+shipped with most of their lines from other videos.
 
 ## Translation rules (paste verbatim into the sub-agent prompt)
 

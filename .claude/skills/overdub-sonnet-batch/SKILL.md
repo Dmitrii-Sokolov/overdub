@@ -308,7 +308,8 @@ is not lost and not finished, and its line says which of three things it waits f
 non-zero for that video, other than exit 3 (a child that honored a STOP: that video stays pending
 and the drain stops); the reason is on the line, and it is an ordinary per-video failure, not a
 batch one. A build refused on `length_short` fails its video here — the drain cannot pass
-`--allow-incomplete` — and keeps its `translate.pending`; it goes to the second wave below.
+`--allow-incomplete` — and keeps its `translate.pending`; it goes to the second wave below. So
+does a build refused on the echo (lines that do not start like their own English, below).
 
 Two things it deliberately does not do: it never consumes a `work/STOP` (it stops watching and
 leaves the file, because the pipeline is the layer that reports a halt per video), and it never
@@ -387,6 +388,17 @@ The helper **exits non-zero and loud**, writing no `translation.json` and leavin
 - `translate.done` missing or older than the draft (checked before the draft is read): that agent
   has not finished (contract §5). Wait for it, or respawn it if it is gone — never touch the
   marker yourself;
+- **lines whose echo is not their own English** — every draft record carries `en`, the first three
+  words of the English it translates, and the build compares them with `sentences.json` at that
+  id. From 3 mismatched lines that are also 1% of the video it refuses and names the ids: those
+  lines were written for other sentences, another video's or shifted off their ids, and the id
+  cannot show it. On 2026-10-28 the translators of one wave kept same-named batch files in the
+  scratchpad they all share, merged each other's batches, and two shipped dubs carried mostly
+  other videos' lines; so the prompts now send every batch into the agent's own draft. Fewer
+  mismatches are a `[warn]` with their ids; a draft with no `en` at all (written before the echo)
+  builds with a `[warn]` that it was not checked. `--allow-incomplete` does not bypass this. Such a
+  video goes to the second wave below like a `length_short` one, and a chunked one re-runs the
+  chunks that hold the named ids;
 - **15% of the lines or more `length_short`** — Russian under 0.45 of the length of its English,
   the verify stage's own rule (`overdub.completeness.check`). That is the shape of a draft that is
   not this video's translation, is retold, or was taken from another folder: on 2026-10-28 two
@@ -416,7 +428,8 @@ $again = @($todo | Where-Object { -not (Test-Path "work\$_\translation.json") -o
 `translation.json` keeps that file through a refused build: the mark is what says no build went
 through.
 
-**A video whose build was refused on `length_short` gets ONE more translator, in this wave.**
+**A video whose build was refused on `length_short` or on the echo gets ONE more translator, in
+this wave.**
 Its agent finished and marked the draft, so announce it again first (`--respawn`, as in the step
 above): the previous attempt's draft and `translate.done` read as a finished pair, and the drain
 would only rebuild them and fail the video again. If the second translator's build is refused
@@ -431,7 +444,7 @@ them into the second wave and hand a video of 190 000 characters or more to one 
 the attempt the size line exists to skip.
 
 **A second wave is for a `dropped` or `CONTRACT-MISSING` agent, and for a build refused on
-`length_short` — not for an `INCOMPLETE` one, and not for one that ended on the output limit.** An `INCOMPLETE` video goes straight to the chunked
+`length_short` or on the echo — not for an `INCOMPLETE` one, and not for one that ended on the output limit.** An `INCOMPLETE` video goes straight to the chunked
 path below, and so does a video whose agent ended with
 `API Error: Claude's response exceeded the 64000 output token maximum` and left no
 `work/<id>/translation.draft.json` — the two triggers there. Take both kinds out of `$again`
@@ -584,7 +597,8 @@ A `length_short` refusal on this path has already written `translation.draft.jso
 chunks — it is derived, and the next join rewrites it — but no `translation.json`, and
 `translate.pending` stays. The share does not say which chunk is wrong: read the short lines
 against their English, then announce and re-run the chunks that hold them (`--respawn-chunks`
-below), once, as the second wave does for a per-video translator.
+below), once, as the second wave does for a per-video translator. An echo refusal is the same,
+except that it names the ids: re-run the chunks that hold them.
 
 **Join each video the moment ITS OWN chain completes — do not wait for the workflow to return**
 (added 2026-08-09). One call covers every chunked video and reports once, at the end, so an
@@ -605,8 +619,9 @@ every chunk of the plan has a marker not older than its file — listing the chu
 which makes it safe to call on a loop and retry until it passes. Two refusals no retry clears:
 the one that names chunk files of another cut (the second bullet below) stands until those files
 are gone, and the `length_short` refusal (`length_short on N% of lines`, the last line of the
-output) stands until the chunks that hold the short lines are translated again — the same
-finished chunks join into the same draft every time.
+output) and the echo refusal (`lines carry an 'en' that is not the start of their own English`)
+stand until the chunks that hold those lines are translated again — the same finished chunks join
+into the same draft every time.
 
 ```powershell
 $have = @($cut | Where-Object { Test-Path "work\$v\translate\$_.done" })   # $cut = the --plan names

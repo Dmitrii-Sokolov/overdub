@@ -123,9 +123,13 @@ Follow the contract file's rules exactly. Three of them decide most of the outco
     gets a src; "ok" is a POSITIVE claim that you read that sentence and it is sound.
 
 Write ${dir}\\translation.draft.json — a JSON list
-[{"id": 0, "text_ru": "...", "src": "ok"}, ...] with one entry for EVERY id, in order. Output only
-text_ru, src and (when src is not "ok") src_note. Do NOT add text_tts, do NOT respell numbers, do
-NOT touch timings, do NOT copy the English text back — all of that is filled deterministically by
+[{"id": 0, "text_ru": "...", "en": "So today we", "src": "ok"}, ...] with one entry for EVERY id, in
+order. Output only text_ru, en, src and (when src is not "ok") src_note. en is the FIRST THREE
+WORDS of that id's English text, copied as they stand (the whole text when it is shorter):
+build_translation.py compares them with sentences.json and refuses a draft whose lines do not
+start like their own English — the one check that sees a line filed under the wrong id or the
+wrong video. Do NOT add text_tts, do NOT respell numbers, do NOT touch timings, do NOT copy more of
+the English back than those three words — all of that is filled deterministically by
 scripts/build_translation.py, and a hand-spelled text_tts silently breaks ASR verification.
 
 Write the draft in ONE pass. Every extra write is a turn, and a turn re-reads the whole transcript
@@ -136,9 +140,17 @@ array is INVALID JSON, whereas each finished batch leaves a file that still pars
 draft when an agent dies is accepted (decided 2026-08-20): it costs that one video a respawn, which
 is cheaper than paying the extra turns on every video.
 
+A split write goes into the draft ITSELF: write the first batch as the whole file, then append each
+next batch to it with an edit just before the closing ]. Write no batch, part or merge file
+anywhere else, and above all never into a scratchpad or temp folder: every translator of this wave
+runs in parallel and shares that folder. On 2026-10-28, 18 of 20 translators of one wave wrote
+their batches there under the same names (p1.json, p2.json ...), merged files the others had written
+over theirs in the meantime, and two dubs shipped with most of their lines taken from other videos.
+
 THEN VERIFY YOUR OWN OUTPUT BEFORE ANSWERING. Read the draft you just wrote back from disk and
-check three things: the record count equals the sentence count; the ids are contiguous from 0 to
-the highest id with no gaps and no duplicates; every record has a src. This check is the whole
+check four things: the record count equals the sentence count; the ids are contiguous from 0 to
+the highest id with no gaps and no duplicates; every record has a src; every record's en is the
+start of its own id's English. This check is the whole
 reason you are trusted with a file — build_translation.py will exit hard on a gap and that costs a
 full respawn, whereas you can still fix it right now. It also exits hard when 15% of the lines or
 more come out under 0.45 of the length of their English: that is the shape of a retold draft or of

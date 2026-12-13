@@ -186,8 +186,8 @@ why a well-formed built file proves nothing about whether the agent ran.
 
 | route | the agent's draft (the evidence) | finished when | derived, proves nothing |
 |---|---|---|---|
-| B | `translation.draft.json` | `translate.done` is not older than it | `translation.json` |
-| B, chunked | `translate/<from>-<to>.json` | `translate/<from>-<to>.done` is not older than it | `translation.draft.json`, `translation.json` |
+| B | `translation.draft.json`, each record's `en` matching its English | `translate.done` is not older than it | `translation.json` |
+| B, chunked | `translate/<from>-<to>.json`, each record's `en` matching its English | `translate/<from>-<to>.done` is not older than it | `translation.draft.json`, `translation.json` |
 | E | `clean/<from>-<to>.json` | the join covers its range (no marker) | `clean.json`, `clean.md` |
 
 **Route B's draft changes sides depending on which translator ran** — it is the evidence when one
@@ -204,8 +204,19 @@ The signal is an empty marker the agent touches as its **last action**: `transla
 per-video translator, `translate/<from>-<to>.done` for a chunk. A marker older than its draft is a
 previous attempt's, or the draft was written again after it; either way it does not count.
 
+**A finished draft is evidence for its OWN video only where its lines start like their own
+English.** Every record carries `en`, the first three words of the English it translates, and the
+build compares them with `sentences.json` at that id. The id proves nothing here: on 2026-10-28
+translators running in parallel kept same-named batch files in the scratchpad they all share,
+merged batches the others had written over theirs, and two dubs shipped with most of their lines
+taken from other videos at the same ids. So every agent writes its batches into its own draft (or
+chunk file) and nowhere else, and the build refuses — from 3 lines that are also 1% of the video —
+a draft whose echoes do not match; fewer mismatches warn with their ids, and a draft with no `en`
+at all, one written before the echo, builds with a warning that it was not checked.
+
 - `build_translation.py` without a fresh `translate.done` exits non-zero, names the reason and
-  writes nothing.
+  writes nothing. The same holds for the echo refusal above, plain or `--join`, and in the drain's
+  builds.
 - `--join` wants a fresh `.done` on every chunk of the plan and otherwise lists every chunk that
   lacks one — a chunk with no file yet included — writing nothing. The draft it then assembles
   carries no `translate.done` — the script wrote it, and the chunk markers are what vouched for
