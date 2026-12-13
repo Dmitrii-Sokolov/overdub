@@ -53,6 +53,88 @@ by fixture measurement only. Rationale: DECISIONS 2026-07-26.
 whisper had 0 — but in `RyvXxApfHkk` it was the only source of the three (whisper, the human
 transcript, itself) to write `Claude` correctly all four times. Neither engine owns this class.
 
+**Name-list probe on Parakeet, OVD-9, measured 2026-12-13** with `scripts/name_bias_probe.py`
+(its `--help` holds the counting and verdict definitions; raw rows and `summary.json` under
+`work-exp/name-bias/probe/`, consumable). NeMo 2.7.3, `nvidia/parakeet-tdt-0.6b-v3`, local
+attention, the worker's VAD gate and windows, no second read of uncovered speech, every decode a
+fresh process. The model's stock decoding strategy is `greedy_batch` (`greedy.max_symbols` 10).
+The list rides on NeMo's boosting tree, `greedy.boosting_tree`: `key_phrases_list` per video,
+`use_triton` false (triton is not installed in `.venv-parakeet`), and NeMo's defaults for the
+rest: `context_score` 1.0, `depth_scaling` 2.0, `unk_score` 0.0, `final_eos_score` 1.0,
+`score_per_phrase` 0.0, `uniform_weights` false, `use_bpe_dropout` false, `source_lang` en;
+`boosting_tree_alpha` 0.5, 1.0 and 2.0. The resolved decoding config of stock and of the list
+branches differs in the boosting keys only. A fifth branch, alpha 0.0 with the list, is a
+control and no candidate: any boosting model switches NeMo's TDT decoder off CUDA graphs (it
+logs "Fusion model used that is incompatible with CUDA graphs"), and at alpha 0 that switch is
+all that differs from stock. Lists: Claude, Claude Code, Anthropic plus title and channel words —
+`vLIDHi-1PVU` Designing, Code; `2YCaBqP8muw` Lesson, Effective, Deep, Dive, Fluency, Framework,
+Foundations, Course; `RyvXxApfHkk` the same without Effective. Audio: `vLIDHi-1PVU` fetched
+audio-only (723.3 s), the two others from `work-exp/parakeet/fixture/` (714.3 s, 380.6 s).
+Host: the guard read the card idle before every one of the 45 decodes (at most 1932 MiB,
+750 MHz); CPU load was not guarded.
+
+`claude` per decode, then `cloud` in any casing / capitalised; `clawd` and `claud` were 0 in
+every decode:
+
+| video | stock | a0.0 (control) | a0.5 | a1.0 | a2.0 |
+|---|---|---|---|---|---|
+| `vLIDHi-1PVU` | 5 5 6 · 28 28 27 / 18 18 18 | 5 7 5 · 28 26 28 / 18 18 20 | 12 12 11 · 21 21 22 / 15 15 15 | 15 14 16 · 18 19 17 / 13 14 13 | 22 16 21 · 11 17 12 / 9 14 10 |
+| `2YCaBqP8muw` | 29 29 29 · 7 7 7 / 6 6 6 | 29 29 29 · 7 7 7 / 6 6 6 | 30 31 30 · 6 5 6 / 5 4 5 | 31 31 32 · 5 5 4 / 4 4 3 | 33 33 32 · 3 3 4 / 3 3 4 |
+| `RyvXxApfHkk` | 4 4 4 · 0 | 4 4 4 · 0 | 4 4 4 · 0 | 4 4 4 · 0 | 4 4 4 · 0 |
+
+Words outside the list (list words and the three candidates masked, raw text, difflib word
+count). Noise: the three pairs inside a branch. Against stock and against the control: the
+median of the nine cross pairs. Gain: median `claude` minus stock's; spread: the larger max-min
+of the two branches.
+
+| video | branch | noise | vs stock | band | vs a0.0 | gain / spread |
+|---|---|---|---|---|---|---|
+| `vLIDHi-1PVU` | stock | 12 10 6 | | | | |
+| | a0.0 | 8 14 10 | 11 | 14 | | 0 / 2 |
+| | a0.5 | 8 13 11 | 10 | 13 | 11 | 7 / 1 |
+| | a1.0 | 15 11 8 | 10 | 15 | 11 | 10 / 2 |
+| | a2.0 | 7 13 12 | 11 | 13 | 11 | 16 / 6 |
+| `2YCaBqP8muw` | stock | 3 3 0 | | | | |
+| | a0.0 | 2 0 2 | 2 | 3 | | 0 / 0 |
+| | a0.5 | 0 0 0 | 0 | 3 | 0 | 1 / 1 |
+| | a1.0 | 4 1 3 | 3 | 4 | 2 | 2 / 1 |
+| | a2.0 | 0 1 1 | 1 | 3 | 1 | 4 / 1 |
+| `RyvXxApfHkk` | stock | 0 2 2 | | | | |
+| | a0.0 | 0 0 0 | 0 | 2 | | 0 / 0 |
+| | a0.5 | 0 2 2 | 0 | 2 | 0 | 0 / 0 |
+| | a1.0 | 3 0 3 | 1 | 3 | 1 | 0 / 0 |
+| | a2.0 | 2 0 2 | 4 | 2 | 4 | 0 / 0 |
+
+**Verdict by the card's rule: внедрять, alpha 1.0.** A branch passes when its median `claude` is
+not below stock's on any video, its median damage stays within the noise band on all three, and
+its gain beats the spread on at least one. alpha 0.5 passes (wins on `vLIDHi-1PVU` only), alpha
+1.0 passes with the larger summed gain (wins on both name videos), alpha 2.0 fails on the
+control: 4 words against a band of 2, `anthropics` → `Anthropics` twice and the comma after
+`LLMs` dropped. On `RyvXxApfHkk` no list branch moved `claude` (4 of 4 in every decode), and the
+counts of the other list words stayed as stock's on all three videos, except `anthropic` 3 → 4
+on `vLIDHi-1PVU` at alpha 2.0 (`Enthropic.` → `Anthropic.`).
+
+What the verdict does not say:
+
+- **The fix is partial.** At alpha 1.0 `vLIDHi-1PVU` still carries 17-19 `cloud`, 13-14 of them
+  capitalised, "Cloud Relations" and "Cloud AI" among them. The phrase the list names moved
+  least: `cloud code` in any casing 14-15 times per decode against 19-21 on stock, `Cloud Code`
+  capitalised 10-11 against 12. The list also turned a lower-case `cloud code` into
+  `Cloud Code`, still wrong (first decodes of stock and alpha 1.0 compared).
+- **The text check passed on a wide band.** On `vLIDHi-1PVU` two fresh stock processes differ by
+  6-12 words outside the list, so the damage of every branch (median 10-11) sits inside it.
+  Against the control the list branches differ by the same median 11, and what differs from
+  stock outside the names is of the kind noise is made of: commas, a dropped "Uh,", `Talk` →
+  `Can talk` (first decodes of stock and alpha 1.0 compared). The control itself is 11 words off stock at a band of 14,
+  so the CUDA-graph switch is not told apart from process noise here.
+- **The decode is 4-5 times slower with any list**, CUDA graphs off: `decode_sec` stock against
+  the list branches, min-max over the decodes, 2.68-3.00 s against 12.11-23.45 s on
+  `vLIDHi-1PVU`, 2.71-2.97 against 10.16-19.05 on `2YCaBqP8muw`, 1.60-1.71 against 5.22-7.14 on
+  `RyvXxApfHkk`; model load excluded. Whether triton would keep the graphs was not measured.
+- Counts: whisper's 16 `Cloud` on `vLIDHi-1PVU` (2026-07-26, above) is the capitalised count;
+  its `words.json` holds 36 `cloud` in any casing. Stock Parakeet on `2YCaBqP8muw` gave 29 / 7
+  in all three decodes, against 30 / 6 from the worker on 2026-08-06.
+
 ### Transcribe wall variance and repeat decodes — `transcribe-wall-variance` (OVD-16)
 
 The variance is explained (or bounded) so transcribe figures become quotable again. Until then
