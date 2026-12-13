@@ -17,7 +17,9 @@ variants. A channel is the same rule over all its files pooled. Drift is FOUND a
 some term drifts in 20%+ of the files (channels) where it occurs 3+ times. Beside it, as a reading
 aid that decides nothing, `minor` counts only the drift whose variants other than the most frequent
 one take 10%+ of the matches: a single stray rendering (a proper name, a code identifier, the
-original in brackets) already makes a file drift under the rule.
+original in brackets) already makes a file drift under the rule. A pooled channel drifts whenever
+one of its files does, so `ch2+ between` counts, over the channels with 2+ files, those that drift
+while none of their files does: the drift that lies between the files of a channel alone.
 
 Path classes, read off the workdir because translation.json carries no route stamp: chunked = a
 `translate/<from>-<to>.json` exists; one agent = `translate.done` exists; anything else is
@@ -191,15 +193,23 @@ def _fmt_share(d: int, n: int) -> str:
     return f"{d}/{n} {100 * d / n:5.1f}%" if n else f"{d}/{n}    —"
 
 
-def channel_tallies(videos: list[Video], per_file: dict[str, Tally]) -> dict[str, tuple[int, Tally]]:
-    pooled: dict[str, tuple[int, Tally]] = {}
+def channel_tallies(videos: list[Video],
+                    per_file: dict[str, Tally]) -> dict[str, tuple[list[Tally], Tally]]:
+    """Per channel: the tallies of its files and their pool."""
+    pooled: dict[str, tuple[list[Tally], Tally]] = {}
     for v in videos:
         if v.channel is None:
             continue
-        n, t = pooled.get(v.channel, (0, Tally()))
+        files, t = pooled.setdefault(v.channel, ([], Tally()))
+        files.append(per_file[v.vid])
         t.merge(per_file[v.vid])
-        pooled[v.channel] = (n + 1, t)
     return pooled
+
+
+def _between(files_and_pool: tuple[list[Tally], Tally]) -> bool:
+    """The pool drifts while no file of the channel does: drift between files only."""
+    files, pool = files_and_pool
+    return pool.drifts() and not any(f.drifts() for f in files)
 
 
 def report(videos: list[Video], terms: list[Term]) -> None:
@@ -233,28 +243,41 @@ def report(videos: list[Video], terms: list[Term]) -> None:
                   f"d/n {d}/{n} · {_cells(pooled)}")
 
     groups = [(c, [v for v in videos if v.cls == c]) for c in CLASSES] + [("both", videos)]
-    cols = ("file", "file minor", "channel", "channel minor", "ch2+")
+    cols = ("file", "file minor", "channel", "channel minor", "ch2+", "ch2+ between")
     found: dict[str, dict[str, bool]] = {}
     for g, vs in groups:
+        n_ch = len({v.channel for v in vs if v.channel is not None})
+        n_multi = sum(len(files) >= 2 for files, _ in channel_tallies(vs, tallies[terms[0].name])
+                      .values())
         print(f"\n== {g}: units that drift / units where the term occurs {MIN_OCC}+ times ==")
+        print(f"   files {len(vs)} ({sum(v.channel is not None for v in vs)} with a channel) · "
+              f"channels {n_ch} ({n_multi} with 2+ files)")
         print(f"   minor = drift whose variants other than the most frequent take "
               f"{MINOR_SHARE:.0%}+ of the matches (a reading aid, not the verdict); "
-              f"ch2+ = channels with 2+ files")
+              f"ch2+ = channels with 2+ files; between = of those, the channels that drift while "
+              f"none of their files does")
         print(f"{'term':<12} " + " ".join(f"{c:>15}" for c in cols))
         found[g] = dict.fromkeys(cols, False)
+        at_bar = dict.fromkeys(cols, 0)
         for term in terms:
             per_file = [tallies[term.name][v.vid] for v in vs]
             pooled = channel_tallies(vs, tallies[term.name])
             per_ch = [t for _, t in pooled.values()]
+            multi = [fp for fp in pooled.values() if len(fp[0]) >= 2]
+            eligible_multi = [fp for fp in multi if fp[1].eligible()]
             shares = {"file": _share(per_file, Tally.drifts),
                       "file minor": _share(per_file, Tally.drifts_minor),
                       "channel": _share(per_ch, Tally.drifts),
                       "channel minor": _share(per_ch, Tally.drifts_minor),
-                      "ch2+": _share([t for n, t in pooled.values() if n >= 2], Tally.drifts)}
+                      "ch2+": _share([t for _, t in multi], Tally.drifts),
+                      "ch2+ between": (sum(map(_between, eligible_multi)), len(eligible_multi))}
             for c, (d, n) in shares.items():
                 if n and d / n >= FOUND_SHARE:
                     found[g][c] = True
+                    at_bar[c] += 1
             print(f"{term.name:<12} " + " ".join(f"{_fmt_share(*shares[c]):>15}" for c in cols))
+        print(f"{f'terms {FOUND_SHARE:.0%}+':<12} "
+              + " ".join(f"{f'{at_bar[c]}/{len(terms)}':>15}" for c in cols))
 
     print(f"\n== verdict (some term drifts in {FOUND_SHARE:.0%}+ of the units) ==")
     for g, vs in groups:
@@ -262,7 +285,8 @@ def report(videos: list[Video], terms: list[Term]) -> None:
         f = {c: "needed" if found[g][c] else "not needed" for c in cols}
         print(f"{g:<10} files {len(vs)}, channels {n_ch}: per-file glossary {f['file']} · "
               f"per-channel glossary {f['channel']} (channels with 2+ files: {f['ch2+']}) · "
-              f"on minor drift: per-file {f['file minor']}, per-channel {f['channel minor']}")
+              f"on minor drift: per-file {f['file minor']}, per-channel {f['channel minor']} · "
+              f"on drift between files only: {f['ch2+ between']}")
 
 
 def unmatched(videos: list[Video], term: Term) -> None:

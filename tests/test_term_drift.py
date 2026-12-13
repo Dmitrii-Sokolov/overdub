@@ -92,6 +92,18 @@ def test_hyphenated_compound_is_not_the_term() -> None:
     assert t.occ == 0
 
 
+def test_channel_drift_between_files_only() -> None:
+    a = _tally([("Alignment.", "Согласование.")] * 3)
+    b = _tally([("Alignment.", "Выравнивание.")] * 3)
+    videos = [term_drift.Video("a", "chunked", "ch", []), term_drift.Video("b", "chunked", "ch", [])]
+    pooled = term_drift.channel_tallies(videos, {"a": a, "b": b})
+    assert pooled["ch"][1].drifts() and term_drift._between(pooled["ch"])
+    c = _tally([("Alignment.", "Согласование."), ("Alignment.", "Alignment."),
+                ("Alignment.", "Согласование.")])
+    pooled = term_drift.channel_tallies(videos, {"a": c, "b": b})
+    assert pooled["ch"][1].drifts() and not term_drift._between(pooled["ch"])
+
+
 def test_path_classes_and_exclusion() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
