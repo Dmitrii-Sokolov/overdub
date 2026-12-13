@@ -22,6 +22,7 @@ import soundfile as sf
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from overdub import workdir                                          # noqa: E402
 from overdub.config import Config                                    # noqa: E402
 from overdub.pipeline import Context                                 # noqa: E402
 from overdub.stages import assemble as assemble_mod                  # noqa: E402
@@ -100,6 +101,7 @@ def test_peak_of_digital_silence_is_below_the_bar_and_speech_is_far_above() -> N
 
 def test_mux_refuses_a_silent_dub_and_leaves_the_export_alone(monkeypatch) -> None:
     _no_ffmpeg_needed(monkeypatch, mux_mod)
+    monkeypatch.setattr(workdir, "probe_video_size", lambda _path: None)   # no picture check
     with tempfile.TemporaryDirectory() as td:
         ctx = _ctx(td)
         ctx.work.source_video.write_bytes(b"video")
