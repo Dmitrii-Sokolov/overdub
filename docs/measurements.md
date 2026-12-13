@@ -771,12 +771,14 @@ inside a word not counting. No spaced ` - ` occurs in either arm.
 - Density rose on one video only, and there the whole gain is 26 new dashes. On the other two it
   moved by under one mark per 100 words in opposite directions, and the longest run did not move
   on any video.
-- The ear sample is `work-exp/input-prosody/ab.mp3` (7:11): five windows of three consecutive ids
-  per video, each spoken «Было» then «Стало» by `scripts/narrate.py`. Windows were picked on
-  `src_en` alone — a window around each `?` sentence, then around the longest sentences, moved to
-  the nearest neighbour when it overlapped a chosen one or `narrate.py` refused either arm:
-  `9ihdqQ2lJB4` 0-2, 4-6, 9-11, 22-24, 26-28; `ghg9q7ptPtg` 10-12, 47-49, 51-53, 55-57, 59-61;
-  `AxMzEQwPP5M` 0-2, 16-18, 20-22, 35-37, 47-49. Its text is `ab.narration.txt` beside it.
+- The ear sample is `work-exp/input-prosody/ab.mp3` (9:17, Silero `eugene`): five windows of
+  three consecutive ids per video, each spoken «Было» then «Стало» by `scripts/narrate.py`.
+  Windows were picked on `src_en` alone — around the longest sentences, moved to the nearest
+  neighbour when it overlapped a chosen one or `narrate.py` refused either arm:
+  `9ihdqQ2lJB4` 0-2, 5-7, 13-15, 41-43, 46-48; `ghg9q7ptPtg` 20-22, 24-26, 30-32, 42-44, 71-73;
+  `AxMzEQwPP5M` 6-8, 12-14, 43-45, 54-56, 58-60. The two arms differ in punctuation in 10 of the 15
+  windows. A first pick around the `?` sentences differed in 8 of 15, one of them only `...`
+  against `…`, because no question had lost its `?`. Its text is `ab.narration.txt` beside it.
 
 ### What `narrate.py` refuses before synthesis — `narrate-refusals` (OVD-51)
 
