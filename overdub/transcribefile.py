@@ -13,6 +13,15 @@ docstring); whisper is asked for `language=None`, i.e. its own detector, rather 
 cfg.source_lang — a config key that means "the language the dubbing pipeline expects" and would
 force English onto a file that is not.
 
+THE HEADER CARRIES WHAT THE CONTAINER SAYS ABOUT ITSELF. A local file has no yt-dlp sidecar, so
+its title, artist, album, date and comment come from the container's format tags and its chapters
+from the container's chapter list, both read by one ffprobe call (probe_meta) before the audio is
+extracted. Only format tags count: stream tags, cover art, the file name and the date on disk say
+nothing reliable about the recording. With no tags the header is exactly the bare one, and a host
+without ffprobe, or a file ffprobe cannot read, gets that bare header and one `[warn]`, never a
+failed run. A source that is already the pipeline's 16 kHz wav is not probed: probing it would
+make this mode need an external tool for the one input that needs none.
+
 Everything below the word list is the pipeline's own: _dehallucinate, drop_phantom_names (on
 Parakeet, as in the stage) and resegment are imported from the transcribe stage, so a sentence
 here is a sentence THERE. A second definition of what a sentence is would drift within a month.
@@ -20,6 +29,8 @@ here is a sentence THERE. A second definition of what a sentence is would drift 
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 import tempfile
 import time
@@ -88,8 +99,52 @@ def _decode(wav: Path, cfg: Config, session: Session) -> tuple[list[W], dict]:
     return flat, {}
 
 
+_TAGS = ("title", "artist", "album", "date", "comment")
+_COMMENT_LINE_MAX = 200          # longer, or spanning lines, and the comment gets its own section
+
+
+def _one_line(text) -> str:
+    return " ".join(str(text).split())
+
+
+def header_tags(tags: dict | None) -> list[tuple[str, str]]:
+    """Container format tags → [(name, value)] in _TAGS order, empty values left out.
+
+    Keys are matched without case: ffprobe names an mp3's or an mp4's tags in lower case, while
+    Matroska tag names are upper case by convention (`ARTIST`, `DATE`). Where one file
+    has the same key in two cases, the first non-empty value wins. Values are kept as written —
+    the date included, since a container's date is whatever the tagger typed."""
+    found: dict[str, str] = {}
+    for key, value in (tags or {}).items():
+        k = str(key).lower()
+        if k in _TAGS and k not in found and str(value).strip():
+            found[k] = str(value).replace("\r\n", "\n").strip()
+    return [(k, found[k]) for k in _TAGS if k in found]
+
+
+def chapter_marks(chapters: list | None) -> list[tuple[float, str]]:
+    """ffprobe chapters (`start_time` a string of seconds, the name in `tags.title`) → sorted
+    (start, title) pairs. A chapter with no name is «Глава N», N its position among all the
+    file's chapters in time order, so the numbering matches what a player shows. One whose
+    start does not parse is skipped: a bad chapter costs a heading, never the transcript."""
+    parsed = []
+    for c in chapters or []:
+        if not isinstance(c, dict):
+            continue
+        try:
+            start = float(c.get("start_time"))
+        except (TypeError, ValueError):
+            continue
+        title = next((_one_line(v) for k, v in (c.get("tags") or {}).items()
+                      if str(k).lower() == "title" and str(v).strip()), "")
+        parsed.append((start, title))
+    parsed.sort(key=lambda c: c[0])
+    return [(start, title or f"Глава {i}") for i, (start, title) in enumerate(parsed, 1)]
+
+
 def render(sentences: list[dict], *, source: Path, asr_key: str,
-           audio_sec: float | None = None) -> str:
+           audio_sec: float | None = None, tags: dict | None = None,
+           chapters: list | None = None) -> str:
     """Sentences → the document. Pure: no I/O, so the format is testable on its own.
 
     One line per sentence with its start timecode, and NO second copy of the same text without
@@ -98,24 +153,85 @@ def render(sentences: list[dict], *, source: Path, asr_key: str,
 
     The header carries the asr_key for the same reason timings.json does: a transcript with no
     record of which engine produced it cannot be compared with the next one.
+
+    `tags` are the container's format tags and `chapters` its chapters, both as ffprobe gives
+    them. Each tag is a line of its own under the runtime line, which stays as it is; a comment
+    too long for a line goes into a `## Comment` section before the transcript. A chapter is a
+    `### [t] title` heading before the first sentence at or after its start; of several chapters
+    before one sentence only the last is kept, and a chapter with no sentence after it is
+    dropped — the rule the YouTube transcript follows (transcript_md.body_lines).
     """
     dur = f"{clock(audio_sec)} · " if audio_sec is not None else ""
     head = [f"# {source.name}", "", f"{dur}{asr_key} · {len(sentences)} sentences", ""]
+    section = []
+    for name, value in header_tags(tags):
+        if name == "comment" and ("\n" in value or len(value) > _COMMENT_LINE_MAX):
+            section = ["## Comment", "", value, "", "## Transcript", ""]
+        else:
+            head += [f"{name.capitalize()}: {_one_line(value)}", ""]
+    head += section
     if not sentences:
         # Not an empty document: a file with no speech is a RESULT, and it has to be
         # distinguishable from a run that produced nothing because it broke.
         return "\n".join(head + ["_No speech detected._", ""])
-    body = [f"**[{clock(s['start'])}]** {s['text']}" for s in sentences]
+    pending = chapter_marks(chapters)
+    body = []
+    for s in sentences:
+        mark = None
+        while pending and pending[0][0] <= s["start"]:
+            mark = pending.pop(0)
+        if mark:
+            body.append(f"### [{clock(mark[0])}] {mark[1]}")
+        body.append(f"**[{clock(s['start'])}]** {s['text']}")
     return "\n".join(head + ["\n".join(f"{line}\n" for line in body)])
 
 
+def probe_meta(src: Path) -> tuple[dict, list] | None:
+    """(format tags, chapters) of a media file, as ffprobe reports them; None when there is no
+    ffprobe. Any other failure raises, and the caller turns it into a warning.
+
+    utf-8 is named rather than left to `text=True`, which decodes with the Windows codepage and
+    turns a Cyrillic title into mojibake."""
+    from .stages.download import _tool_exe
+
+    try:
+        exe = _tool_exe("ffprobe")
+    except RuntimeError:
+        return None
+    r = subprocess.run([exe, "-v", "error", "-show_format", "-show_chapters", "-of", "json",
+                        str(src)], capture_output=True, encoding="utf-8", errors="replace",
+                       timeout=60)
+    if r.returncode:
+        raise RuntimeError(f"ffprobe exit {r.returncode}: {r.stderr.strip()[:200]}")
+    data = json.loads(r.stdout or "{}")
+    return (data.get("format") or {}).get("tags") or {}, data.get("chapters") or []
+
+
+def _container_meta(src: Path, probe) -> tuple[dict, list]:
+    """The tags and chapters for the header, or nothing and one `[warn]`: the metadata is a
+    courtesy, and a host without ffprobe still gets its transcript."""
+    try:
+        meta = probe(src)
+    except Exception as e:                      # noqa: BLE001 — never costs the transcript
+        print(f"[warn] ffprobe could not read {src.name} ({e}) — the header carries no tags "
+              f"or chapters", file=sys.stderr)
+        return {}, []
+    if meta is None:
+        print("[warn] ffprobe not found — the header carries no tags or chapters",
+              file=sys.stderr)
+        return {}, []
+    return meta
+
+
 def transcribe_file(src: Path, cfg: Config, *, out: Path | None = None,
-                    session: Session | None = None, decode=None) -> Path:
+                    session: Session | None = None, decode=None, probe=None) -> Path:
     """Transcribe `src` and write the markdown. Returns the path written.
 
     `decode` is injectable — (wav) -> (words, meta) — so the mode is testable without a GPU, an
-    ASR venv or media, exactly as repair takes `window_asr`. The audio conversion needs no such
-    hatch: a source that is already a pipeline wav goes straight through (is_pipeline_wav).
+    ASR venv or media, exactly as repair takes `window_asr`; `probe` — (src) -> (tags, chapters)
+    or None — likewise stands in for ffprobe. The audio conversion needs no such hatch: a source
+    that is already a pipeline wav goes straight through (is_pipeline_wav), and is not probed
+    either, so that input still needs no external tool at all.
     """
     from .asr import asr_key
     from .stages.download import _extract_wav
@@ -123,11 +239,15 @@ def transcribe_file(src: Path, cfg: Config, *, out: Path | None = None,
     dst = default_out(src) if out is None else out
     session = Session() if session is None else session
     decode = (lambda wav: _decode(wav, cfg, session)) if decode is None else decode
+    probe = probe_meta if probe is None else probe
+    tags: dict = {}
+    chapters: list = []
 
     with tempfile.TemporaryDirectory(prefix="overdub-file-") as tmp:
         if is_pipeline_wav(src):
             wav = src
         else:
+            tags, chapters = _container_meta(src, probe)
             wav = Path(tmp) / "source.wav"
             print(f"[file] {src.name} → 16 kHz mono wav")
             _extract_wav(src, wav)
@@ -153,6 +273,7 @@ def transcribe_file(src: Path, cfg: Config, *, out: Path | None = None,
         print("[file] no speech detected — the transcript says so rather than being empty")
 
     dst.parent.mkdir(parents=True, exist_ok=True)
-    dst.write_text(render(sentences, source=src, asr_key=asr_key(cfg), audio_sec=audio_sec),
+    dst.write_text(render(sentences, source=src, asr_key=asr_key(cfg), audio_sec=audio_sec,
+                          tags=tags, chapters=chapters),
                    encoding="utf-8")
     return dst

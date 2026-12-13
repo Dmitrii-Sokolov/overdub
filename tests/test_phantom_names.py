@@ -146,14 +146,23 @@ def _silent_wav(folder: Path) -> Path:
     return src
 
 
+def _transcribe_file(src: Path, cfg: Config, **kw) -> Path:
+    """transcribe_file on a pipeline wav, which is never probed: the probe records a call instead
+    of running the host's ffprobe, and a recorded call fails the test."""
+    probed: list[Path] = []
+    dst = transcribefile.transcribe_file(src, cfg, probe=lambda p: probed.append(p), **kw)
+    assert probed == [], f"a pipeline wav was probed: {probed}"
+    return dst
+
+
 def test_transcribe_file_drops_the_name_through_the_same_decode_path() -> None:
     window = _window("-RXD4bTuFTo", 484)
     with tempfile.TemporaryDirectory() as d:
         src = _silent_wav(Path(d))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            dst = transcribefile.transcribe_file(src, Config(asr_engine="parakeet"),
-                                                 session=_FakeSession(window))
+            dst = _transcribe_file(src, Config(asr_engine="parakeet"),
+                                   session=_FakeSession(window))
         doc = dst.read_text(encoding="utf-8")
     assert "breakthroughs." in doc and "conjecture." in doc, doc
     assert "Aaron" not in doc and "Powell" not in doc, doc
@@ -353,7 +362,7 @@ def test_transcribe_file_on_whisper_keeps_the_name() -> None:
         src = _silent_wav(Path(d))
         buf = io.StringIO()
         with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
-            dst = transcribefile.transcribe_file(src, Config(asr_engine="whisper"), session=session)
+            dst = _transcribe_file(src, Config(asr_engine="whisper"), session=session)
         doc = dst.read_text(encoding="utf-8")
     assert doc.count("Aaron Powell") == 2, doc
     assert "phantom" not in buf.getvalue(), buf.getvalue()

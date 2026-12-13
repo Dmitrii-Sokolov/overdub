@@ -70,6 +70,16 @@ def _wav(path: Path, *, seconds: float = 1.0, rate: int = 16000, channels: int =
     return path
 
 
+def _transcribe(src: Path, cfg: Config, **kw) -> Path:
+    """transcribe_file on a pipeline wav, with a probe that must not be reached. The probe is
+    recorded rather than made to raise: transcribe_file turns a raising probe into a warning,
+    so a raise would pass silently — and an unpatched probe would run the host's real ffprobe."""
+    probed: list[Path] = []
+    dst = transcribefile.transcribe_file(src, cfg, probe=lambda p: probed.append(p), **kw)
+    assert probed == [], f"a pipeline wav was probed: {probed}"
+    return dst
+
+
 def _words(text: str, *, start: float = 0.0, step: float = 0.4) -> list[W]:
     return [W(tok, start + i * step, start + i * step + 0.3, seg_end=False)
             for i, tok in enumerate(text.split())]
@@ -107,6 +117,79 @@ def test_the_text_appears_exactly_once() -> None:
     doc = transcribefile.render([{"id": 0, "text": "Only once.", "start": 0.0, "end": 1.0}],
                                 source=Path("clip.mp4"), asr_key="k")
     assert doc.count("Only once.") == 1, doc
+
+
+def test_no_tags_and_no_chapters_keep_the_header_byte_for_byte() -> None:
+    # The layout every transcript had before the container metadata: a file that carries none
+    # must come out exactly as it did, so the two can be diffed.
+    sents = [{"id": 0, "text": "A.", "start": 0.0, "end": 1.0},
+             {"id": 1, "text": "B.", "start": 5.0, "end": 6.0}]
+    expected = "# clip.mp4\n\n6:42 · k · 2 sentences\n\n**[0:00]** A.\n\n**[0:05]** B.\n"
+    for kw in ({}, {"tags": {}, "chapters": []}, {"tags": None, "chapters": None}):
+        doc = transcribefile.render(sents, source=Path("D:/In/clip.mp4"), asr_key="k",
+                                    audio_sec=402.0, **kw)
+        assert doc == expected, (kw, doc)
+    silent = transcribefile.render([], source=Path("silent.mp4"), asr_key="k", audio_sec=900.0,
+                                   tags={})
+    assert silent == "# silent.mp4\n\n15:00 · k · 0 sentences\n\n_No speech detected._\n", silent
+
+
+def test_container_tags_each_get_a_header_line_in_any_key_case() -> None:
+    sents = [{"id": 0, "text": "Hi.", "start": 0.0, "end": 1.0}]
+    tags = {"TITLE": "Выпуск 12", "Artist": "Радио Т", "album": "Подкаст", "DaTe": "2024",
+            "comment": "Короткий комментарий", "encoder": "Lavf60.3.100"}
+    doc = transcribefile.render(sents, source=Path("D:/In/ep12.mp3"), asr_key="k",
+                                audio_sec=60.0, tags=tags)
+    assert doc.startswith("# ep12.mp3\n\n1:00 · k · 1 sentences\n\n"), doc
+    for line in ("Title: Выпуск 12", "Artist: Радио Т", "Album: Подкаст", "Date: 2024",
+                 "Comment: Короткий комментарий"):
+        assert doc.count(f"\n{line}\n") == 1, (line, doc)
+    assert "Lavf" not in doc, doc                # only the five tags, not every format tag
+    assert doc.index("Comment:") < doc.index("**[0:00]**"), doc
+
+
+def test_the_date_tag_is_printed_as_written() -> None:
+    doc = transcribefile.render([], source=Path("a.mp3"), asr_key="k",
+                                tags={"date": "2019-03-07T10:00"})
+    assert "\nDate: 2019-03-07T10:00\n" in doc, doc
+
+
+def test_a_long_comment_gets_its_own_section_instead_of_a_header_line() -> None:
+    long = "Ведущие: Аня и Боря.\nСсылки из выпуска: https://example.org/x"
+    doc = transcribefile.render([{"id": 0, "text": "Hi.", "start": 0.0, "end": 1.0}],
+                                source=Path("a.mp3"), asr_key="k",
+                                tags={"title": "T", "comment": long})
+    assert "Comment:" not in doc, doc
+    assert f"## Comment\n\n{long}\n\n## Transcript\n\n**[0:00]** Hi." in doc, doc
+    one_line = "x" * 300
+    doc = transcribefile.render([], source=Path("a.mp3"), asr_key="k", tags={"comment": one_line})
+    assert f"## Comment\n\n{one_line}\n" in doc and "Comment:" not in doc, doc
+
+
+def test_ffprobe_chapters_become_timecoded_headings_before_their_sentence() -> None:
+    sents = [{"id": 0, "text": "Intro words.", "start": 0.5, "end": 3.0},
+             {"id": 1, "text": "Still intro.", "start": 10.0, "end": 12.0},
+             {"id": 2, "text": "Main part.", "start": 65.0, "end": 70.0},
+             {"id": 3, "text": "Late part.", "start": 3700.0, "end": 3702.0}]
+    chapters = [   # as ffprobe -show_chapters -of json prints them, out of order on purpose
+        {"id": 2, "start_time": "3690.000000", "end_time": "3800.0", "tags": {"title": "Финал"}},
+        {"id": 0, "start_time": "0.000000", "end_time": "60.0", "tags": {"title": "Вступление"}},
+        {"id": 1, "start_time": "60.000000", "end_time": "3690.0", "tags": {"title": ""}},
+    ]
+    doc = transcribefile.render(sents, source=Path("a.m4b"), asr_key="k", chapters=chapters)
+    assert "### [0:00] Вступление\n\n**[0:00]** Intro words." in doc, doc
+    assert "**[0:10]** Still intro.\n\n### [1:00] Глава 2\n\n**[1:05]** Main part." in doc, doc
+    assert "### [1:01:30] Финал\n\n**[1:01:40]** Late part." in doc, doc
+    assert doc.count("###") == 3, doc
+
+
+def test_a_chapter_with_no_tags_or_a_bad_start_never_breaks_the_document() -> None:
+    sents = [{"id": 0, "text": "Words.", "start": 5.0, "end": 6.0}]
+    chapters = [{"start_time": "N/A", "tags": {"title": "Broken"}},
+                {"start_time": "2.5"}]
+    doc = transcribefile.render(sents, source=Path("a.mkv"), asr_key="k", chapters=chapters)
+    assert "### [0:02] Глава 1\n\n**[0:05]** Words." in doc, doc
+    assert "Broken" not in doc, doc
 
 
 def test_no_speech_says_so_instead_of_writing_an_empty_document() -> None:
@@ -151,7 +234,7 @@ def test_it_writes_the_transcript_beside_the_source() -> None:
         first = "The first sentence is long enough to stand alone."
         second = "And the second one also clears the merge threshold."
         decode = lambda wav: (_words(first) + _words(second, start=30.0), {})  # noqa: E731
-        dst, _ = _quiet(transcribefile.transcribe_file, src, Config(), decode=decode)
+        dst, _ = _quiet(_transcribe, src, Config(), decode=decode)
         assert dst == Path(d) / "clip.transcript.md"
         doc = dst.read_text(encoding="utf-8")
         assert first in doc and second in doc, doc
@@ -163,7 +246,7 @@ def test_out_overrides_the_destination_and_creates_its_directory() -> None:
     with tempfile.TemporaryDirectory() as d:
         src = _wav(Path(d) / "clip.wav")
         out = Path(d) / "sub" / "dir" / "text.md"
-        dst, _ = _quiet(transcribefile.transcribe_file, src, Config(), out=out,
+        dst, _ = _quiet(_transcribe, src, Config(), out=out,
                         decode=lambda wav: (_words("A sentence long enough to survive."), {}))
         assert dst == out and out.is_file()
 
@@ -172,7 +255,7 @@ def test_an_empty_decode_still_writes_a_transcript() -> None:
     # The no-speech contract the pipeline already has (DECISIONS 2026-08-06), at this seam.
     with tempfile.TemporaryDirectory() as d:
         src = _wav(Path(d) / "silent.wav")
-        dst, out = _quiet(transcribefile.transcribe_file, src, Config(), decode=lambda w: ([], {}))
+        dst, out = _quiet(_transcribe, src, Config(), decode=lambda w: ([], {}))
         assert "No speech detected" in dst.read_text(encoding="utf-8")
         assert "no speech" in out.lower(), out
 
@@ -183,7 +266,7 @@ def test_unrecovered_speech_spans_are_reported_not_swallowed() -> None:
     with tempfile.TemporaryDirectory() as d:
         src = _wav(Path(d) / "clip.wav")
         meta = {"holes_unrecovered": [[30.0, 71.0]], "hole_sec_unrecovered": 41.0}
-        _, out = _quiet(transcribefile.transcribe_file, src, Config(),
+        _, out = _quiet(_transcribe, src, Config(),
                         decode=lambda wav: (_words("A sentence long enough to survive."), meta))
         assert "NO words after a second read" in out, out
         assert "30" in out, out
@@ -200,8 +283,69 @@ def test_the_decoded_wav_is_the_source_itself_when_it_is_already_16k_mono() -> N
             seen.append(Path(wav))
             return _words("A sentence long enough to survive."), {}
 
-        _quiet(transcribefile.transcribe_file, src, Config(), decode=decode)
+        _quiet(_transcribe, src, Config(), decode=decode)
         assert seen == [src], seen
+
+
+def _media_run(probe, d: Path) -> tuple[str, str]:
+    """transcribe_file on a NON-wav source, the input that is probed. The ffmpeg extraction is
+    replaced by one that writes a real pipeline wav, since the runtime is read off its size."""
+    from overdub.stages import download
+
+    src = d / "ep.mp3"
+    src.write_bytes(b"ID3\x03\x00\x00\x00\x00\x00\x00")
+    real = download._extract_wav
+    download._extract_wav = lambda s, dst: _wav(Path(dst), seconds=2.0)
+    try:
+        dst, out = _quiet(transcribefile.transcribe_file, src, Config(), probe=probe,
+                          decode=lambda wav: (_words("A sentence long enough to survive."), {}))
+    finally:
+        download._extract_wav = real
+    return dst.read_text(encoding="utf-8"), out
+
+
+def test_a_media_file_gets_its_tags_and_chapters_from_the_probe() -> None:
+    seen: list[Path] = []
+
+    def probe(p):
+        seen.append(p)
+        return ({"title": "Выпуск 12"},
+                [{"start_time": "0.000000", "tags": {"title": "Начало"}}])
+
+    with tempfile.TemporaryDirectory() as d:
+        doc, out = _media_run(probe, Path(d))
+        assert seen == [Path(d) / "ep.mp3"], seen   # the source is probed, not the temp wav
+    assert "\nTitle: Выпуск 12\n" in doc, doc
+    assert "### [0:00] Начало\n\n**[0:00]** A sentence" in doc, doc
+    assert "[warn]" not in out, out
+
+
+def test_a_failing_or_missing_ffprobe_costs_the_metadata_with_one_warning() -> None:
+    def raising(p):
+        raise RuntimeError("ffprobe exit 1: Invalid data found when processing input")
+
+    with tempfile.TemporaryDirectory() as d:
+        bare, _ = _media_run(lambda p: ({}, []), Path(d))
+    assert bare.startswith("# ep.mp3\n\n0:02 · ") and "\n\n**[0:00]**" in bare, bare
+    for probe, says in ((raising, "Invalid data"), (lambda p: None, "not found")):
+        with tempfile.TemporaryDirectory() as d:
+            doc, out = _media_run(probe, Path(d))
+        assert doc == bare, (says, doc)
+        assert out.count("[warn]") == 1 and says in out, (says, out)
+
+
+def test_the_real_probe_reports_a_missing_ffprobe_as_none() -> None:
+    from overdub.stages import download
+
+    def missing(name):
+        raise RuntimeError(f"required tool '{name}' not found")
+
+    real = download._tool_exe
+    download._tool_exe = missing
+    try:
+        assert transcribefile.probe_meta(Path("x.mp3")) is None
+    finally:
+        download._tool_exe = real
 
 
 def test_the_language_is_never_forced_to_the_pipelines_source_lang() -> None:
