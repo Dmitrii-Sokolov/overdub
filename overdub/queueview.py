@@ -5,19 +5,17 @@ there. The two halves answer different questions and have different consumers:
 
   - `runreport` reads ONE workdir's artifacts and rolls them up (run.json, triage rows). Its
     caller is the pipeline, per video, during a run.
-  - this module resolves a QUEUE — many workdirs, in the operator's order — into what the two
-    report surfaces render. Its callers are `scripts/run_report.py` and
-    `scripts/queue_report.py`, after a run, never during one.
+  - this module resolves a QUEUE — many workdirs, in the operator's order — into the text
+    report. Its callers are `scripts/run_report.py` after a run and the batch summary in
+    `overdub/cli.py` at the end of one.
 
 The dependency is one-way and must stay that way: this imports runreport, runreport imports
 nothing from here. A back-import would put the queue walk inside the per-video rollup, which is
 the shape the split exists to prevent.
 
-WHY THIS LAYER EXISTS AT ALL (the queue-page merge, 2026-07-21). Both surfaces used to walk the
-same queue over the same workdirs separately and had drifted doing it: n_flagged vs
-n_actionable, diverged column sets, two different run.json-less special cases. Everything here
-is the ONE shared answer to "what is in the queue, what state is each workdir in, and what are
-the batch-table strings". Renderers keep only per-medium concerns — truncation, colour, markup.
+Everything here is the ONE answer to "what is in the queue, what state is each workdir in, and
+what are the batch-table strings", so the digest and the batch summary print the same numbers
+for the same run. Renderers keep only per-medium concerns such as truncation.
 
 Pure stdlib plus runreport and WorkDir; no model, no GPU, no network.
 """
@@ -26,47 +24,18 @@ from __future__ import annotations
 
 import datetime
 import os
-import re
 from pathlib import Path
 
 from .runreport import (
     _load_json,
     build_run_report,
-    flagged_units,
     summarize_offenders,
 )
 from .workdir import _YT_ID, WorkDir
 
-_PLAYLIST_RE = re.compile(r"^#\s*playlist:\s*(?P<rest>.+)$", re.IGNORECASE)
-
-
-def queue_playlist(path: Path) -> dict | None:
-    """`# playlist: <title> | <url>` header → {title, url}. Either half may be omitted.
-
-    A COMMENT rather than a CLI argument or a sidecar: the queue's provenance belongs with the
-    queue, so rebuilding the report needs no remembered flag and no network. The parser already
-    skips '#' lines, so every queue written before this existed keeps working, and one written
-    with the header stays valid input to the pipeline itself.
-
-    Only the FIRST match is used — a second header would be an edit someone forgot to finish,
-    and picking one silently is better than concatenating two conflicting provenances."""
-    for line in path.read_text(encoding="utf-8-sig").splitlines():
-        m = _PLAYLIST_RE.match(line.strip())
-        if not m:
-            continue
-        rest = m.group("rest").strip()
-        title, _, url = rest.partition("|")
-        title, url = title.strip(), url.strip()
-        if not url and title.startswith(("http://", "https://")):
-            title, url = "", title          # url-only header
-        if not (title or url):
-            return None
-        return {"title": title or url, "url": url or None}
-    return None
-
 
 def queue_ids(path: Path) -> list[str]:
-    """Queue order, preserved, deduped. The ONE parse every report surface shares (utf-8-sig
+    """Queue order, preserved, deduped. The ONE queue parse of the report (utf-8-sig
     strips a PowerShell BOM, '#' comments and blanks skipped). A line the regex misses is
     DROPPED here silently -- the skill's S1 gate is where an unmatched URL has to fail loud."""
     ids: list[str] = []
@@ -86,8 +55,7 @@ def classify_workdir(work) -> str:
     """The report shape a workdir has earned: "run" | "pending" | "transcribed" | "fetched" |
     "missing".
 
-    One classifier for every report surface — the text digest and the triage HTML used to make
-    this call separately and drifted (the "third divergence" the queue-page merge names).
+    One classifier for the whole report, so no renderer makes this call on its own.
 
       - "run":     report.json OR translation.json exists — the same two files build_run_report
                    gates on, so "run" means exactly "build_run_report would try to roll this up".
@@ -97,8 +65,7 @@ def classify_workdir(work) -> str:
       - "pending": sentences.json parses to a list AND source.mkv exists — a promoted video
                    parked between download and translate (route B step 1 parks the WHOLE batch
                    like this until Sonnet writes translation.json; a workdir between --repair-asr
-                   and its re-run has the same shape). Until this kind existed the state was
-                   invisible on the triage page — a known gap.
+                   and its re-run has the same shape).
       - "transcribed": sentences.json parses to a list AND no source.mkv — --transcribe-only ran
                    and stopped there (route E's input state). An EMPTY list is still
                    "transcribed": it parses, so transcribe ran and produced nothing, and
@@ -126,19 +93,9 @@ def classify_workdir(work) -> str:
     return "missing"
 
 
-def cleaned_after_mux(work, report) -> bool:
-    """Whether the unit wavs of this workdir were deleted by the mux that shipped its dub, so that
-    a flagged unit can be heard only inside output.mkv. `report` is the parsed report.json.
-
-    Read off the mux stamp's `cleaned`, and only beside an output.mkv: the stamp describes the
-    mux that wrote that container, and without the container there is nowhere to listen."""
-    stamp = report.get("mux") if isinstance(report, dict) else None
-    return isinstance(stamp, dict) and stamp.get("cleaned") is True and work.output.exists()
-
-
-def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg=None):
-    """Resolve a queue + argv workdirs into ordered report entries — the ONE walk both report
-    surfaces share. Returns (entries, skipped_names).
+def collect_entries(queue, workdirs, work_root, *, rebuild=False, cfg=None):
+    """Resolve a queue + argv workdirs into ordered report entries — the ONE walk of the
+    report. Returns (entries, skipped_names).
 
     Order: queue ids first (1-based position `n`, preserved even for a video that never
     downloaded — on a queue report, position IS information), then argv workdirs not already
@@ -146,12 +103,11 @@ def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg
 
     Drop policy: a from_queue entry is NEVER dropped whatever its kind — silently shortening the
     deliverable to the videos that happened to work is the exact failure this layer exists to
-    prevent (queue_report's rule). An argv workdir of kind "missing"/"fetched" has nothing to
+    prevent. An argv workdir of kind "missing"/"fetched" has nothing to
     render and goes to skipped_names instead ("skipped" semantics: a typo'd path
     is printed and honest, never a fabricated card).
 
-    Per entry: kind/n/vid/work/from_queue always; `run` + `units`/`offenders` for kind "run",
-    and `cleaned` (cleaned_after_mux; False for every other kind);
+    Per entry: kind/n/vid/work/from_queue always; `run` + `offenders` for kind "run";
     `n_sentences` + `duration_sec` for transcribed/pending kinds (info.json duration, fallback
     max sentence end; deliberately NO ffprobe reach here, that stays build_run_report's
     fallback).
@@ -181,8 +137,7 @@ def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg
             continue
         entry = {
             "kind": kind, "n": len(entries) + 1, "vid": path.name, "work": work,
-            "from_queue": from_queue, "run": None, "units": [], "offenders": [],
-            "cleaned": False,
+            "from_queue": from_queue, "run": None, "offenders": [],
         }
         if kind == "run":
             run = None if rebuild else _load_json(work.root / "run.json")
@@ -195,9 +150,7 @@ def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg
             if run is not None:
                 report = _load_json(work.report)
                 translation = _load_json(work.translation)
-                entry["units"] = flagged_units(report, translation, limit) if report else []
                 entry["offenders"] = summarize_offenders(report, translation) if report else []
-                entry["cleaned"] = cleaned_after_mux(work, report)
         # For the other kinds build_run_report is deliberately NOT called: classify already
         # knows it would return None, and a collector that deletes files (the stale-run.json
         # unlink) as a side effect of READING a report is a trap. The batch sweep owns the
@@ -216,10 +169,8 @@ def collect_entries(queue, workdirs, work_root, *, limit=500, rebuild=False, cfg
     return entries, skipped
 
 
-# The batch digest table: ONE ordered (key, label) source of truth for both renderers
-# (the queue-page merge — the two batch tables had drifted to different column sets showing
-# different completeness numbers for the same run). The label row is exactly what the text
-# digest prints.
+# The batch digest table: ONE ordered (key, label) source of truth. The label row is exactly
+# what the text digest prints.
 BATCH_COLUMNS = (
     ("video", "video"), ("title", "title"), ("wall", "wall"), ("rtf", "rtf"),
     # `flags` leads the flag group as act/total: the operator's first question about a row is "how
@@ -255,11 +206,9 @@ def batch_row(run) -> dict:
     cells}.
 
     `cells` is the ten DATA columns (wall_s .. n_over) as (key, text) pairs, formatted here
-    once — these exact strings are the cross-surface contract, printed verbatim by both the
-    text digest and the HTML table so the two surfaces can never again disagree about the same
-    run. Title and triage are returned RAW instead: their rendering is per-medium (the digest
-    truncates the title to 24 chars and prints yes/no; the HTML escapes, links and colours),
-    and a pre-rendered string would force one medium's choice on the other."""
+    once and printed verbatim by the text digest. Title and triage are returned RAW instead:
+    the digest truncates the title to 24 chars and prints yes/no, and those are the renderer's
+    choices, not the data's."""
     t = run.get("timings", {}) or {}
     sp = run.get("speed", {}) or {}
     asr = run.get("asr", {}) or {}
@@ -292,9 +241,8 @@ def batch_row(run) -> dict:
         # runreport. PRE-SCHEMA FALLBACK CONTRACT: a run.json written before the
         # actionable/advisory split carried only n_flagged, so cp falls back to it (adv to 0).
         # This MUST be the same chain render_run_report's flags line uses (n_actionable →
-        # n_flagged) — otherwise, on an old run.json, the digest's flags line and these
-        # table/card cells report different numbers for the same completeness (the cross-surface
-        # divergence the merge exists to kill).
+        # n_flagged) — otherwise, on an old run.json, the digest's flags line and this table
+        # cell report different numbers for the same completeness.
         ("cp", str(cp.get("n_actionable", cp.get("n_flagged", 0)))),
         ("adv", str(cp.get("n_advisory", 0))),
         # src: advisory source-anomaly count. "-" means NOT SCANNED (a translation written
@@ -319,16 +267,16 @@ def _span_clock(sec: float) -> str:
     """H:MM:SS / M:SS for a POSITION inside the video — a timecode you scrub to, never a
     quantity (that is format_dur's job, and mixing the two is what its docstring forbids).
 
-    Local and unguarded on purpose: unlike queue_report.clock and cli's, this one only ever
-    formats a VAD span boundary, which is a measured float by construction — there is no unknown
-    case to render, so it needs no '—' contract of its own to keep in sync with theirs."""
+    Local and unguarded on purpose: unlike cli's, this one only ever formats a VAD span
+    boundary, which is a measured float by construction — there is no unknown case to render,
+    so it needs no '—' contract of its own to keep in sync with cli's."""
     t = int(round(sec))
     h, m, s = t // 3600, (t // 60) % 60, t % 60
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
-def format_dur(sec, *, ru: bool = False) -> str:
-    """Seconds → the LARGEST fitting unit with one decimal: "3.3h" / «3.3 ч», "47.3m", "18.4s".
+def format_dur(sec) -> str:
+    """Seconds → the LARGEST fitting unit with one decimal: "3.3h", "47.3m", "18.4s".
 
     ONE unit, never two (operator rule 2026-07-25): "3h 16m" made the reader parse two numbers
     and then add them, and mixed forms across a report cannot be compared at a glance — a column
@@ -336,16 +284,14 @@ def format_dur(sec, *, ru: bool = False) -> str:
     11778.0s was the only form three batch footers had for a night's work.
 
     Returns "—" for a non-number: a measured zero prints "0.0s", an unknown never gets to look
-    like one (same contract as queue_report.clock, which stays H:MM:SS — a video's RUNTIME is a
-    timecode you scrub to, not a quantity you compare)."""
+    like one."""
     if not isinstance(sec, (int, float)) or isinstance(sec, bool) or sec < 0:
         return "—"
-    h_u, m_u, s_u = (" ч", " мин", " с") if ru else ("h", "m", "s")
     if sec >= 3600:
-        return f"{sec / 3600:.1f}{h_u}"
+        return f"{sec / 3600:.1f}h"
     if sec >= 60:
-        return f"{sec / 60:.1f}{m_u}"
-    return f"{sec:.1f}{s_u}"
+        return f"{sec / 60:.1f}m"
+    return f"{sec:.1f}s"
 
 
 def _mux_interval(timings) -> tuple[float, float] | None:

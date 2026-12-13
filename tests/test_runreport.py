@@ -706,55 +706,12 @@ def test_video_sec_ffprobe_rung() -> None:
         runreport._ffprobe_duration = orig
 
 
-# --- flagged_units (morning-triage HTML data) -------------------------------------------------
-def test_flagged_units_dedup_reasons_and_join() -> None:
-    # unit A (ids 0,1 / group 0): verify low_similarity + combined 2.0 on the leader, neg_loss
-    # completeness on member 1, hypothesis on the leader only. unit B (ids 2,3 / group 2): clean.
-    segs = [
-        {"id": 0, "group_id": 0, "status": "ok", "verify_flag": "low_similarity",
-         "similarity": 0.71, "hypothesis": "мы получили шестьдесят", "combined_factor": 2.0,
-         "speed_factor": 1.5, "assemble_flag": None, "completeness_flags": [], "translate_flag": None},
-        {"id": 1, "group_id": 0, "status": "ok", "verify_flag": "low_similarity",
-         "similarity": 0.71, "hypothesis": None, "combined_factor": 2.0, "speed_factor": 1.5,
-         "assemble_flag": None, "completeness_flags": ["neg_loss"], "translate_flag": None},
-        {"id": 2, "group_id": 2, "status": "ok", "verify_flag": None, "similarity": 0.98,
-         "hypothesis": None, "combined_factor": 1.0, "speed_factor": 1.0, "assemble_flag": None,
-         "completeness_flags": [], "translate_flag": None},
-        {"id": 3, "group_id": 2, "status": "ok", "verify_flag": None, "similarity": 0.98,
-         "hypothesis": None, "combined_factor": 1.0, "speed_factor": 1.0, "assemble_flag": None,
-         "completeness_flags": [], "translate_flag": None},
-    ]
-    translation = [
-        {"id": 0, "src_en": "We hit sixty fps.", "text_ru": "Шестьдесят кадров.",
-         "text_tts": "шестьдесят кадров", "start": 1.0, "end": 3.0},
-        {"id": 1, "src_en": "It is not small.", "text_ru": "Это немало.",
-         "text_tts": "это немало", "start": 3.0, "end": 5.0},
-        {"id": 2, "src_en": "Clean two.", "text_ru": "Чисто два.", "start": 5.0, "end": 6.0},
-        {"id": 3, "src_en": "Clean three.", "text_ru": "Чисто три.", "start": 6.0, "end": 7.0},
-    ]
-    rows = runreport.flagged_units({"segments": segs}, translation)
-    assert len(rows) == 1                                       # only unit A; unit B is clean
-    u = rows[0]
-    assert u["lead"] == 0 and u["ids"] == [0, 1]                # lead = group_id = wav key
-    assert "verify:low_similarity" in u["reasons"]
-    assert any(r.startswith("speed:2.0") for r in u["reasons"])
-    assert "complete:neg_loss" in u["reasons"]                  # unioned from member 1
-    assert u["similarity"] == 0.71
-    assert u["hypothesis"] == "мы получили шестьдесят"          # leader-only field carried
-    assert u["src_en"] == "We hit sixty fps. It is not small."  # joined across members
-    assert u["text_ru"] == "Шестьдесят кадров. Это немало."
-    assert u["start"] == 1.0 and u["end"] == 5.0
-    assert u["speed"] == 2.0
-    assert u["speaker"] is None                                 # single speaker: no field
-
-
-def test_flagged_rows_carry_the_speaker() -> None:
+def test_offender_rows_carry_the_speaker() -> None:
     segs = [_unit(0, 0, verify_flag="low_similarity", combined=1.0),
             _unit(1, 1, verify_flag="low_similarity", combined=1.0)]
     translation = [{"id": 0, "speaker": 0, "src_en": "a", "text_ru": "а"},
                    {"id": 1, "speaker": 1, "src_en": "b", "text_ru": "б"}]
     rep = {"segments": segs}
-    assert [u["speaker"] for u in runreport.flagged_units(rep, translation)] == [0, 1]
     assert [r["speaker"] for r in runreport.summarize_offenders(rep, translation)] == [0, 1]
 
 
@@ -768,16 +725,6 @@ def test_run_carries_the_speaker_count_and_every_merge() -> None:
                                          "meta": {"merges": [merge]}}), encoding="utf-8")
         assert runreport.build_run_report(work, _CFG)["diarize"] == {"speakers": 2,
                                                                      "merges": [merge]}
-
-
-def test_flagged_units_translate_flag_on_member() -> None:
-    segs = [{"id": 0, "group_id": 0, "status": "failed", "translate_flag": "runaway",
-             "verify_flag": None, "combined_factor": 1.0, "completeness_flags": []}]
-    rows = runreport.flagged_units(
-        {"segments": segs},
-        [{"id": 0, "src_en": "x", "text_ru": "y", "start": 0.0, "end": 1.0}])
-    assert len(rows) == 1
-    assert rows[0]["reasons"] == ["translate:runaway"]
 
 
 # --- source anomalies (advisory, gates nothing) -----------------------------------------------
@@ -929,34 +876,14 @@ def test_render_run_report_not_scanned_line() -> None:
     assert "- source anomalies: not scanned" in out
 
 
-def test_flagged_units_src_is_crossref_only() -> None:
-    # Report-driven by design: an anomalous sentence whose unit came out CLEAN gains no row (no
-    # audio to listen to, and a fabricated row would break the lead/wav join). A unit that is
-    # already flagged gains a src: reason so the human sees WHY the English was suspect.
-    segs = [_unit(0, 0, verify_flag="low_similarity", combined=1.0),
-            _unit(1, 1, verify_flag=None, combined=1.0)]
-    translation = [_tr(0, src="garbled", note="unintelligible"),
-                   _tr(1, src="truncated", note="cut off")]
-    rows = runreport.flagged_units({"segments": segs}, translation)
-    assert [r["lead"] for r in rows] == [0]             # the clean unit 1 gains NO row
-    assert "src:garbled" in rows[0]["reasons"]
-
-
 def test_summarize_offenders_unchanged_by_src() -> None:
     # Deliberate NON-change: the digest already prints a dedicated "- source anomalies" section,
-    # so adding src: to offender rows would double-print the same ids two bullets apart. The HTML
-    # has no such section-adjacency, hence the asymmetry with flagged_units above.
+    # so adding src: to offender rows would double-print the same ids two bullets apart.
     segs = [_unit(0, 0, verify_flag="low_similarity", combined=1.0)]
     without = runreport.summarize_offenders({"segments": segs}, [_tr(0)])
     with_src = runreport.summarize_offenders({"segments": segs},
                                              [_tr(0, src="garbled", note="unintelligible")])
     assert json.dumps(without, sort_keys=True) == json.dumps(with_src, sort_keys=True)
-
-
-def test_flagged_units_empty_when_clean() -> None:
-    segs = [{"id": 0, "group_id": 0, "status": "ok", "verify_flag": None,
-             "combined_factor": 1.2, "completeness_flags": [], "assemble_flag": None}]
-    assert runreport.flagged_units({"segments": segs}, None) == []
 
 
 # --- shared report data layer: classify_workdir / collect_entries / batch_* ----
@@ -1033,7 +960,7 @@ def test_collect_entries_queue_order_survives_a_missing_video() -> None:
     assert all(e["from_queue"] for e in entries)
     assert skipped == []                        # a queue id is NEVER dropped, whatever its kind
     assert entries[0]["run"] is not None and entries[0]["run"]["video_id"] == "vidAAAAAAAAA"
-    assert entries[0]["units"] and entries[0]["offenders"]  # kind "run" carries triage rows
+    assert entries[0]["offenders"]                          # kind "run" carries triage rows
     assert entries[2]["n_sentences"] == 1 and entries[2]["duration_sec"] == 62.0
 
 
@@ -1075,9 +1002,8 @@ def test_collect_entries_rebuild_forces_recompute() -> None:
 
 
 def test_batch_row_golden_cells() -> None:
-    # These exact strings are the cross-surface contract (both renderers print them verbatim);
-    # golden-pinned from a fabricated run.json so a formatting drift fails HERE, not in a
-    # morning diff between the two surfaces.
+    # These exact strings are what the digest prints verbatim; golden-pinned from a fabricated
+    # run.json so a formatting drift fails HERE, not in a morning report.
     run = {
         "video_id": "vid00000001", "title": "Talk", "needs_triage": True,
         "timings": {"total_wall_s": 123.4, "rtf": 0.256, "video_sec": 482.0},
@@ -1394,8 +1320,8 @@ def test_batch_row_cp_falls_back_to_n_flagged_on_a_pre_schema_run() -> None:
     # A run.json written before the actionable/advisory split carried only completeness.n_flagged.
     # batch_row's cp cell must fall back to it (adv to 0) through the SAME chain
     # render_run_report's flags line uses — otherwise, on an old run, the digest's flags line said
-    # 3 while both batch tables and the card rollup said 0 (the cross-surface divergence the merge
-    # 2 kills). Assert both the cell and the digest line agree on the pre-schema number.
+    # 3 while the batch table said 0. Assert both the cell and the digest line agree on the
+    # pre-schema number.
     run = {"video_id": "vid00000001", "needs_triage": True,
            "completeness": {"n_flagged": 3},           # pre-schema: no n_actionable / n_advisory
            "asr": {"floor_ratio": None},
@@ -1423,15 +1349,13 @@ def test_format_dur_is_one_unit_with_a_decimal() -> None:
     # "11778.0s" for a night's work, and the first fix printed "3h 16m" — two numbers the reader
     # has to add, and a shape that cannot be compared down a column. ONE unit, one decimal.
     assert queueview.format_dur(11778.0) == "3.3h"
-    assert queueview.format_dur(11778.0, ru=True) == "3.3 ч"
     assert queueview.format_dur(2820) == "47.0m"                # under an hour → minutes
-    assert queueview.format_dur(2820, ru=True) == "47.0 мин"
     assert queueview.format_dur(18.4) == "18.4s"                # under a minute → seconds
     assert queueview.format_dur(3600) == "1.0h"                 # boundary belongs to the bigger unit
     assert queueview.format_dur(60) == "1.0m"
     assert queueview.format_dur(0) == "0.0s"                    # a measured zero is a number
     for bad in (None, "600", True, -1):
-        # same contract as queue_report.clock: unknown must never render as a measured value
+        # unknown must never render as a measured value
         assert queueview.format_dur(bad) == "—"
 
 
@@ -1571,8 +1495,7 @@ def test_batch_columns_is_the_single_header_source() -> None:
 
 
 def test_run_report_main_renders_a_transcribed_block() -> None:
-    # The third divergence the queue-page merge names: a transcript-only dir used to print "run
-    # the pipeline first" — an instruction to dub a video the operator only asked to transcribe.
+    # A transcript-only dir used to print "run the pipeline first" — an instruction to dub a video the operator only asked to transcribe.
     with tempfile.TemporaryDirectory() as d:
         work = _mkwork(d, sentences=[{"id": 0, "end": 3.0}, {"id": 1, "end": 9.0}],
                        info={"title": "Transcribed Talk", "duration": 2530.0})

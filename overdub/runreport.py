@@ -414,7 +414,7 @@ def _build_run_report(work, cfg):
     # pronounce.audit_events' docstring said "nothing ever reads it back", and that WAS the hole:
     # the 2026-07-25 batch invented 1587 fallback pronunciations across 653 distinct Latin tokens
     # (readme → ар-и-эй-ди-эм-и, heroes → херос ×50, builder → буилдер) and not one number reached
-    # run.json, the digest, the queue page or triage. The dictionary fixes went in with that batch;
+    # run.json, the digest or triage. The dictionary fixes went in with that batch;
     # these counts are what stops the NEXT batch from hiding the same class.
     #
     # COUNTS, not the tokens: the audit file is already on disk beside run.json and can be long
@@ -773,122 +773,8 @@ def summarize_offenders(report, translation=None, limit=40):
     return rows[:limit]
 
 
-def flagged_units(report, translation=None, limit=500):
-    """UNIT-level triage rows for the morning-triage HTML — richer than summarize_offenders (which
-    is sentence-level for the text digest). One row per RENDER UNIT (deduped by group_id) that
-    carries a problem: a verify flag / combined-speed >= 1.8 / assemble flag on the leader, OR a
-    completeness flag or a failed/flagged translation on ANY member. Carries the leader id (→ the
-    `segments/<lead>.wav` a human listens to), the member ids, the ASR similarity + hypothesis
-    (the verify-triage payload — hypothesis lives on the leader record only), the joined EN/RU/tts
-    text, and the unit span + speed. Pure, no I/O — the HTML script owns file reads/rendering.
-
-    group_id is the leader's own sentence id by construction (verify/assemble set it to the unit's
-    first id), so `lead` doubles as the wav key. Falls back to id for legacy per-sentence records."""
-    if not isinstance(report, dict):
-        return []
-    segs = report.get("segments")
-    if not isinstance(segs, list):
-        return []
-
-    groups: dict = {}                                       # gid -> {"lead": rec, "members": [rec]}
-    order: list = []
-    for rec in segs:
-        if not isinstance(rec, dict):
-            continue
-        gid = rec.get("group_id")
-        if gid is None:
-            gid = rec.get("id")
-        if gid not in groups:
-            groups[gid] = {"lead": rec, "members": []}     # first-seen = the leader (id-sorted)
-            order.append(gid)
-        groups[gid]["members"].append(rec)
-
-    tr_by_id: dict = {}
-    if isinstance(translation, list):
-        for r in translation:
-            if isinstance(r, dict) and "id" in r:
-                tr_by_id[r.get("id")] = r
-
-    rows = []
-    for gid in order:
-        lead = groups[gid]["lead"]
-        members = groups[gid]["members"]
-        reasons: list = []
-        vf = lead.get("verify_flag")
-        if vf:
-            reasons.append(f"verify:{vf}")
-        sp = lead.get("combined_factor")
-        if sp is None:
-            sp = lead.get("speed_factor")
-        sp = float(sp) if isinstance(sp, (int, float)) else None
-        if sp is not None and sp >= _BROKEN:
-            reasons.append(f"speed:{sp:.2f}")
-        af = lead.get("assemble_flag")
-        if af:
-            reasons.append(f"assemble:{af}")
-        seen: set = set()                                  # completeness then translate, deduped,
-        for m in members:                                  # unioned across the unit's members
-            cf = m.get("completeness_flags")
-            if isinstance(cf, list):
-                for c in cf:
-                    if ("complete", c) not in seen:
-                        seen.add(("complete", c))
-                        reasons.append(f"complete:{c}")
-        for m in members:
-            tflag = m.get("translate_flag")
-            if m.get("status") == "failed" or tflag:
-                key = tflag or "failed"
-                if ("translate", key) not in seen:
-                    seen.add(("translate", key))
-                    reasons.append(f"translate:{key}")
-        if not reasons:
-            continue
-        # Source anomalies are a CROSS-REFERENCE, never a row-maker -- hence this sits AFTER the
-        # `not reasons` bail, not before it. An anomalous sentence whose unit came out clean gains
-        # no row: there is no audio to listen to, and a fabricated row would break the lead/wav
-        # join. run["source"]["items"] is the complete authority; this only tells a human already
-        # looking at a flagged unit WHY the English was suspect.
-        for m in members:
-            trec = tr_by_id.get(m.get("id"))
-            kind = trec.get("src") if isinstance(trec, dict) else None
-            if kind and kind != "ok" and ("src", kind) not in seen:
-                seen.add(("src", kind))
-                reasons.append(f"src:{kind}")
-
-        ids = [m.get("id") for m in members]
-        trs = [tr_by_id.get(i) for i in ids]
-
-        def _join(field):
-            vals = [t.get(field) for t in trs
-                    if isinstance(t, dict) and isinstance(t.get(field), str) and t.get(field).strip()]
-            return " ".join(v.strip() for v in vals) if vals else None
-
-        starts = [t.get("start") for t in trs
-                  if isinstance(t, dict) and isinstance(t.get("start"), (int, float))]
-        ends = [t.get("end") for t in trs
-                if isinstance(t, dict) and isinstance(t.get("end"), (int, float))]
-        sim = lead.get("similarity")
-        rows.append({
-            "lead": gid,
-            "ids": ids,
-            "reasons": reasons,
-            "similarity": (round(sim, 4) if isinstance(sim, (int, float)) else None),
-            "hypothesis": lead.get("hypothesis"),
-            # a unit never spans a speaker change, so its first sentence speaks for all of it
-            "speaker": (trs[0].get("speaker") if isinstance(trs[0], dict) else None),
-            "text_tts": _join("text_tts"),
-            "src_en": _join("src_en"),
-            "text_ru": _join("text_ru"),
-            "start": (min(starts) if starts else None),
-            "end": (max(ends) if ends else None),
-            "speed": (round(sp, 4) if sp is not None else None),
-        })
-    rows.sort(key=lambda r: (r["lead"] is None, r["lead"]))
-    return rows[:limit]
-
-
 # --- the queue layer moved out (2026-07-22) ------------------------------------
-# `queue_ids`, `queue_playlist`, `classify_workdir`, `collect_entries`, `BATCH_COLUMNS`,
+# `queue_ids`, `classify_workdir`, `collect_entries`, `BATCH_COLUMNS`,
 # `batch_row`, `batch_totals` and `render_run_report` now live in
 # `overdub/queueview.py`. The seam is the one this section marker already drew: everything above
 # reads ONE workdir during a run, everything moved resolves a QUEUE after one. queueview imports
