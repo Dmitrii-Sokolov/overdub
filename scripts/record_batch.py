@@ -72,6 +72,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
 
     cfg = Config.load(args.config)
+    # keyed by id, so a repeated id counts once in n, ids and audio_s alike
     audio = {vid: _video_sec(cfg.work_root, vid) for vid in args.ids}
     missing = [vid for vid, sec in audio.items() if sec is None]
     if missing:
@@ -89,8 +90,8 @@ def main(argv: list[str] | None = None) -> int:
     capacity = round(audio_s / machine, 2)
     row = {
         "recorded": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "n": len(args.ids),
-        "ids": list(args.ids),
+        "n": len(audio),
+        "ids": list(audio),
         "audio_s": round(audio_s, 1),
         "step1_s": round(args.step1, 1),
         "step1b_s": None if args.step1b is None else round(args.step1b, 1),

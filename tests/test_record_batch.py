@@ -88,6 +88,14 @@ def test_second_record_appends() -> None:
         assert [r["capacity"] for r in rows] == [2.0, 6.0]
 
 
+def test_repeated_id_counts_once() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        cfg, out = _setup(Path(d), {"a": {"timings": {"video_sec": 100}}})
+        assert _run(cfg, out, "--step1", "50", "--step2-ms", "0", "--step3", "0", "a", "a")[0] == 0
+        [row] = _rows(out)
+        assert (row["n"], row["ids"], row["audio_s"], row["capacity"]) == (1, ["a"], 100.0, 2.0)
+
+
 def test_missing_run_json_or_video_sec_writes_nothing() -> None:
     with tempfile.TemporaryDirectory() as d:
         cfg, out = _setup(Path(d), {"ok": {"timings": {"video_sec": 100}},
