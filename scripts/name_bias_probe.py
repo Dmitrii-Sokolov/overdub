@@ -219,6 +219,16 @@ def fold(rows: list[dict], phrases: dict[str, list[str]]) -> dict:
         stock = [r for r in rows if r["video"] == vid and r["branch"] == "stock"]
         cells[vid] = {b: fold_cell([r for r in rows if r["video"] == vid and r["branch"] == b],
                                    stock, mask, b == "stock") for b in BRANCHES}
+        # Beside the verdict, not in it: the list branches against the control, i.e. what the
+        # list changes once the CUDA-graph mode it forces is the same on both sides.
+        outs = {b: [outside(r["words"], mask) for r in rows
+                    if r["video"] == vid and r["branch"] == b and not r.get("error")]
+                for b in BRANCHES}
+        for ctrl in CONTROL_BRANCHES:
+            for b in BRANCHES:
+                if b != "stock" and b not in CONTROL_BRANCHES:
+                    cells[vid][b][f"damage_vs_{ctrl}"] = [diff_count(x, y) for x in outs[b]
+                                                          for y in outs[ctrl]]
     branches = {}
     for b in BRANCHES:
         if b == "stock" or b in CONTROL_BRANCHES:
@@ -395,6 +405,9 @@ def report(summary: dict) -> str:
             lines.append(f"          list words {json.dumps(listed, ensure_ascii=False)}")
             if "damage" in c:
                 lines.append(f"          damage vs stock={c['damage']}  checks={c.get('checks')}")
+            for ctrl in CONTROL_BRANCHES:
+                if f"damage_vs_{ctrl}" in c:
+                    lines.append(f"          damage vs {ctrl}={c[f'damage_vs_{ctrl}']}")
     for b, v in f["branches"].items():
         lines.append(f"[{b}] adopt={v['adopt']} errors={v['errors']} gain_total={v['gain_total']}")
     lines.append(f"VERDICT: {f['verdict']}" + (f" (best {f['best']})" if f["best"] else ""))

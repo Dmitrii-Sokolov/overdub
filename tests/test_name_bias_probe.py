@@ -125,6 +125,15 @@ def test_a_crashing_branch_is_not_adopted_and_the_control_never_is() -> None:
     assert f["cells"][V1]["a2.0"]["errors"] == ["exit 1: CUDA error"] * 3
 
 
+def test_list_branches_are_also_diffed_against_the_control() -> None:
+    stock = {V1: [0, 0, 0], V2: [30, 30, 30], CTRL: [4, 4, 4]}
+    changed = {(CTRL, r): ("a", "x", "y") for r in range(3)}
+    f = nb.fold(_rows(stock, stock, text=changed), PH)
+    assert f["cells"][CTRL]["a1.0"]["damage_vs_a0.0"] == [2] * 9
+    assert f["cells"][V1]["a1.0"]["damage_vs_a0.0"] == [0] * 9
+    assert "damage_vs_a0.0" not in f["cells"][CTRL]["a0.0"]
+
+
 def test_plan_runs_every_cell_reps_times_and_rotates_the_first_branch() -> None:
     p = nb.plan(3)
     assert len(p) == 3 * len(nb.VIDEOS) * len(nb.BRANCHES) == len(set(p))
