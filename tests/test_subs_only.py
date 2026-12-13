@@ -211,6 +211,33 @@ def test_both_batch_drivers_pass_the_flag_on(monkeypatch) -> None:
     assert kwargs[0]["subs_only"] is True
 
 
+def _toml(td: str) -> Path:
+    """A config pointing work_root and output_dir into td: main() reads only a file."""
+    p = Path(td) / "overdub.toml"
+    root, out = (str(Path(td) / name).replace("\\", "/") for name in ("work", "out"))
+    p.write_text(f'work_root = "{root}"\noutput_dir = "{out}"\nmux_concurrency = 1\n'
+                 f'download_concurrency = 1\n', encoding="utf-8")
+    return p
+
+
+def test_main_hands_the_flag_to_the_single_video_and_the_batch_run(monkeypatch) -> None:
+    single = []
+    monkeypatch.setattr(cli, "run_pipeline", lambda ctx, stages, *, force, only: single.append(
+        [(st.name, getattr(st, "subs_only", None)) for st in stages]))
+    batch = []
+    monkeypatch.setattr(cli, "_run_stage", lambda j, st, *, force, only: (
+        batch.append((st.name, getattr(st, "subs_only", None))), (None, None, None))[1])
+    want = [("translate", None), ("assemble", True), ("mux", True)]
+    with tempfile.TemporaryDirectory() as td:
+        _quiet(cli.main, [URL, "--config", str(_toml(td)), "--subs-only"])
+        queue = Path(td) / "queue.txt"
+        queue.write_text(URL + "\n", encoding="utf-8")
+        with pytest.raises(SystemExit) as e:
+            _quiet(cli.main, ["--batch", str(queue), "--config", str(_toml(td)), "--subs-only"])
+    assert single == [want]
+    assert e.value.code == 0 and batch == want
+
+
 # --- the run ----------------------------------------------------------------------
 def test_the_export_carries_the_subtitles_and_no_dub_whatever_the_workdir_holds(
         monkeypatch) -> None:
