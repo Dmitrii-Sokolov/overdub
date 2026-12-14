@@ -807,7 +807,8 @@ times. A change already on such a junction stays; a terminator beats a pause at 
 the longer gap breaks the next tie, then the earlier junction. A junction is not a candidate
 when it would hand one side's whole run to the other, or shorten a run `smooth_islands` keeps
 into one it hands back whole (`_island`: at most `ISLAND_MAX_WORDS` words entered after a word
-that does not end a sentence, and a bare pause does not end one). Figures are from 2026-12-13
+that does not end a sentence, and a bare pause does not end one); the run's far end is taken
+where the next change will leave it (`_right_end_after`). Figures are from 2026-12-13
 unless dated otherwise, read-only over `work/` (`words.json` + `diar.json`, nothing
 re-diarized, no workdir written); the corpus effect and the ear scores are the 2026-12-14 run,
 with the `_island` guard in place.
@@ -852,7 +853,12 @@ translation). Totals over 33 videos, `P03bQlczlK0` apart as in OVD-5:
   every one still had a word under its speaker after `snap_turns` + `smooth_islands`. The guard
   alters three rows of the table below: `-HzgcbRXUK8` and `AaTRHFaaPG8` move 3 changes fewer in
   all (594 → 591 over the corpus, late 71 → 72), and `9V6tWC4CdFQ` puts one change on another
-  junction. None of the ear scores below moves.
+  junction. None of the ear scores below moves. Taking the far end where the next change leaves
+  it changes nothing on the corpus: each of the three moves the guard turns away shrinks a raw
+  run to three words or fewer after a bare pause, and `smooth_islands` would hand it over —
+  `-HzgcbRXUK8` «all the | we do we», where speaker 0 would keep «we do we» and lose it to
+  speaker 1. The 4522-run count misses this shape: in the cut without the snap that raw run is
+  already merged into the speaker's previous run, so it is not a run of its own there.
 - **A variant that leaves island edges alone** (scratch run, not in the repository, 2026-12-13,
   seed 0): `snap_turns` skipping a change into or out of a run of up to `ISLAND_MAX_WORDS` words
   that starts inside an unfinished sentence, the runs `smooth_islands` takes back. Late or early
