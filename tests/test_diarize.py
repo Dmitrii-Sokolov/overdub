@@ -390,6 +390,21 @@ def test_a_move_never_erases_a_short_reply() -> None:
                                  (0, "so we carry on with the plan.")]
 
 
+def test_a_move_never_leaves_a_turn_for_smooth_islands_to_erase() -> None:
+    # the nearest phrase end of the change into "Mars it is great." is the bare pause after
+    # "Mars"; moving there leaves three words after an unfinished one, which smooth_islands
+    # would hand back whole
+    words = (_words("so we went to Mars", 0.0) + _words("it is great.", 1.8)
+             + _words("Then we left the room.", 2.7))
+    segs = [_seg(0.0, 1.18, "a"), _seg(1.18, 2.68, "b"), _seg(2.68, 5.0, "a")]
+    assert _cut(words, segs) == [(0, "so we went to"), (1, "Mars it is great."),
+                                 (0, "Then we left the room.")]
+    # the mirror: moving the change out of "so then we left" back onto the pause after "then"
+    words = _words("we sat there and so then", 0.0) + _words("we left it rained all day.", 2.1)
+    assert _cut(words, segs) == [(0, "we sat there and"), (1, "so then we left"),
+                                 (0, "it rained all day.")]
+
+
 def test_diarize_off_is_done_without_an_artifact() -> None:
     with tempfile.TemporaryDirectory() as d:
         ctx = _ctx(Path(d), TWO)

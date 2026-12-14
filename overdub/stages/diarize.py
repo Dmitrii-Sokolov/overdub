@@ -132,16 +132,26 @@ def _phrase_end(flat: list[W], j: int) -> "tuple[int, float] | None":
     return None
 
 
+def _island(flat: list[W], s: int, t: int) -> bool:
+    """Whether smooth_islands would hand the run flat[s..t] back whole: at most ISLAND_MAX_WORDS
+    words, entered after a word that does not end a sentence."""
+    return 0 < s and t - s + 1 <= ISLAND_MAX_WORDS and not _ends_sentence(flat[s - 1], flat[s])
+
+
 def snap_turns(flat: list[W]) -> None:
     """Move each speaker change to the nearest phrase end within SNAP_JUNCTIONS junctions, in place.
 
     A diarizer segment edge a word off the junction cuts "…extremely difficult. I" / "agree with
-    that…" into two units the translator marks truncated. A change already on a phrase end stays. Otherwise the nearest junction that ends a
-    phrase wins: a terminator before a pause at equal distance, the longer gap between two of a
-    kind, the earlier junction when that ties too. With none in reach the change stays where the
-    diarizer put it. Only the words between the old and the new junction change speaker, and a
-    junction that would hand the whole run of one side to the other is not a candidate, so a
-    short reply is never erased. Left to right over the live labels, before smooth_islands.
+    that…" into two units the translator marks truncated. A change already on a phrase end
+    stays. Otherwise the nearest junction that ends a phrase wins: a terminator before a pause at
+    equal distance, the longer gap between two of a kind, the earlier junction when that ties
+    too. With none in reach the change stays where the diarizer put it. Only the words between
+    the old and the new junction change speaker.
+
+    A move never erases a run of the other speaker, by itself or through smooth_islands after
+    it: a junction is not a candidate when it would hand one side's whole run to the other, or
+    shorten a run smooth_islands would keep into one it hands back (a bare pause is no sentence
+    end to it). Left to right over the live labels, before smooth_islands.
     """
     n = len(flat)
     b = 1
@@ -159,7 +169,9 @@ def snap_turns(flat: list[W]) -> None:
         best = None
         for j in range(max(a + 1, b - SNAP_JUNCTIONS), min(e, b + SNAP_JUNCTIONS) + 1):
             end = _phrase_end(flat, j)
-            if end is not None:
+            if end is not None and not (
+                    _island(flat, a, j - 1) and not _island(flat, a, b - 1)
+                    or _island(flat, j, e) and not _island(flat, b, e)):
                 key = (abs(j - b), end[0], -end[1], j)
                 if best is None or key < best[0]:
                     best = (key, j)
