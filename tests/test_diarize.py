@@ -405,6 +405,16 @@ def test_a_move_never_leaves_a_turn_for_smooth_islands_to_erase() -> None:
                                  (0, "it rained all day.")]
 
 
+def test_a_run_the_next_move_lengthens_does_not_block_a_move() -> None:
+    # moving onto the pause after "Mars" leaves "it is so" alone an island, but the next change
+    # moves on to "great." and gives the run "really great." back, five words in all
+    words = (_words("so we went to Mars", 0.0) + _words("it is so really great.", 1.8)
+             + _words("Then we left the room.", 3.6))
+    segs = [_seg(0.0, 1.18, "a"), _seg(1.18, 2.68, "b"), _seg(2.68, 6.0, "a")]
+    assert _cut(words, segs) == [(0, "so we went to Mars"), (1, "it is so really great."),
+                                 (0, "Then we left the room.")]
+
+
 def test_diarize_off_is_done_without_an_artifact() -> None:
     with tempfile.TemporaryDirectory() as d:
         ctx = _ctx(Path(d), TWO)
