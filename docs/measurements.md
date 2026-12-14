@@ -823,8 +823,9 @@ seed, so one `words.json` + `diar.json` cuts differently in different processes:
 `N6FkmdL0Lg0` rebuilds its on-disk `sentences.json` under `PYTHONHASHSEED` 2, 3, 4 and not under
 0, 1, 5. Of the 80 workdirs whose `diar.json` names two or more speakers, the cut on disk is
 rebuilt on 34 at seed 0 and on 41 in one unseeded run; the card's 36 is a third draw. All the
-figures here are at seed 0 (`$env:PYTHONHASHSEED = "0"`). The six cases above come out the same
-at seeds 0-7.
+figures here are at seed 0 (`$env:PYTHONHASHSEED = "0"`). The five moved cases above come out
+the same at seeds 0-7. On `N6FkmdL0Lg0` 7 of 2390 words have two speakers at the same, largest
+overlap (2026-12-14).
 
 **Corpus effect** (`scripts/diarize_snap_effect.py`, seed 0): the 34 workdirs whose cut the
 current code rebuilds, re-cut without and with `snap_turns` and classified by
@@ -842,6 +843,18 @@ translation). Totals over 33 videos, `P03bQlczlK0` apart as in OVD-5:
   («fascinating. | Yeah, yeah, yeah.» on `HUkBz-cdB-k`, «golf | oh yeah yeah yeah»), and it also
   keeps fragments of the main speaker under the other label (below, `hm8NzEd5io0`).
 - `P03bQlczlK0`: 8 of 32 changes moved, late 6 → 3, early 2 → 0, changes 32 → 35.
+- No run is erased by the two passes together either (2026-12-14, seed 0, the same 34
+  workdirs): of 4522 speaker runs after `smooth_islands` without the snap, every one still has
+  a word under its speaker after `snap_turns` + `smooth_islands`. `snap_turns` alone keeps a word
+  on each side by construction; a run it shortened to `ISLAND_MAX_WORDS` or less after an
+  unfinished word would be taken back whole by `smooth_islands`, and none was.
+- **A variant that leaves island edges alone** (scratch run, not in the repository, 2026-12-13,
+  seed 0): `snap_turns` skipping a change into or out of a run of up to `ISLAND_MAX_WORDS` words
+  that starts inside an unfinished sentence, the runs `smooth_islands` takes back. Late or early
+  369 → 108 over the same 33 videos, changes 4490 → 4490; ear labels: `z7cNbsr3b5s` 7336 → 7336
+  words and 47 → 47 turns, `hm8NzEd5io0` 7608 → 7608 words and 55 → 54 turns, `9GtcbnmldcY`
+  2129 → 2129, `N6FkmdL0Lg0` turns 24 → 24. It removes the `hm8NzEd5io0` loss and the growth in
+  changes, and with them the backchannels and turns the card's rule gains.
 
 **Speaker accuracy against the ear labels** (`scripts/diarize_ear_accuracy.py`, seed 0; words
 on the right speaker, the scoring of the 2026-10-28 entry above; turns found within 0.5 s of a
