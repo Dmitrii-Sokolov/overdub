@@ -804,9 +804,13 @@ after; `time` is the start of `after`, `ss` three seconds earlier, the clip star
 and moves each speaker change to the nearest junction within two that ends a phrase: a
 terminator by `_ends_sentence`, or a pause of `MIN_PAUSE_SEC` (0.20 s) or more between the word
 times. A change already on such a junction stays; a terminator beats a pause at equal distance,
-the longer gap breaks the next tie, then the earlier junction; a junction that would hand one
-side's whole run to the other is not a candidate. Every figure below is from 2026-12-13, read-only
-over `work/` (`words.json` + `diar.json`, nothing re-diarized, no workdir written).
+the longer gap breaks the next tie, then the earlier junction. A junction is not a candidate
+when it would hand one side's whole run to the other, or shorten a run `smooth_islands` keeps
+into one it hands back whole (`_island`: at most `ISLAND_MAX_WORDS` words entered after a word
+that does not end a sentence, and a bare pause does not end one). Figures are from 2026-12-13
+unless dated otherwise, read-only over `work/` (`words.json` + `diar.json`, nothing
+re-diarized, no workdir written); the corpus effect and the ear scores are the 2026-12-14 run,
+with the `_island` guard in place.
 
 **The six cut phrases of 2026-12-11, rebuilt offline.** `f-D4266zN_U` 108/109 and
 `P03bQlczlK0` 141/142, 149/150, 152/153 now cut at the terminator one word before the old
@@ -832,9 +836,9 @@ current code rebuilds, re-cut without and with `snap_turns` and classified by
 `diarize_turn_audit.classify` (OVD-5 definitions; `truncated` left out, a new cut has no
 translation). Totals over 33 videos, `P03bQlczlK0` apart as in OVD-5:
 
-- moved: 594 of 4490 changes (13.2%);
-- late cuts 285 → 71 (6.3% → 1.5% of the changes), early 113 → 33 (2.5% → 0.7%), late or
-  early 369 → 104 (8.2% → 2.2%); unfinished before a change 1045 → 747 (23.3% → 16.0%);
+- moved: 591 of 4490 changes (13.2%);
+- late cuts 285 → 72 (6.3% → 1.5% of the changes), early 113 → 33 (2.5% → 0.7%), late or
+  early 369 → 105 (8.2% → 2.3%); unfinished before a change 1045 → 747 (23.3% → 16.0%);
 - **the number of changes grows**, 4490 → 4663 (+173), and with it shards 269 → 304 and
   one-word sentences on a change 389 → 398. The pass runs before `smooth_islands`, so where the
   diarizer started a short run a word late inside an unfinished sentence, the change moves back
@@ -843,11 +847,12 @@ translation). Totals over 33 videos, `P03bQlczlK0` apart as in OVD-5:
   («fascinating. | Yeah, yeah, yeah.» on `HUkBz-cdB-k`, «golf | oh yeah yeah yeah»), and it also
   keeps fragments of the main speaker under the other label (below, `hm8NzEd5io0`).
 - `P03bQlczlK0`: 8 of 32 changes moved, late 6 → 3, early 2 → 0, changes 32 → 35.
-- No run is erased by the two passes together either (2026-12-14, seed 0, the same 34
-  workdirs): of 4522 speaker runs after `smooth_islands` without the snap, every one still has
-  a word under its speaker after `snap_turns` + `smooth_islands`. `snap_turns` alone keeps a word
-  on each side by construction; a run it shortened to `ISLAND_MAX_WORDS` or less after an
-  unfinished word would be taken back whole by `smooth_islands`, and none was.
+- Before the `_island` guard no run was erased by the two passes together either (2026-12-14,
+  seed 0, the same 34 workdirs): of 4522 speaker runs after `smooth_islands` without the snap,
+  every one still had a word under its speaker after `snap_turns` + `smooth_islands`. The guard
+  alters three rows of the table below: `-HzgcbRXUK8` and `AaTRHFaaPG8` move 3 changes fewer in
+  all (594 → 591 over the corpus, late 71 → 72), and `9V6tWC4CdFQ` puts one change on another
+  junction. None of the ear scores below moves.
 - **A variant that leaves island edges alone** (scratch run, not in the repository, 2026-12-13,
   seed 0): `snap_turns` skipping a change into or out of a run of up to `ISLAND_MAX_WORDS` words
   that starts inside an unfinished sentence, the runs `smooth_islands` takes back. Late or early
@@ -881,7 +886,7 @@ Per video (`n (share of the changes before | after)`):
 
 | video | changes | moved | unfinished before | unfinished after | late before | late after | early before | early after | late_or_early before | late_or_early after | shard before | shard after | one_word_turn before | one_word_turn after |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `-HzgcbRXUK8` | 270 → 280 | 36 (13.3%) | 68 (25.2%) | 58 (20.7%) | 15 (5.6%) | 6 (2.1%) | 6 (2.2%) | 2 (0.7%) | 20 (7.4%) | 8 (2.9%) | 18 (6.7%) | 19 (6.8%) | 24 (8.9%) | 22 (7.9%) |
+| `-HzgcbRXUK8` | 270 → 280 | 34 (12.6%) | 68 (25.2%) | 58 (20.7%) | 15 (5.6%) | 6 (2.1%) | 6 (2.2%) | 2 (0.7%) | 20 (7.4%) | 8 (2.9%) | 18 (6.7%) | 19 (6.8%) | 24 (8.9%) | 22 (7.9%) |
 | `-RXD4bTuFTo` | 170 → 184 | 36 (21.2%) | 47 (27.6%) | 29 (15.8%) | 19 (11.2%) | 4 (2.2%) | 6 (3.5%) | 2 (1.1%) | 23 (13.5%) | 6 (3.3%) | 15 (8.8%) | 16 (8.7%) | 16 (9.4%) | 14 (7.6%) |
 | `1pGNxIwm4Qo` | 133 → 141 | 20 (15.0%) | 30 (22.6%) | 20 (14.2%) | 10 (7.5%) | 1 (0.7%) | 6 (4.5%) | 5 (3.5%) | 16 (12.0%) | 6 (4.3%) | 1 (0.8%) | 4 (2.8%) | 11 (8.3%) | 12 (8.5%) |
 | `48pxVdmkMIE` | 176 → 184 | 33 (18.8%) | 89 (50.6%) | 69 (37.5%) | 8 (4.5%) | 1 (0.5%) | 4 (2.3%) | 0 (0.0%) | 11 (6.2%) | 1 (0.5%) | 17 (9.7%) | 20 (10.9%) | 17 (9.7%) | 18 (9.8%) |
@@ -889,9 +894,9 @@ Per video (`n (share of the changes before | after)`):
 | `5QKeYse5GF8` | 115 → 119 | 8 (7.0%) | 7 (6.1%) | 2 (1.7%) | 3 (2.6%) | 0 (0.0%) | 1 (0.9%) | 0 (0.0%) | 4 (3.5%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 5 (4.3%) | 5 (4.2%) |
 | `5t1vTLU7s40` | 303 → 309 | 15 (5.0%) | 46 (15.2%) | 41 (13.3%) | 7 (2.3%) | 3 (1.0%) | 5 (1.7%) | 3 (1.0%) | 11 (3.6%) | 6 (1.9%) | 21 (6.9%) | 23 (7.4%) | 39 (12.9%) | 39 (12.6%) |
 | `9GtcbnmldcY` | 20 → 22 | 1 (5.0%) | 1 (5.0%) | 1 (4.5%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
-| `9V6tWC4CdFQ` | 240 → 248 | 32 (13.3%) | 55 (22.9%) | 39 (15.7%) | 14 (5.8%) | 2 (0.8%) | 4 (1.7%) | 0 (0.0%) | 16 (6.7%) | 2 (0.8%) | 7 (2.9%) | 8 (3.2%) | 8 (3.3%) | 9 (3.6%) |
+| `9V6tWC4CdFQ` | 240 → 248 | 32 (13.3%) | 55 (22.9%) | 38 (15.3%) | 14 (5.8%) | 2 (0.8%) | 4 (1.7%) | 0 (0.0%) | 16 (6.7%) | 2 (0.8%) | 7 (2.9%) | 8 (3.2%) | 8 (3.3%) | 9 (3.6%) |
 | `_9V_Hbe-N1A` | 250 → 273 | 59 (23.6%) | 77 (30.8%) | 55 (20.1%) | 30 (12.0%) | 6 (2.2%) | 10 (4.0%) | 3 (1.1%) | 39 (15.6%) | 9 (3.3%) | 34 (13.6%) | 41 (15.0%) | 38 (15.2%) | 45 (16.5%) |
-| `AaTRHFaaPG8` | 507 → 519 | 61 (12.0%) | 101 (19.9%) | 69 (13.3%) | 33 (6.5%) | 15 (2.9%) | 13 (2.6%) | 3 (0.6%) | 45 (8.9%) | 18 (3.5%) | 10 (2.0%) | 14 (2.7%) | 26 (5.1%) | 29 (5.6%) |
+| `AaTRHFaaPG8` | 507 → 519 | 60 (11.8%) | 101 (19.9%) | 70 (13.5%) | 33 (6.5%) | 16 (3.1%) | 13 (2.6%) | 3 (0.6%) | 45 (8.9%) | 19 (3.7%) | 10 (2.0%) | 14 (2.7%) | 26 (5.1%) | 29 (5.6%) |
 | `aR20FWCCjAs` | 222 → 228 | 10 (4.5%) | 20 (9.0%) | 16 (7.0%) | 3 (1.4%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 3 (1.4%) | 0 (0.0%) | 35 (15.8%) | 37 (16.2%) | 51 (23.0%) | 53 (23.2%) |
 | `bc6uFV9CJGg` | 129 → 133 | 29 (22.5%) | 42 (32.6%) | 23 (17.3%) | 19 (14.7%) | 3 (2.3%) | 5 (3.9%) | 0 (0.0%) | 21 (16.3%) | 3 (2.3%) | 8 (6.2%) | 9 (6.8%) | 11 (8.5%) | 14 (10.5%) |
 | `dkITChVXii0` | 2 | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
@@ -914,7 +919,7 @@ Per video (`n (share of the changes before | after)`):
 | `TcfhrThp1OU` | 226 → 234 | 24 (10.6%) | 78 (34.5%) | 70 (29.9%) | 5 (2.2%) | 4 (1.7%) | 1 (0.4%) | 0 (0.0%) | 5 (2.2%) | 4 (1.7%) | 18 (8.0%) | 19 (8.1%) | 23 (10.2%) | 23 (9.8%) |
 | `XCLODgdCmKA` | 115 → 119 | 20 (17.4%) | 32 (27.8%) | 19 (16.0%) | 9 (7.8%) | 1 (0.8%) | 4 (3.5%) | 0 (0.0%) | 11 (9.6%) | 1 (0.8%) | 2 (1.7%) | 3 (2.5%) | 3 (2.6%) | 3 (2.5%) |
 | `yh1g7fARGjc` | 23 | 2 (8.7%) | 3 (13.0%) | 2 (8.7%) | 2 (8.7%) | 1 (4.3%) | 0 (0.0%) | 0 (0.0%) | 2 (8.7%) | 1 (4.3%) | 0 (0.0%) | 0 (0.0%) | 1 (4.3%) | 1 (4.3%) |
-| **total, 33 videos** | 4490 → 4663 | 594 (13.2%) | 1045 (23.3%) | 747 (16.0%) | 285 (6.3%) | 71 (1.5%) | 113 (2.5%) | 33 (0.7%) | 369 (8.2%) | 104 (2.2%) | 269 (6.0%) | 304 (6.5%) | 389 (8.7%) | 398 (8.5%) |
+| **total, 33 videos** | 4490 → 4663 | 591 (13.2%) | 1045 (23.3%) | 747 (16.0%) | 285 (6.3%) | 72 (1.5%) | 113 (2.5%) | 33 (0.7%) | 369 (8.2%) | 105 (2.3%) | 269 (6.0%) | 304 (6.5%) | 389 (8.7%) | 398 (8.5%) |
 | `P03bQlczlK0` (apart) | 32 → 35 | 8 (25.0%) | 11 (34.4%) | 6 (17.1%) | 6 (18.8%) | 3 (8.6%) | 2 (6.2%) | 0 (0.0%) | 6 (18.8%) | 3 (8.6%) | 0 (0.0%) | 0 (0.0%) | 1 (3.1%) | 0 (0.0%) |
 
 ## Translate seam
