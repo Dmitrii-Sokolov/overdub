@@ -53,8 +53,9 @@ MIN_WORD_DUR = 0.02     # floor for a synthesized pseudo-word duration
 MIN_SENT_CHARS = 15     # EN chars below which a sentence is "ultra-short" and merged into a
                         # neighbor. Calibrated on the retired F5 engine, which sized its duration
                         # canvas by text length and made tiny texts echo the reference tail (the
-                        # id43 "Решениям." class). NOT re-validated on Silero — do not read this
-                        # threshold as measured on the shipped engine.
+                        # id43 "Решениям." class). Checked on Silero v5_5_ru `eugene` by ear
+                        # 2026-12-16: of 42 shorts rendered alone, 4 broke (EN "I", "Uh", "Um",
+                        # "And", all 3 chars or fewer) — under 1 in 5, so the value holds.
 MERGE_GAP_MAX = 0.6     # never merge across a pause longer than this (seconds) — the gap
                         # becomes continuous synthesized speech, i.e. deliberate sync drift
 MERGE_TOTAL_GAP_MAX = 1.5   # cap on the CUMULATIVE silence a chain of merges may absorb

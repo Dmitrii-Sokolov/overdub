@@ -426,6 +426,15 @@ The sample (`side` names the neighbour the merged version joins):
 `work/` and `work-exp/` are consumables: a later run over a changed corpus selects a different
 sample, so this table, not `sample.json`, is the record of what was rendered.
 
+**Verdict, the owner's ear, 2026-12-16:** 4 of the 42 `_alone` renders break —
+`xAfdSak2fs8` 334 ("I" → «Я»), `4G8Ov9ZN6Rs` 1973 ("Uh" → «Эм»), `EGiY_Q5mu64` 1333
+("Um" → «Э.») and `WLBsUarvWTw` 1937 ("And" → «И»); the other 38 pairs are fine. 4 of 42 is
+under the card's bar of 1 in 5, so `MIN_SENT_CHARS = 15` holds on Silero and is not changed.
+Every break is a single word of EN length 3 or less, a filler or a bare conjunction; no short of
+EN length 4 or more broke in the sample. The verdict is bounded by the sample: single-sentence
+render units only, so almost every short sat more than `group_gap_max` (1.2 s) from its
+neighbour, and every pair was voiced by `eugene`.
+
 ## Diarization and multi-speaker
 
 ### Multi-speaker dubbing — closed 2026-10-28 (DECISIONS 2026-10-27, 2026-10-28)
