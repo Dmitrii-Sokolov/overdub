@@ -804,129 +804,134 @@ after; `time` is the start of `after`, `ss` three seconds earlier, the clip star
 and moves each speaker change to the nearest junction within two that ends a phrase: a
 terminator by `_ends_sentence`, or a pause of `MIN_PAUSE_SEC` (0.20 s) or more between the word
 times. A change already on such a junction stays; a terminator beats a pause at equal distance,
-the longer gap breaks the next tie, then the earlier junction. A junction is not a candidate
-when it would hand one side's whole run to the other, or shorten a run `smooth_islands` keeps
-into one it hands back whole (`_island`: at most `ISLAND_MAX_WORDS` words entered after a word
-that does not end a sentence, and a bare pause does not end one); the run's far end is taken
-where the next change will leave it (`_right_end_after`). Figures are from 2026-12-13
-unless dated otherwise, read-only over `work/` (`words.json` + `diar.json`, nothing
-re-diarized, no workdir written); the corpus effect and the ear scores are the 2026-12-14 run,
-with the `_island` guard in place.
+the longer gap breaks the next tie, then the earlier junction. **The edges of an island are left
+to `smooth_islands`:** a change into or out of a run it hands back whole (`_island`: at most
+`ISLAND_MAX_WORDS` words entered after a word that does not end a sentence, and a bare pause does
+not end one) stays where the diarizer put it. A junction is not a candidate when it would hand
+one side's whole run to the other, or shorten a run `smooth_islands` keeps into an island. All
+figures are read-only over `work/` (`words.json` + `diar.json`, nothing re-diarized, no workdir
+written), at hash seed 0, and from 2026-12-16 at the rule above unless dated otherwise.
 
 **The six cut phrases of 2026-12-11, rebuilt offline.** `f-D4266zN_U` 108/109 and
-`P03bQlczlK0` 141/142, 149/150, 152/153 now cut at the terminator one word before the old
-change («…extremely difficult.» / «I agree with that…», «…Let's hear it.» / «Tired of Earth?»).
-144/145 moves one word later, onto the 0.24 s pause after «X.» (an initial to
-`_ends_sentence`, so not a terminator), which is nearer than «can.» two junctions back:
-«Introducing Mars X.» / «It's a little pitchy…». 224/225 does not move and is the known miss:
-the real change, before «We sold the house.», is three words away, outside the window, and no
-pause or terminator lies inside it.
+`P03bQlczlK0` 141/142, 149/150 now cut at the terminator one word before the old change
+(«…extremely difficult.» / «I agree with that…», «…Let's hear it.» / «Tired of Earth?»).
+152/153 moves one word back too, but onto the pause after «X.», not a terminator: «X.» is an
+initial to `_ends_sentence` («…Introducing Mars X.» / «You see, even the pause.»). 144/145 moves
+one word later, onto the 0.24 s pause after the same «X.», which is nearer than «can.» two
+junctions back: «Introducing Mars X.» / «It's a little pitchy…». 224/225 does not move and is
+the known miss: the real change, before «We sold the house.», is three words away, outside the
+window, and no pause or terminator lies inside it. The same six results came out at seeds 0-7
+under the rule of 2026-12-14 and at seed 0 under the rule above (2026-12-16).
 
 **The rebuilt cut moves with the hash seed.** `assign_speakers` gives a word with an equal
 overlap of two speakers to the first label of a set, and set order follows the string hash
 seed, so one `words.json` + `diar.json` cuts differently in different processes:
 `N6FkmdL0Lg0` rebuilds its on-disk `sentences.json` under `PYTHONHASHSEED` 2, 3, 4 and not under
 0, 1, 5. Of the 80 workdirs whose `diar.json` names two or more speakers, the cut on disk is
-rebuilt on 34 at seed 0 and on 41 in one unseeded run; the card's 36 is a third draw. All the
-figures here are at seed 0 (`$env:PYTHONHASHSEED = "0"`). The five moved cases above come out
-the same at seeds 0-7. On `N6FkmdL0Lg0` 7 of 2390 words have two speakers at the same, largest
-overlap (2026-12-14).
+rebuilt on 34 at seed 0 and on 41 in one unseeded run (2026-12-14); the card's 36 is a third
+draw. On 2026-12-16 `work/` holds 83 such workdirs and the cut of 36 is rebuilt at seed 0
+(`rYXeQbTuVl0` and `Wo95ob_s_NI` are the two new ones). All the figures here are at seed 0
+(`$env:PYTHONHASHSEED = "0"`). On `N6FkmdL0Lg0` 7 of 2390 words have two speakers at the same,
+largest overlap (2026-12-14, again 2026-12-16).
 
-**Corpus effect** (`scripts/diarize_snap_effect.py`, seed 0): the 34 workdirs whose cut the
-current code rebuilds, re-cut without and with `snap_turns` and classified by
+**Corpus effect** (`scripts/diarize_snap_effect.py`, seed 0, 2026-12-16): the 36 workdirs whose
+cut the current code rebuilds, re-cut without and with `snap_turns` and classified by
 `diarize_turn_audit.classify` (OVD-5 definitions; `truncated` left out, a new cut has no
-translation). Totals over 33 videos, `P03bQlczlK0` apart as in OVD-5:
+translation). Totals over 35 videos, `P03bQlczlK0` apart as in OVD-5:
 
-- moved: 591 of 4490 changes (13.2%);
-- late cuts 285 → 72 (6.3% → 1.5% of the changes), early 113 → 33 (2.5% → 0.7%), late or
-  early 369 → 105 (8.2% → 2.3%); unfinished before a change 1045 → 747 (23.3% → 16.0%);
-- **the number of changes grows**, 4490 → 4663 (+173), and with it shards 269 → 304 and
-  one-word sentences on a change 389 → 398. The pass runs before `smooth_islands`, so where the
-  diarizer started a short run a word late inside an unfinished sentence, the change moves back
-  onto the phrase end before it and `smooth_islands`, which leaves a run after a finished
-  sentence alone, no longer hands it back. That keeps backchannels the old cut swallowed
-  («fascinating. | Yeah, yeah, yeah.» on `HUkBz-cdB-k`, «golf | oh yeah yeah yeah»), and it also
-  keeps fragments of the main speaker under the other label (below, `hm8NzEd5io0`).
-- `P03bQlczlK0`: 8 of 32 changes moved, late 6 → 3, early 2 → 0, changes 32 → 35.
-- Before the `_island` guard no run was erased by the two passes together either (2026-12-14,
-  seed 0, the same 34 workdirs): of 4522 speaker runs after `smooth_islands` without the snap,
-  every one still had a word under its speaker after `snap_turns` + `smooth_islands`. The guard
-  alters three rows of the table below: `-HzgcbRXUK8` and `AaTRHFaaPG8` move 3 changes fewer in
-  all (594 → 591 over the corpus, late 71 → 72), and `9V6tWC4CdFQ` puts one change on another
-  junction. None of the ear scores below moves. Taking the far end where the next change leaves
-  it changes nothing on the corpus: each of the three moves the guard turns away shrinks a raw
-  run to three words or fewer after a bare pause, and `smooth_islands` would hand it over —
-  `-HzgcbRXUK8` «all the | we do we», where speaker 0 would keep «we do we» and lose it to
-  speaker 1. The 4522-run count misses this shape: in the cut without the snap that raw run is
-  already merged into the speaker's previous run, so it is not a run of its own there.
-- **A variant that leaves island edges alone** (scratch run, not in the repository, 2026-12-13,
-  seed 0): `snap_turns` skipping a change into or out of a run of up to `ISLAND_MAX_WORDS` words
-  that starts inside an unfinished sentence, the runs `smooth_islands` takes back. Late or early
-  369 → 108 over the same 33 videos, changes 4490 → 4490; ear labels: `z7cNbsr3b5s` 7336 → 7336
-  words and 47 → 47 turns, `hm8NzEd5io0` 7608 → 7608 words and 55 → 54 turns, `9GtcbnmldcY`
-  2129 → 2129, `N6FkmdL0Lg0` turns 24 → 24. It removes the `hm8NzEd5io0` loss and the growth in
-  changes, and with them the backchannels and turns the card's rule gains.
+- moved: 431 of 4676 changes (9.2%);
+- late cuts 294 → 80 (6.3% → 1.7% of the changes), early 117 → 34 (2.5% → 0.7%), late or
+  early 381 → 114 (8.1% → 2.4%); unfinished before a change 1077 → 728 (23.0% → 15.6%);
+- the number of changes stays 4676 and one-word sentences on a change stay 399. Shards grow
+  276 → 288, and not by new fragments: of the 14 new shards in the four videos with the most
+  (`_9V_Hbe-N1A`, `AaTRHFaaPG8`, `m_CFCyc2Shs`, `aR20FWCCjAs`), 13 are a short reply that gave
+  the next speaker's first word back («Yeah. And» → «Yeah.», «Okay. So the» → «Okay.») and so
+  fell under `SHARD_MAX_SEC`; the 14th was a shard already («So» → «So like»);
+- `P03bQlczlK0`: 6 of 32 changes moved, late 6 → 3, early 2 → 0, changes 32 → 32;
+- no run is erased by the two passes together: of 4708 speaker runs after `smooth_islands`
+  without the snap, every one still has a word under its speaker after `snap_turns` +
+  `smooth_islands`;
+- the guard against shortening a run into an island costs 2 moves: without it 433 move and
+  late or early end at 113;
+- the rule of 2026-12-14, which also moved island edges, gives on the same corpus and seed:
+  605 moved, late or early 381 → 110, **changes 4676 → 4851**, shards 276 → 312, one-word
+  sentences on a change 399 → 409. Run before `smooth_islands`, it pulled the edge of a short
+  run started a word late inside an unfinished sentence back onto the phrase end before it, and
+  `smooth_islands`, which leaves a run after a finished sentence alone, no longer handed it back.
+  That kept backchannels the old cut swallowed («fascinating. | Yeah, yeah, yeah.» on
+  `HUkBz-cdB-k`) and also fragments of the main speaker under the other label («Like we»,
+  «It just» on `hm8NzEd5io0`, below). Leaving island edges costs 4 late or early cuts of 114
+  and keeps neither;
+- the look-ahead that rule needed (the shortened run's far end taken where the next change
+  leaves it) is gone: under the skip the next change sees the shortened run as an island and
+  leaves its edge alone. A look-ahead kept beside the skip, run over the corpus, was called once
+  and returned the run's own end.
 
-**Speaker accuracy against the ear labels** (`scripts/diarize_ear_accuracy.py`, seed 0; words
-on the right speaker, the scoring of the 2026-10-28 entry above; turns found within 0.5 s of a
-reference turn; "before" and "after" are the rebuilt cuts without and with `snap_turns`):
+**Speaker accuracy against the ear labels** (`scripts/diarize_ear_accuracy.py`, seed 0,
+2026-12-16; words on the right speaker, the scoring of the 2026-10-28 entry above; turns found
+within 0.5 s of a reference turn; "before" and "after" are the rebuilt cuts without and with
+`snap_turns`):
 
 | video | moved | words before | words after | turns before | turns after |
 |---|---|---|---|---|---|
-| `z7cNbsr3b5s` | 12 | 7336 / 7450 (98.5%) | 7339 / 7450 (98.5%) | 47 / 56 | 50 / 56 |
-| `hm8NzEd5io0` | 28 | 7608 / 7664 (99.3%) | 7589 / 7664 (99.0%) | 55 / 70 | 55 / 70 |
-| `9GtcbnmldcY` | 1 | 2129 / 2134 (99.8%) | 2134 / 2134 (100.0%) | 18 / 21 | 20 / 21 |
-| `N6FkmdL0Lg0` | 7 | 2390 / 2390 | 2390 / 2390 | 24 / 28 | 27 / 28 |
+| `z7cNbsr3b5s` | 6 | 7336 / 7450 (98.5%) | 7336 / 7450 (98.5%) | 47 / 56 | 47 / 56 |
+| `hm8NzEd5io0` | 9 | 7608 / 7664 (99.3%) | 7608 / 7664 (99.3%) | 55 / 70 | 54 / 70 |
+| `9GtcbnmldcY` | 0 | 2129 / 2134 (99.8%) | 2129 / 2134 (99.8%) | 18 / 21 | 18 / 21 |
+| `N6FkmdL0Lg0` | 4 | 2390 / 2390 | 2390 / 2390 | 24 / 28 | 24 / 28 |
 | `i-o5YbNfmh0` | 1 | 701 / 701 | 701 / 701 | 2 / 2 | 1 / 2 |
 
-- On `z7cNbsr3b5s`, over 40 seeds (0-39), after is not worse than before on 36: 7330 → 7338
-  words on 8 seeds, 7336 → 7339 on 12, 7340 → 7340 on 16, and **7346 → 7341 on 4**. Turns found
-  never drop (49 → 51, 47 → 50, 50 → 51, 48 → 50). The 98.5% and 50 of 56 of 2026-10-28 are
-  the cut then on disk, context only.
-- `hm8NzEd5io0` gets worse: wrong sentences 7 → 15, one old one fixed and nine new. The new
-  ones are short sentences, two to five words, under a label other than the reference («Like
-  we», «It just», «You want to», «The same», «For sure.»): the island mechanism of the corpus
-  paragraph above.
+- On `z7cNbsr3b5s`, over 40 seeds (0-39), after is never worse than before: 7330 → 7330 words
+  on 8 seeds, 7336 → 7336 on 12, 7340 → 7341 on 16, 7346 → 7347 on 4; turns found never drop
+  (49 → 49, 47 → 47, 50 → 51, 48 → 49). The 98.5% and 50 of 56 of 2026-10-28 are the cut then
+  on disk, context only.
+- `hm8NzEd5io0`: the same 7 wrong sentences before and after.
+- What the rule of 2026-12-14 scored and this one gives up (2026-12-14, seed 0): `z7cNbsr3b5s`
+  7336 → 7339 words and 47 → 50 turns, `9GtcbnmldcY` 2129 → 2134 words and 18 → 20 turns,
+  `N6FkmdL0Lg0` turns 24 → 27, every one an island edge moved. It also cost `hm8NzEd5io0`
+  7608 → 7589 words (wrong sentences 7 → 15 on 2026-12-13, before the guard), and on 4 of 40
+  seeds of `z7cNbsr3b5s` it scored below the cut without it, 7346 → 7341.
 
 Per video (`n (share of the changes before | after)`):
 
 | video | changes | moved | unfinished before | unfinished after | late before | late after | early before | early after | late_or_early before | late_or_early after | shard before | shard after | one_word_turn before | one_word_turn after |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| `-HzgcbRXUK8` | 270 → 280 | 34 (12.6%) | 68 (25.2%) | 58 (20.7%) | 15 (5.6%) | 6 (2.1%) | 6 (2.2%) | 2 (0.7%) | 20 (7.4%) | 8 (2.9%) | 18 (6.7%) | 19 (6.8%) | 24 (8.9%) | 22 (7.9%) |
-| `-RXD4bTuFTo` | 170 → 184 | 36 (21.2%) | 47 (27.6%) | 29 (15.8%) | 19 (11.2%) | 4 (2.2%) | 6 (3.5%) | 2 (1.1%) | 23 (13.5%) | 6 (3.3%) | 15 (8.8%) | 16 (8.7%) | 16 (9.4%) | 14 (7.6%) |
-| `1pGNxIwm4Qo` | 133 → 141 | 20 (15.0%) | 30 (22.6%) | 20 (14.2%) | 10 (7.5%) | 1 (0.7%) | 6 (4.5%) | 5 (3.5%) | 16 (12.0%) | 6 (4.3%) | 1 (0.8%) | 4 (2.8%) | 11 (8.3%) | 12 (8.5%) |
-| `48pxVdmkMIE` | 176 → 184 | 33 (18.8%) | 89 (50.6%) | 69 (37.5%) | 8 (4.5%) | 1 (0.5%) | 4 (2.3%) | 0 (0.0%) | 11 (6.2%) | 1 (0.5%) | 17 (9.7%) | 20 (10.9%) | 17 (9.7%) | 18 (9.8%) |
-| `4GLSzuYXh6w` | 100 → 104 | 13 (13.0%) | 23 (23.0%) | 15 (14.4%) | 4 (4.0%) | 2 (1.9%) | 3 (3.0%) | 1 (1.0%) | 7 (7.0%) | 3 (2.9%) | 5 (5.0%) | 6 (5.8%) | 5 (5.0%) | 6 (5.8%) |
-| `5QKeYse5GF8` | 115 → 119 | 8 (7.0%) | 7 (6.1%) | 2 (1.7%) | 3 (2.6%) | 0 (0.0%) | 1 (0.9%) | 0 (0.0%) | 4 (3.5%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 5 (4.3%) | 5 (4.2%) |
-| `5t1vTLU7s40` | 303 → 309 | 15 (5.0%) | 46 (15.2%) | 41 (13.3%) | 7 (2.3%) | 3 (1.0%) | 5 (1.7%) | 3 (1.0%) | 11 (3.6%) | 6 (1.9%) | 21 (6.9%) | 23 (7.4%) | 39 (12.9%) | 39 (12.6%) |
-| `9GtcbnmldcY` | 20 → 22 | 1 (5.0%) | 1 (5.0%) | 1 (4.5%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
-| `9V6tWC4CdFQ` | 240 → 248 | 32 (13.3%) | 55 (22.9%) | 38 (15.3%) | 14 (5.8%) | 2 (0.8%) | 4 (1.7%) | 0 (0.0%) | 16 (6.7%) | 2 (0.8%) | 7 (2.9%) | 8 (3.2%) | 8 (3.3%) | 9 (3.6%) |
-| `_9V_Hbe-N1A` | 250 → 273 | 59 (23.6%) | 77 (30.8%) | 55 (20.1%) | 30 (12.0%) | 6 (2.2%) | 10 (4.0%) | 3 (1.1%) | 39 (15.6%) | 9 (3.3%) | 34 (13.6%) | 41 (15.0%) | 38 (15.2%) | 45 (16.5%) |
-| `AaTRHFaaPG8` | 507 → 519 | 60 (11.8%) | 101 (19.9%) | 70 (13.5%) | 33 (6.5%) | 16 (3.1%) | 13 (2.6%) | 3 (0.6%) | 45 (8.9%) | 19 (3.7%) | 10 (2.0%) | 14 (2.7%) | 26 (5.1%) | 29 (5.6%) |
-| `aR20FWCCjAs` | 222 → 228 | 10 (4.5%) | 20 (9.0%) | 16 (7.0%) | 3 (1.4%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 3 (1.4%) | 0 (0.0%) | 35 (15.8%) | 37 (16.2%) | 51 (23.0%) | 53 (23.2%) |
-| `bc6uFV9CJGg` | 129 → 133 | 29 (22.5%) | 42 (32.6%) | 23 (17.3%) | 19 (14.7%) | 3 (2.3%) | 5 (3.9%) | 0 (0.0%) | 21 (16.3%) | 3 (2.3%) | 8 (6.2%) | 9 (6.8%) | 11 (8.5%) | 14 (10.5%) |
+| `-HzgcbRXUK8` | 270 | 22 (8.1%) | 68 (25.2%) | 53 (19.6%) | 15 (5.6%) | 6 (2.2%) | 6 (2.2%) | 2 (0.7%) | 20 (7.4%) | 8 (3.0%) | 18 (6.7%) | 19 (7.0%) | 24 (8.9%) | 23 (8.5%) |
+| `-RXD4bTuFTo` | 170 | 25 (14.7%) | 47 (27.6%) | 25 (14.7%) | 19 (11.2%) | 4 (2.4%) | 6 (3.5%) | 2 (1.2%) | 23 (13.5%) | 6 (3.5%) | 15 (8.8%) | 15 (8.8%) | 16 (9.4%) | 14 (8.2%) |
+| `1pGNxIwm4Qo` | 133 | 14 (10.5%) | 30 (22.6%) | 18 (13.5%) | 10 (7.5%) | 1 (0.8%) | 6 (4.5%) | 5 (3.8%) | 16 (12.0%) | 6 (4.5%) | 1 (0.8%) | 1 (0.8%) | 11 (8.3%) | 10 (7.5%) |
+| `48pxVdmkMIE` | 176 | 23 (13.1%) | 89 (50.6%) | 68 (38.6%) | 8 (4.5%) | 1 (0.6%) | 4 (2.3%) | 0 (0.0%) | 11 (6.2%) | 1 (0.6%) | 17 (9.7%) | 17 (9.7%) | 17 (9.7%) | 17 (9.7%) |
+| `4GLSzuYXh6w` | 100 | 9 (9.0%) | 23 (23.0%) | 15 (15.0%) | 4 (4.0%) | 2 (2.0%) | 3 (3.0%) | 1 (1.0%) | 7 (7.0%) | 3 (3.0%) | 5 (5.0%) | 6 (6.0%) | 5 (5.0%) | 6 (6.0%) |
+| `5QKeYse5GF8` | 115 | 6 (5.2%) | 7 (6.1%) | 2 (1.7%) | 3 (2.6%) | 0 (0.0%) | 1 (0.9%) | 0 (0.0%) | 4 (3.5%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 5 (4.3%) | 5 (4.3%) |
+| `5t1vTLU7s40` | 303 | 8 (2.6%) | 46 (15.2%) | 39 (12.9%) | 7 (2.3%) | 3 (1.0%) | 5 (1.7%) | 3 (1.0%) | 11 (3.6%) | 6 (2.0%) | 21 (6.9%) | 22 (7.3%) | 39 (12.9%) | 39 (12.9%) |
+| `9GtcbnmldcY` | 20 | 0 (0.0%) | 1 (5.0%) | 1 (5.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
+| `9V6tWC4CdFQ` | 240 | 26 (10.8%) | 55 (22.9%) | 36 (15.0%) | 14 (5.8%) | 2 (0.8%) | 4 (1.7%) | 0 (0.0%) | 16 (6.7%) | 2 (0.8%) | 7 (2.9%) | 7 (2.9%) | 8 (3.3%) | 8 (3.3%) |
+| `_9V_Hbe-N1A` | 250 | 34 (13.6%) | 77 (30.8%) | 49 (19.6%) | 30 (12.0%) | 8 (3.2%) | 10 (4.0%) | 3 (1.2%) | 39 (15.6%) | 11 (4.4%) | 34 (13.6%) | 40 (16.0%) | 38 (15.2%) | 44 (17.6%) |
+| `AaTRHFaaPG8` | 507 | 45 (8.9%) | 101 (19.9%) | 69 (13.6%) | 33 (6.5%) | 17 (3.4%) | 13 (2.6%) | 5 (1.0%) | 45 (8.9%) | 22 (4.3%) | 10 (2.0%) | 12 (2.4%) | 26 (5.1%) | 28 (5.5%) |
+| `aR20FWCCjAs` | 222 | 6 (2.7%) | 20 (9.0%) | 15 (6.8%) | 3 (1.4%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 3 (1.4%) | 0 (0.0%) | 35 (15.8%) | 37 (16.7%) | 51 (23.0%) | 53 (23.9%) |
+| `bc6uFV9CJGg` | 129 | 23 (17.8%) | 42 (32.6%) | 23 (17.8%) | 19 (14.7%) | 3 (2.3%) | 5 (3.9%) | 0 (0.0%) | 21 (16.3%) | 3 (2.3%) | 8 (6.2%) | 9 (7.0%) | 11 (8.5%) | 14 (10.9%) |
 | `dkITChVXii0` | 2 | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
 | `E4PHFnvMzFc` | 2 | 0 (0.0%) | 1 (50.0%) | 1 (50.0%) | 1 (50.0%) | 1 (50.0%) | 0 (0.0%) | 0 (0.0%) | 1 (50.0%) | 1 (50.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
 | `Ei57tuaHbJc` | 4 | 0 (0.0%) | 2 (50.0%) | 2 (50.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 2 (50.0%) | 2 (50.0%) | 2 (50.0%) | 2 (50.0%) |
 | `eog15BLdmh4` | 163 | 13 (8.0%) | 24 (14.7%) | 12 (7.4%) | 9 (5.5%) | 1 (0.6%) | 4 (2.5%) | 1 (0.6%) | 13 (8.0%) | 2 (1.2%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
 | `f-D4266zN_U` | 2 | 1 (50.0%) | 2 (100.0%) | 1 (50.0%) | 1 (50.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 1 (50.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
-| `FGCP2F_7rQk` | 367 → 385 | 54 (14.7%) | 78 (21.3%) | 52 (13.5%) | 17 (4.6%) | 3 (0.8%) | 21 (5.7%) | 10 (2.6%) | 35 (9.5%) | 13 (3.4%) | 20 (5.4%) | 18 (4.7%) | 43 (11.7%) | 35 (9.1%) |
-| `Gfr50f6ZBvo` | 223 → 231 | 28 (12.6%) | 54 (24.2%) | 44 (19.0%) | 19 (8.5%) | 7 (3.0%) | 5 (2.2%) | 2 (0.9%) | 22 (9.9%) | 9 (3.9%) | 13 (5.8%) | 14 (6.1%) | 15 (6.7%) | 15 (6.5%) |
+| `FGCP2F_7rQk` | 367 | 35 (9.5%) | 78 (21.3%) | 51 (13.9%) | 17 (4.6%) | 4 (1.1%) | 21 (5.7%) | 9 (2.5%) | 35 (9.5%) | 13 (3.5%) | 20 (5.4%) | 16 (4.4%) | 43 (11.7%) | 33 (9.0%) |
+| `Gfr50f6ZBvo` | 223 | 19 (8.5%) | 54 (24.2%) | 40 (17.9%) | 19 (8.5%) | 7 (3.1%) | 5 (2.2%) | 2 (0.9%) | 22 (9.9%) | 9 (4.0%) | 13 (5.8%) | 13 (5.8%) | 15 (6.7%) | 15 (6.7%) |
 | `GHEBkhT1K7A` | 1 | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
 | `ghg9q7ptPtg` | 14 | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
 | `gyorKJJsatg` | 13 | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 2 (15.4%) | 2 (15.4%) | 0 (0.0%) | 0 (0.0%) |
 | `h1LWWd5aQyQ` | 8 | 0 (0.0%) | 2 (25.0%) | 2 (25.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 2 (25.0%) | 2 (25.0%) | 3 (37.5%) | 3 (37.5%) |
-| `m_CFCyc2Shs` | 168 → 172 | 10 (6.0%) | 14 (8.3%) | 6 (3.5%) | 5 (3.0%) | 0 (0.0%) | 2 (1.2%) | 0 (0.0%) | 6 (3.6%) | 0 (0.0%) | 3 (1.8%) | 5 (2.9%) | 5 (3.0%) | 7 (4.1%) |
-| `myP8UjAM1pk` | 188 → 204 | 39 (20.7%) | 65 (34.6%) | 48 (23.5%) | 19 (10.1%) | 4 (2.0%) | 6 (3.2%) | 0 (0.0%) | 21 (11.2%) | 4 (2.0%) | 25 (13.3%) | 31 (15.2%) | 29 (15.4%) | 31 (15.2%) |
-| `n1E9IZfvGMA` | 185 → 189 | 36 (19.5%) | 62 (33.5%) | 40 (21.2%) | 22 (11.9%) | 6 (3.2%) | 7 (3.8%) | 1 (0.5%) | 25 (13.5%) | 7 (3.7%) | 11 (5.9%) | 11 (5.8%) | 13 (7.0%) | 11 (5.8%) |
+| `m_CFCyc2Shs` | 168 | 8 (4.8%) | 14 (8.3%) | 6 (3.6%) | 5 (3.0%) | 0 (0.0%) | 2 (1.2%) | 0 (0.0%) | 6 (3.6%) | 0 (0.0%) | 3 (1.8%) | 5 (3.0%) | 5 (3.0%) | 7 (4.2%) |
+| `myP8UjAM1pk` | 188 | 26 (13.8%) | 65 (34.6%) | 43 (22.9%) | 19 (10.1%) | 4 (2.1%) | 6 (3.2%) | 0 (0.0%) | 21 (11.2%) | 4 (2.1%) | 25 (13.3%) | 25 (13.3%) | 29 (15.4%) | 29 (15.4%) |
+| `n1E9IZfvGMA` | 185 | 31 (16.8%) | 62 (33.5%) | 38 (20.5%) | 22 (11.9%) | 6 (3.2%) | 7 (3.8%) | 1 (0.5%) | 25 (13.5%) | 7 (3.8%) | 11 (5.9%) | 11 (5.9%) | 13 (7.0%) | 11 (5.9%) |
 | `NgoZ5A17HTY` | 31 | 1 (3.2%) | 1 (3.2%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 1 (3.2%) | 1 (3.2%) |
 | `RgXOg5SzkWM` | 28 | 0 (0.0%) | 1 (3.6%) | 1 (3.6%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
-| `sof3vW4mHTs` | 92 → 94 | 13 (14.1%) | 20 (21.7%) | 10 (10.6%) | 11 (12.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 11 (12.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
-| `TcfhrThp1OU` | 226 → 234 | 24 (10.6%) | 78 (34.5%) | 70 (29.9%) | 5 (2.2%) | 4 (1.7%) | 1 (0.4%) | 0 (0.0%) | 5 (2.2%) | 4 (1.7%) | 18 (8.0%) | 19 (8.1%) | 23 (10.2%) | 23 (9.8%) |
-| `XCLODgdCmKA` | 115 → 119 | 20 (17.4%) | 32 (27.8%) | 19 (16.0%) | 9 (7.8%) | 1 (0.8%) | 4 (3.5%) | 0 (0.0%) | 11 (9.6%) | 1 (0.8%) | 2 (1.7%) | 3 (2.5%) | 3 (2.6%) | 3 (2.5%) |
+| `rYXeQbTuVl0` | 59 | 7 (11.9%) | 10 (16.9%) | 4 (6.8%) | 4 (6.8%) | 2 (3.4%) | 3 (5.1%) | 0 (0.0%) | 6 (10.2%) | 2 (3.4%) | 1 (1.7%) | 1 (1.7%) | 1 (1.7%) | 1 (1.7%) |
+| `sof3vW4mHTs` | 92 | 11 (12.0%) | 20 (21.7%) | 9 (9.8%) | 11 (12.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 11 (12.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) | 0 (0.0%) |
+| `TcfhrThp1OU` | 226 | 17 (7.5%) | 78 (34.5%) | 67 (29.6%) | 5 (2.2%) | 3 (1.3%) | 1 (0.4%) | 0 (0.0%) | 5 (2.2%) | 3 (1.3%) | 18 (8.0%) | 18 (8.0%) | 23 (10.2%) | 23 (10.2%) |
+| `Wo95ob_s_NI` | 127 | 4 (3.1%) | 22 (17.3%) | 18 (14.2%) | 5 (3.9%) | 3 (2.4%) | 1 (0.8%) | 0 (0.0%) | 6 (4.7%) | 3 (2.4%) | 6 (4.7%) | 6 (4.7%) | 9 (7.1%) | 9 (7.1%) |
+| `XCLODgdCmKA` | 115 | 15 (13.0%) | 32 (27.8%) | 18 (15.7%) | 9 (7.8%) | 1 (0.9%) | 4 (3.5%) | 0 (0.0%) | 11 (9.6%) | 1 (0.9%) | 2 (1.7%) | 2 (1.7%) | 3 (2.6%) | 3 (2.6%) |
 | `yh1g7fARGjc` | 23 | 2 (8.7%) | 3 (13.0%) | 2 (8.7%) | 2 (8.7%) | 1 (4.3%) | 0 (0.0%) | 0 (0.0%) | 2 (8.7%) | 1 (4.3%) | 0 (0.0%) | 0 (0.0%) | 1 (4.3%) | 1 (4.3%) |
-| **total, 33 videos** | 4490 → 4663 | 591 (13.2%) | 1045 (23.3%) | 747 (16.0%) | 285 (6.3%) | 72 (1.5%) | 113 (2.5%) | 33 (0.7%) | 369 (8.2%) | 105 (2.3%) | 269 (6.0%) | 304 (6.5%) | 389 (8.7%) | 398 (8.5%) |
-| `P03bQlczlK0` (apart) | 32 → 35 | 8 (25.0%) | 11 (34.4%) | 6 (17.1%) | 6 (18.8%) | 3 (8.6%) | 2 (6.2%) | 0 (0.0%) | 6 (18.8%) | 3 (8.6%) | 0 (0.0%) | 0 (0.0%) | 1 (3.1%) | 0 (0.0%) |
+| **total, 35 videos** | 4676 | 431 (9.2%) | 1077 (23.0%) | 728 (15.6%) | 294 (6.3%) | 80 (1.7%) | 117 (2.5%) | 34 (0.7%) | 381 (8.1%) | 114 (2.4%) | 276 (5.9%) | 288 (6.2%) | 399 (8.5%) | 399 (8.5%) |
+| `P03bQlczlK0` (apart) | 32 | 6 (18.8%) | 11 (34.4%) | 6 (18.8%) | 6 (18.8%) | 3 (9.4%) | 2 (6.2%) | 0 (0.0%) | 6 (18.8%) | 3 (9.4%) | 0 (0.0%) | 0 (0.0%) | 1 (3.1%) | 0 (0.0%) |
 
 ## Translate seam
 
