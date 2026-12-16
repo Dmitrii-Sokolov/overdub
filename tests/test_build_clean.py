@@ -11,6 +11,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -529,6 +530,97 @@ def test_language_refusal_writes_no_range_file() -> None:
         root = _workdir_with([_sent(0, "Мы протестировали"), _sent(1, "we tested it")], d)
         code, _ = _plan(root, ["--plan"])
         assert code != 0 and not (root / "clean").exists()
+
+
+def _age(path: Path, delta: float) -> None:
+    """Move a file's mtime `delta` seconds off the transcript's: two writes in one test can share a
+    timestamp, and the resume rule compares the two strictly."""
+    t = (path.parent.parent / "sentences.json").stat().st_mtime + delta
+    os.utime(path, (t, t))
+
+
+def _recleaned_from_a_stale_range_file(d: str, draft_age: float) -> Path:
+    """Plan an old transcript, decode it again with the same ids, then leave a draft cleaned from
+    the OLD range file, `draft_age` seconds newer (positive) or older than the new transcript."""
+    root = _workdir_with([_sent(i, f"Old line {i}.") for i in range(12)], d)
+    _plan(root, ["--plan"])
+    _workdir_with([_sent(i, f"New line {i}.") for i in range(12)], d)
+    draft = root / "clean" / "0-11.json"
+    draft.write_text(json.dumps([{"id": i, "text": f"Old line {i}."} for i in range(12)]),
+                     encoding="utf-8")
+    _age(draft, draft_age)
+    return root
+
+
+def test_replan_refuses_over_a_fresh_draft_cleaned_from_other_text() -> None:
+    # The draft is newer than the transcript, so the resume filter keeps it; rewriting its range
+    # file would make the join's text check pass a chunk cleaned from the old decode.
+    with tempfile.TemporaryDirectory() as d:
+        root = _recleaned_from_a_stale_range_file(d, +10)
+        src = root / "clean" / "0-11.src.json"
+        before = src.read_bytes()
+        code, out = _plan(root, ["--plan"])
+        assert code != 0 and out == "" and src.read_bytes() == before
+        code, _ = _plan(root, ["--plan"])                  # still refused on a second try
+        assert code != 0 and src.read_bytes() == before
+        code, _ = _plan(root, [])                          # and the join refuses it too
+        assert code != 0
+
+
+def test_replan_refusal_writes_and_deletes_nothing() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _recleaned_from_a_stale_range_file(d, +10)
+        other = root / "clean" / "90-99.src.json"          # another cut's file: kept on refusal
+        other.write_text("[]", encoding="utf-8")
+        code, _ = _plan(root, ["--plan"])
+        assert code != 0 and other.exists()
+
+
+def test_replan_rewrites_under_a_draft_older_than_the_transcript() -> None:
+    # The ordinary path after a new decode: the resume filter re-cleans such a draft, so its range
+    # file must carry the new text.
+    with tempfile.TemporaryDirectory() as d:
+        root = _recleaned_from_a_stale_range_file(d, -10)
+        code, _ = _plan(root, ["--plan"])
+        assert code == 0
+        assert [r["text"] for r in _src_files(root)["0-11.src.json"]] == \
+            [f"New line {i}." for i in range(12)]
+
+
+def test_replan_over_a_fresh_draft_of_the_same_text_passes() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(i) for i in range(12)], d)
+        _plan(root, ["--plan"])
+        draft = root / "clean" / "0-11.json"
+        draft.write_text("[]", encoding="utf-8")
+        _age(draft, +10)
+        code, _ = _plan(root, ["--plan"])
+        assert code == 0
+
+
+def test_replan_refuses_over_a_fresh_draft_whose_range_file_is_unreadable() -> None:
+    # Nothing then says which text the draft was cleaned from.
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(i) for i in range(12)], d)
+        _plan(root, ["--plan"])
+        (root / "clean" / "0-11.src.json").write_text("torn", encoding="utf-8")
+        draft = root / "clean" / "0-11.json"
+        draft.write_text("[]", encoding="utf-8")
+        _age(draft, +10)
+        code, _ = _plan(root, ["--plan"])
+        assert code != 0
+
+
+def test_replan_over_a_draft_with_no_range_file_writes_one() -> None:
+    # A workdir cleaned before the range files existed: nothing to compare, so the plan proceeds.
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(i) for i in range(12)], d)
+        (root / "clean").mkdir()
+        draft = root / "clean" / "0-11.json"
+        draft.write_text("[]", encoding="utf-8")
+        _age(draft, +10)
+        code, _ = _plan(root, ["--plan"])
+        assert code == 0 and "0-11.src.json" in _src_files(root)
 
 
 def test_join_ignores_range_files_beside_the_drafts() -> None:

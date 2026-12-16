@@ -40,7 +40,8 @@ Two layers, and together they make a re-run over an already-processed queue cost
 Beside the drafts lie the chunks' INPUTS, `work/<id>/clean/<from>-<to>.src.json`: the chunk's own
 sentences (`own: true`) plus 5 of context on each side (`own: false`), the only file its agent
 reads. They are not a cache layer: `--plan` rewrites them on every run and deletes those of another
-cut, and a `.src.json` is never evidence that a chunk was cleaned.
+cut, and a `.src.json` is never evidence that a chunk was cleaned. The one run that does not
+rewrite them is a refusal (E3).
 
 `clean.json` and `clean.md` are **derived** and are never cache keys: `build_clean.py` rebuilds both
 from the drafts in a fraction of a second. A present `clean.md` is not evidence that the chunks were
@@ -135,6 +136,12 @@ foreach ($id in $ids) {
 "$($jobs.Count) chunk(s) to clean · " + (($jobs.lang | Sort-Object -Unique) -join '+')
 ```
 
+A plan can fail for a second reason besides the language: `chunk(s) N-M.json were cleaned from text
+sentences.json no longer holds`. The transcript was decoded again after those drafts were written
+from the old range files, and the drafts are newer than it, so the resume filter would keep them.
+The plan writes nothing then; delete the drafts it names from `work\<id>\clean\` and run the block
+again, which re-cleans those chunks.
+
 `build_clean.py` cuts on the longest pause near its target and the SAME function re-derives the cut
 at join time, so a hand-written range would fail the join with ids belonging to no chunk. Use
 `--chunk N` on both calls or on neither. The cut is the same for both languages — Russian sentences
@@ -185,7 +192,8 @@ paragraphs broken on the speaker's own pauses).
 It **exits** on anything that makes the join untrustworthy — a missing chunk file, a chunk short of
 ids, a chunk carrying foreign ids, an id in no chunk at all, a chunk whose `.src.json` no longer
 matches `sentences.json`. Each names the chunk to re-run. The last two usually mean a stale plan
-against a transcript that changed after it (repaired, or decoded again): re-run E3 for that video.
+against a transcript that changed after it (repaired, or decoded again): re-run E3 for that video,
+and if its plan refuses over drafts, delete the ones it names first (E3).
 
 Read its warnings — all of them are QUALITY signals and none block the build:
 

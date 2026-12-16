@@ -10,8 +10,10 @@ owns every deterministic decision, so the deliverable never rides on an LLM's di
            _CONTEXT sentences of context on each side ({..., own: false}), cut short at the
            document's edges. That file is all a cleaner agent reads -- never the whole
            sentences.json, which on a long video is far past what one Read returns. The files are
-           rewritten on every run, .src.json files of another cut are deleted, and a language
-           refusal writes none. The orchestrator passes the cut to the workflow verbatim and never
+           rewritten on every run and .src.json files of another cut are deleted, with two
+           refusals that write and delete nothing: an undetected language, and a chunk whose own
+           text changed under a draft newer than sentences.json -- a draft cleaned from another
+           decode that a resumed wave would keep; the plan names the drafts to delete. The orchestrator passes the cut to the workflow verbatim and never
            invents one: chunk boundaries decide what each agent can see, and a boundary chosen by
            hand (or by a model) is the one input nothing downstream can check.
   default  joins clean/<from>-<to>.json on id, enforces coverage, runs the loss detectors and
@@ -147,8 +149,18 @@ def chunk_inputs(sentences: list[dict], chunks: list[dict]) -> dict[str, list[di
 
 def write_chunk_inputs(work: WorkDir, sentences: list[dict], chunks: list[dict]) -> None:
     """Write every chunk's .src.json and delete those of any other cut, so an agent can never be
-    handed a range file left behind by an earlier transcript or a different --chunk."""
+    handed a range file left behind by an earlier transcript or a different --chunk.
+
+    Exits, writing and deleting nothing, when a range file would be rewritten under a draft that
+    was cleaned from other text and that a resumed wave would keep -- see _kept_stale_drafts.
+    """
     files = chunk_inputs(sentences, chunks)
+    kept = _kept_stale_drafts(work, files)
+    if kept:
+        sys.exit(f"[FAIL] {work.root.name}: chunk(s) {', '.join(kept)} were cleaned from text "
+                 f"sentences.json no longer holds, and their drafts are newer than it, so a resumed "
+                 f"wave would keep them -- delete those drafts from {work.clean_dir}, then re-run "
+                 f"--plan; nothing was written")
     work.clean_dir.mkdir(parents=True, exist_ok=True)
     for name, rows in files.items():
         # indent=2: one short line per field. On one line a chunk is thousands of characters wide,
@@ -157,6 +169,37 @@ def write_chunk_inputs(work: WorkDir, sentences: list[dict], chunks: list[dict])
     for stale in work.clean_dir.glob("*.src.json"):
         if stale.name not in files:
             stale.unlink()
+
+
+def _kept_stale_drafts(work: WorkDir, files: dict[str, list[dict]]) -> list[str]:
+    """Drafts ("<from>-<to>.json") a new range file would silently vouch for.
+
+    A draft was cleaned from the range file beside it. If that file's own text differs from what
+    the plan is about to write, the draft answers another decode of the audio. A resumed wave
+    re-cleans a draft no newer than sentences.json, so rewriting under that one is safe; a draft
+    NEWER than the transcript is kept as done work, and once its range file holds the new text the
+    join's text check passes it too. Only that case refuses. A range file that is absent (a workdir
+    cleaned before these files existed) cannot be compared and passes; an unreadable one cannot say
+    what the draft was cleaned from and refuses.
+    """
+    t_sentences = work.sentences.stat().st_mtime
+    out = []
+    for name, rows in files.items():
+        draft = work.clean_dir / name.replace(".src.json", ".json")
+        src = work.clean_dir / name
+        if not (draft.exists() and src.exists() and draft.stat().st_mtime > t_sentences):
+            continue
+        if _own_text(src) != {r["id"]: r["text"] for r in rows if r["own"]}:
+            out.append(draft.name)
+    return out
+
+
+def _own_text(path: Path) -> dict | None:
+    """{id: text} of a range file's own rows, or None when it is missing or not a list."""
+    rows = _load_json(path)
+    if not isinstance(rows, list):
+        return None
+    return {r.get("id"): r.get("text") for r in rows if isinstance(r, dict) and r.get("own")}
 
 
 def _gap_after(sentences: list[dict], i: int) -> float:
@@ -300,13 +343,11 @@ def _check_range_file(path: Path, own: dict[int, str]) -> None:
     """
     if not path.exists():
         return
-    rows = _load_json(path)
-    got = ({r.get("id"): r.get("text") for r in rows if isinstance(r, dict) and r.get("own")}
-           if isinstance(rows, list) else None)
-    if got != own:
+    if _own_text(path) != own:
         sys.exit(f"[FAIL] range file {path.name} does not match {path.parent.parent.name}'s "
                  f"sentences.json -- the transcript changed after --plan, so this chunk was "
-                 f"cleaned from other text; re-run --plan, then this chunk")
+                 f"cleaned from other text; delete this chunk's draft, re-run --plan, then this "
+                 f"chunk")
 
 
 def join(work: WorkDir, chunks: list[dict]) -> tuple[list[dict], dict]:
@@ -527,7 +568,8 @@ def main(argv: list[str] | None = None) -> int:
                       help="print the chunk cut as JSON -- the workflow's `jobs` argument -- write "
                            "each chunk's input file clean/<from>-<to>.src.json (its own sentences "
                            "plus context, the only thing its agent reads), delete the .src.json "
-                           "files of any other cut, and exit. Never hand-write a cut: the assembler "
+                           "files of any other cut, and exit. Refuses, writing nothing, when a "
+                           "chunk's draft is newer than sentences.json but its text changed. Never hand-write a cut: the assembler "
                            "re-derives the same one and fails on any id it cannot account for.")
     mode.add_argument("--stats", action="store_true",
                       help="print the chunk-ratio distribution (min, p10, median, max), the lowest "
