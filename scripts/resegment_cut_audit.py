@@ -178,13 +178,14 @@ HEAD = ("| video | group | units | min | truncated | length cuts | truncated on 
         "|---|---|---|---|---|---|---|")
 
 
-def _row(name: str, group: str, t: Tally) -> str:
-    return (f"| {name} | {group} | {t.units} | {t.seconds / 60:.1f} | {_pct(t.truncated, t.units)} | "
-            f"{_pct(t.cuts, t.units)} | {_pct(t.cut_truncated, t.cuts)} |")
+def _row(t: Tally) -> str:
+    return (f"| `{t.vid}` | {t.group} | {t.units} | {t.seconds / 60:.1f} | "
+            f"{_pct(t.truncated, t.units)} | {_pct(t.cuts, t.units)} | "
+            f"{_pct(t.cut_truncated, t.cuts)} |")
 
 
 def video_table(tallies: list[Tally]) -> str:
-    return "\n".join([HEAD] + [_row(f"`{t.vid}`", t.group, t) for t in tallies])
+    return "\n".join([HEAD] + [_row(t) for t in tallies])
 
 
 def group_table(tallies: list[Tally]) -> str:
@@ -222,9 +223,7 @@ def main(argv: list[str] | None = None) -> int:
           f"{100 * OPEN_SHARE:.0f}%), {rate:.2f} per 10 min over {corpus.seconds / 60:.1f} min "
           f"(bar {OPEN_PER_10_MIN:g})")
     print("\ntop by truncated on length cuts:")
-    print(HEAD)
-    for t in top(tallies):
-        print(_row(f"`{t.vid}`", t.group, t))
+    print(video_table(top(tallies)))
     print("\nskipped:")
     for vid, why in skipped:
         print(f"- `{vid}` — {why}")
