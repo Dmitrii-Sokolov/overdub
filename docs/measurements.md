@@ -1148,6 +1148,31 @@ error rate**. No detector sees the class: `english_echo` proxies "Latin survived
 reading is wrong", and verify is off. The corpus for a real rate is the per-video
 `pronounce_audit.json` (`via` and `count` per token — weight by occurrences, not types).
 
+### Stresses of frequent CMUdict words by ear — `stress-audit` (OVD-13)
+
+**The listening list, 2026-12-13** (`scripts/stress_audit.py`): the tokens of every
+`work/*/pronounce_audit.json`, their case put back from `translation.json`, resolved by the
+current `overdub.pronounce`. 2305 distinct words read through CMUdict with a «+», 14 888
+occurrences; the 100 most frequent went into the mp3, each as our reading and then the same
+text without «+», where Silero `v5_5_ru` (`eugene`) places the stress itself.
+
+**The owner's verdict, 2026-12-16: 100 heard, 25 named, 25 pinned in `WORDS`.** The other 75
+were not marked. The named ones fall into three classes:
+
+- **Ours right, Silero's own stress or vowel wrong — 20:** engine, quantum, survivors,
+  selection, manus, position, direction, battle, fusion, gemini, center, vertices, bevel,
+  system, subdivisions, native, between, plasma, darkest, collision. These keep CMUdict's
+  reading; the pin holds the «+» that carries them.
+- **Silero right, ours wrong — 1:** bedrock (б+едрок), pinned unmarked as «бедрок».
+- **Both wrong — 4**, given new readings that were not heard afterwards: photon (ф+оутон, an
+  extra vowel → ф+отон), studio (ст+удиоу, an extra vowel → ст+удио), fantasy (ф+энтаси, the
+  last consonant → ф+энтази), android (+эндройд, no direction given → андр+оид, the Russian
+  name). The «оу» of the first two was not named on the other «оу» words of the list (open,
+  Opus, local, info, Photoshop), so it is not a class verdict.
+
+So on these 100 the marked CMUdict stress was wrong once, and Silero's own placement was
+wrong on at least 20: the «+» the table writes is doing work.
+
 ### Input prosody — `input-prosody` (OVD-11)
 
 **Approach notes.**
