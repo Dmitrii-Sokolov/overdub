@@ -94,6 +94,7 @@ def test_multi_leaves_out_the_change_and_its_neighbours() -> None:
     assert t.truncated == 4
     assert t.cuts == 3 and t.cut_truncated == 3
     assert abs(t.seconds - 8.0) < 1e-9
+    assert abs(t.all_seconds - 16.0) < 1e-9     # every sentence, the left-out ones included
     assert rca.excluded_at_changes(_sents(rows)) == {2, 3, 4, 5}
 
 
