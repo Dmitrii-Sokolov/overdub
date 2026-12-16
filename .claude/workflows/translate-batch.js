@@ -115,8 +115,8 @@ Follow the contract file's rules exactly. Three of them decide most of the outco
     sides and the dub from the right, so a span you skip costs the DUB: an unmarked Latin token
     falls to a spelling-based fallback that INVENTS a reading ("буттон" for button, "чанджс" for
     changes) and nothing downstream can hear that it did.
-    Mark the WHOLE token wherever a plain reading goes wrong, and keep a preposition outside the
-    span: a range (на [[20–30%|двадцать–тридцать процентов]],
+    The span takes the WHOLE form, and a preposition stays outside it: a range
+    (на [[20–30%|двадцать–тридцать процентов]],
     [[$10–20|от десяти до двадцати долларов]], [[20–30°C|двадцать–тридцать градусов]]), a decade
     ([[90-х|девяностых]]), an abbreviation with dots ([[Ph.D.|пи-эйч-ди]]), a model number with a
     case ending ([[Т-90-х|тэ-девяностых]]), and a dash between numbers that is not a range, where

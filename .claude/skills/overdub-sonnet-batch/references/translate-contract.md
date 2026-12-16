@@ -110,8 +110,7 @@ shipped with most of their lines from other videos.
    fit the sentence — it has to read as speech, not as a caption. Leave the written side exactly
    as a reader expects to see it.
 
-   Mark the WHOLE token wherever a plain reading goes wrong, and keep a preposition outside the
-   span:
+   The span takes the WHOLE form, and a preposition stays outside it:
    - a range: `на [[20–30%|двадцать–тридцать процентов]]`,
      `[[$10–20|от десяти до двадцати долларов]]`, `[[20–30°C|двадцать–тридцать градусов]]`;
    - a decade: `[[90-х|девяностых]]`;
