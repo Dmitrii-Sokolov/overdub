@@ -36,14 +36,14 @@ import tempfile
 from collections import Counter
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
 
 from overdub.config import Config                                          # noqa: E402
 from overdub.normalize import _n2w                                         # noqa: E402
 from overdub.pronounce import (ALNUM_BOUNDARY, TOKEN_RE, _resolve,          # noqa: E402
                                replace_phrases, speak_dots)
 
-ROOT = Path(__file__).resolve().parent.parent
 GAP_PART, GAP_ITEM = 0.5, 1.0          # seconds of silence after a part / after a row
 
 
