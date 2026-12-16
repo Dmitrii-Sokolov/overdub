@@ -550,8 +550,9 @@ measured. PLAN carries it.
 *Note 2026-12-16 (OVD-20):* the Workflow tool's reference confirms both halves of the premise:
 `agent()` takes `effort`, and an agent that is not given one inherits the session's. Measured on
 three videos with the translator prompt of that day (`docs/measurements.md`,
-`translator-effort-low`): no translator turn was tool-less any more, and `low` cut turns 26 → 24
-where the same setting run twice gave 26 and 25.
+`translator-effort-low`; Agent-tool sub-agents with that prompt, not the workflow itself): `low`
+cut turns 26 → 24 where the same setting run twice gave 26 and 25, and cut thinking time to
+about a quarter, but not the tool-less records, which were 2-3 per agent rather than ~5.
 
 ## 2026-08-11 — the draft carries BOTH forms; one string can serve two consumers
 

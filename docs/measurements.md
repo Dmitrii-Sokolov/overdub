@@ -1381,12 +1381,25 @@ output 49.8k / 42.0k / 52.2k, wall 276 / 249 / 300 s.
 - Low saved 2 turns against base, and base differed from its repeat by 1. All of the saving is
   `UU9jbImVsNY` (10 → 8, the repeat 9): on three videos that is one video's difference, the same
   size as the noise measured beside it.
-- Every one of the 75 turns of the nine agents called a tool; a workflow agent would have one
-  tool-less turn, its final status text. The ~5 tool-less turns of the 2026-08-20 measurement,
-  which this card set out to cut, did not occur on this prompt and this model, so `effort` had
-  none of them to remove.
+- The effort reached the agents: every assistant record of a transcript carries `effort` and
+  `perTurnEffort`, `"medium"` in the base arms and `"low"` in the low one.
+- A turn counted by message id holds its thinking, its text and its tool calls together, and every
+  one of the 75 such turns called a tool. The transcript writes a message as one record per
+  content block, and counted by record a thinking block is a tool-less turn of its own; which unit
+  the 2026-08-20 median of 11 used is not established. By record, base / low / base2:
+
+  | arm | records | tool-less records | thinking, s |
+  |---|---|---|---|
+  | base | 12 / 12 / 15 | 2 / 2 / 3 | 7.8 / 52.5 / 12.1 |
+  | low | 12 / 13 / 13 | 2 / 2 / 3 | 4.1 / 8.9 / 7.6 |
+  | base2 | 12 / 12 / 14 | 2 / 2 / 2 | 54.2 / 7.7 / 31.6 |
+
+  Videos in the table's order; thinking is the sum of the records' `thinkingDurationMs`. Low cut
+  the thinking time (20.6 s against 72.4 s and 93.5 s) and not the tool-less records (7 against
+  7 and 6). Either way the ~5 tool-less turns of 2026-08-20 were 2-3 here, with a hand-back call
+  in place of the final status text a workflow agent writes.
 - Tokens: low was 10% under base and 6% under the repeat, which was itself 4% under base. Output,
-  where the reasoning lands, was 16% under base and 20% under the repeat, at 1.4% of all tokens.
+  where the reasoning lands, was 16% under base and 20% under the repeat, at 1.5% of all tokens.
 - The cache share is confounded by the arm order, not by `effort`: the base arm ran first and
   wrote 137k-151k cache tokens per agent, the two later arms 100k-117k, so base reads lower.
 - Three of the nine agents returned an `anom=` count that differed from their own draft (15 for
