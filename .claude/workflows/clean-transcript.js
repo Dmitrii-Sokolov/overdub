@@ -23,6 +23,12 @@ export const meta = {
 // pause near the target, the orchestrator passes that cut through, and the same function re-derives
 // it at join time — so the plan and the assembler cannot disagree about what a chunk was.
 //
+// WHAT AN AGENT SEES is its chunk's range file, clean/<from>-<to>.src.json, which --plan writes:
+// the chunk's own sentences marked own: true between a few context sentences on each side marked
+// own: false. Never the whole transcript — on a long video that is far more lines than one Read
+// returns, and an agent left to find its range by offset spends turns on it and can land on the
+// wrong one. A missing range file is NO-TRANSCRIPT, with no fallback to the full transcript.
+//
 // Sonnet, not Opus, and set explicitly: this is a mechanical edit with an exact contract, not a
 // judgement task. An inherited session model would also make two runs of one queue incomparable.
 
@@ -108,6 +114,7 @@ const LANG = {
 function cleanerPrompt(job) {
   const dir = ROOT + '\\work\\' + job.video
   const name = `${job.from}-${job.to}.json`
+  const src = `${job.from}-${job.to}.src.json`
   const L = LANG[job.lang]
   return `You are a TRANSCRIPT CLEANER for the overdub pipeline. You are not a summariser, not a
 translator and not an editor of substance: a separate route does each of those. Your one job is to
@@ -115,16 +122,17 @@ turn raw ASR output into text a human can read, changing as little as possible.
 
 INPUT, and it is the only ground truth you have:
 
-  ${dir}\\sentences.json — the COMPLETE ${L.name} transcript as a list of {id, text, start, end}, in
-  order. If this file is missing or unreadable, STOP and return the single line NO-TRANSCRIPT as
-  your whole answer.
+  ${dir}\\clean\\${src} — YOUR part of the ${L.name} transcript as a list of {id, text, own}, in
+  order. Read this file and nothing else. If it is missing or unreadable, STOP and return the single
+  line NO-TRANSCRIPT as your whole answer — do not look for the transcript anywhere else.
 
 The transcript is in ${L.name} and your output is in ${L.name}. That was DETECTED from the file, not
 assumed: if what you read is plainly some other language, stop and say so rather than cleaning it.
 
-YOUR RANGE IS ids ${job.from} TO ${job.to}, INCLUSIVE. Those are the ids you return — every one of
-them, no others. Read a few sentences either side for context if you like, but never write them:
-another agent owns them and is working right now.
+YOUR RANGE IS the records with "own": true — ids ${job.from} TO ${job.to}, INCLUSIVE. Those are the
+ids you return — every one of them, no others. The records with "own": false are a few sentences of
+context on either side: read them to understand where your range starts and ends, but never return
+them — another agent owns them and is working right now.
 
 WHAT TO REMOVE:
 ${L.remove}

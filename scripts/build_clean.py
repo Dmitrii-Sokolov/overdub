@@ -5,9 +5,15 @@ Same division of labour as build_translation.py, for the same reason: the
 sub-agent writes ONLY the fragile part -- the cleaned text of its own id range -- and this script
 owns every deterministic decision, so the deliverable never rides on an LLM's discipline.
 
-  --plan   prints the chunk cut as JSON. The orchestrator passes it to the workflow verbatim and
-           never invents one: chunk boundaries decide what each agent can see, and a boundary
-           chosen by hand (or by a model) is the one input nothing downstream can check.
+  --plan   prints the chunk cut as JSON and writes each chunk's input file,
+           clean/<from>-<to>.src.json: the chunk's own sentences ({id, text, own: true}) between
+           _CONTEXT sentences of context on each side ({..., own: false}), cut short at the
+           document's edges. That file is all a cleaner agent reads -- never the whole
+           sentences.json, which on a long video is far past what one Read returns. The files are
+           rewritten on every run, .src.json files of another cut are deleted, and a language
+           refusal writes none. The orchestrator passes the cut to the workflow verbatim and never
+           invents one: chunk boundaries decide what each agent can see, and a boundary chosen by
+           hand (or by a model) is the one input nothing downstream can check.
   default  joins clean/<from>-<to>.json on id, enforces coverage, runs the loss detectors and
            renders the Markdown.
   --stats  prints, for a video already joined, the chunk-ratio distribution (min, p10 by nearest
@@ -85,6 +91,10 @@ _SLIDE = 0.15
 # A trailing stub shorter than this fraction of the target is merged into the previous chunk
 # instead of being spawned: a 4-sentence agent costs a full spawn to clean one paragraph.
 _MIN_TAIL = 0.5
+# Sentences of read-only context on each side of a chunk in its .src.json: enough to resolve a
+# sentence that opens mid-thought, too few to tempt the agent into cleaning them. A fixed count, not
+# a share of --chunk: what a boundary sentence needs does not grow with the chunk.
+_CONTEXT = 5
 
 
 def plan_chunks(sentences: list[dict], target: int = DEFAULT_CHUNK) -> list[dict]:
@@ -115,6 +125,37 @@ def plan_chunks(sentences: list[dict], target: int = DEFAULT_CHUNK) -> list[dict
         chunks.append({"from": sentences[start]["id"], "to": sentences[end]["id"]})
         start = end + 1
     return chunks
+
+
+def chunk_inputs(sentences: list[dict], chunks: list[dict]) -> dict[str, list[dict]]:
+    """{"<from>-<to>.src.json": [{id, text, own}]} -- each agent's whole view of the transcript.
+
+    Context is taken by POSITION in the list, not by id arithmetic, so a transcript whose ids do
+    not count from 0 still gets its neighbours, and it is cut short at either end of the document.
+    """
+    pos = {s["id"]: i for i, s in enumerate(sentences)}
+    out: dict[str, list[dict]] = {}
+    for ch in chunks:
+        a, b = pos[ch["from"]], pos[ch["to"]]
+        lo, hi = max(0, a - _CONTEXT), min(len(sentences), b + 1 + _CONTEXT)
+        out[f"{ch['from']}-{ch['to']}.src.json"] = [
+            {"id": s["id"], "text": s["text"], "own": a <= i <= b}
+            for i, s in enumerate(sentences[lo:hi], start=lo)]
+    return out
+
+
+def write_chunk_inputs(work: WorkDir, sentences: list[dict], chunks: list[dict]) -> None:
+    """Write every chunk's .src.json and delete those of any other cut, so an agent can never be
+    handed a range file left behind by an earlier transcript or a different --chunk."""
+    files = chunk_inputs(sentences, chunks)
+    work.clean_dir.mkdir(parents=True, exist_ok=True)
+    for name, rows in files.items():
+        # indent=2: one short line per field. On one line a chunk is thousands of characters wide,
+        # and a reader that cuts long lines would lose the very sentences the file exists to show.
+        _write(work.clean_dir / name, json.dumps(rows, ensure_ascii=False, indent=2))
+    for stale in work.clean_dir.glob("*.src.json"):
+        if stale.name not in files:
+            stale.unlink()
 
 
 def _gap_after(sentences: list[dict], i: int) -> float:
@@ -461,9 +502,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("workdir", type=Path, metavar="work/<id>")
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--plan", action="store_true",
-                      help="print the chunk cut as JSON and exit -- the workflow's `jobs` argument. "
-                           "Never hand-write one: the assembler re-derives the same cut and fails "
-                           "on any id it cannot account for.")
+                      help="print the chunk cut as JSON -- the workflow's `jobs` argument -- write "
+                           "each chunk's input file clean/<from>-<to>.src.json (its own sentences "
+                           "plus context, the only thing its agent reads), delete the .src.json "
+                           "files of any other cut, and exit. Never hand-write a cut: the assembler "
+                           "re-derives the same one and fails on any id it cannot account for.")
     mode.add_argument("--stats", action="store_true",
                       help="print the chunk-ratio distribution (min, p10, median, max), the lowest "
                            "chunks, the emptied share and the document ratio of a joined "
@@ -498,6 +541,7 @@ def main(argv: list[str] | None = None) -> int:
             sys.exit(f"[FAIL] {work.sentences} is neither clearly English nor clearly Russian "
                      f"(route E cleans those two) -- if you know what it is, re-run with "
                      f"--lang en|ru; otherwise this transcript is not for this route")
+        write_chunk_inputs(work, sentences, chunks)
         print(json.dumps({"video_id": work.root.name, "n_sentences": len(sentences),
                           "lang": lang, "chunks": chunks}, ensure_ascii=False))
         return 0

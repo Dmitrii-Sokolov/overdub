@@ -453,6 +453,93 @@ def test_language_does_not_move_the_chunk_cut() -> None:
     assert ru == en
 
 
+# --- the agents' range files ----------------------------------------------------
+# --plan writes clean/<from>-<to>.src.json per chunk, and that file is ALL a cleaner reads. A range
+# file that is stale, short of its own ids or missing its context hands an agent the wrong text,
+# and nothing downstream can tell a line cleaned from the wrong source.
+def _src_files(root: Path) -> dict[str, list[dict]]:
+    return {p.name: json.loads(p.read_text(encoding="utf-8"))
+            for p in sorted((root / "clean").glob("*.src.json"))}
+
+
+def test_plan_writes_one_range_file_per_chunk() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(i) for i in range(30)], d)
+        code, out = _plan(root, ["--plan", "--chunk", "10"])
+        chunks = json.loads(out)["chunks"]
+        files = _src_files(root)
+        assert code == 0 and len(chunks) == 3
+        assert sorted(files) == sorted(f"{c['from']}-{c['to']}.src.json" for c in chunks)
+        ctx = build_clean._CONTEXT
+        for i, c in enumerate(chunks):
+            rows = files[f"{c['from']}-{c['to']}.src.json"]
+            assert all(set(r) == {"id", "text", "own"} for r in rows)
+            assert [r["id"] for r in rows if r["own"]] == list(range(c["from"], c["to"] + 1))
+            before = [r["id"] for r in rows if not r["own"] and r["id"] < c["from"]]
+            after = [r["id"] for r in rows if not r["own"] and r["id"] > c["to"]]
+            # the first chunk has nothing before it, the last nothing after: cut by the edge
+            assert before == ([] if i == 0 else list(range(c["from"] - ctx, c["from"])))
+            assert after == ([] if i == len(chunks) - 1 else list(range(c["to"] + 1, c["to"] + 1 + ctx)))
+
+
+def test_range_file_context_is_by_position_not_id() -> None:
+    # ids that do not count from 0 or step by 1 still get their list neighbours as context
+    sents = [_sent(i * 3 + 100) for i in range(20)]
+    files = build_clean.chunk_inputs(sents, [{"from": 100, "to": 115}, {"from": 118, "to": 157}])
+    second = files["118-157.src.json"]
+    assert [r["id"] for r in second if not r["own"]] == [103, 106, 109, 112, 115]
+    assert [r["id"] for r in second if r["own"]] == [s["id"] for s in sents[6:]]
+
+
+def test_range_file_keeps_cyrillic_unescaped() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(i, _RU) for i in range(5)], d)
+        _plan(root, ["--plan"])
+        raw = (root / "clean" / "0-4.src.json").read_text(encoding="utf-8")
+        assert "протестировали" in raw and "\\u" not in raw
+
+
+def test_replan_rewrites_and_drops_another_cuts_range_files() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(i) for i in range(30)], d)
+        _plan(root, ["--plan", "--chunk", "10"])
+        old = set(_src_files(root))
+        draft = root / "clean" / "0-9.json"                # an agent's result: never touched
+        draft.write_text("[]", encoding="utf-8")
+
+        _workdir_with([_sent(i, "Changed text.") for i in range(30)], d)
+        _plan(root, ["--plan", "--chunk", "30"])
+        files = _src_files(root)
+        assert list(files) == ["0-29.src.json"] and not (old & set(files))
+        assert all(r["text"] == "Changed text." for r in files["0-29.src.json"])
+        assert draft.read_text(encoding="utf-8") == "[]"
+
+
+def test_replan_after_a_transcript_change_rewrites_the_same_names() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(i) for i in range(12)], d)
+        _plan(root, ["--plan"])
+        _workdir_with([_sent(i, "Repaired.") for i in range(12)], d)
+        _plan(root, ["--plan"])
+        assert [r["text"] for r in _src_files(root)["0-11.src.json"]] == ["Repaired."] * 12
+
+
+def test_language_refusal_writes_no_range_file() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _workdir_with([_sent(0, "Мы протестировали"), _sent(1, "we tested it")], d)
+        code, _ = _plan(root, ["--plan"])
+        assert code != 0 and not (root / "clean").exists()
+
+
+def test_join_ignores_range_files_beside_the_drafts() -> None:
+    # clean/ holds both the agents' inputs and their results; the join reads results by exact name
+    sents = [_sent(i, f"Line {i}.") for i in range(4)]
+    drafts = {"0-3.json": [{"id": i, "text": f"Clean {i}."} for i in range(4)]}
+    alone = _join(sents, drafts)
+    beside = _join(sents, {**drafts, **build_clean.chunk_inputs(sents, [{"from": 0, "to": 3}])})
+    assert beside == alone and [r["text"] for r in beside[0]] == [f"Clean {i}." for i in range(4)]
+
+
 # --- rendering ----------------------------------------------------------------
 def test_paragraph_breaks_on_a_pause() -> None:
     recs = [{"id": 0, "start": 0.0, "end": 1.0, "src": "", "text": "First thought."},
