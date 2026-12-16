@@ -28,8 +28,8 @@ Three groups, counted apart, because "no speaker" does not mean "one voice":
 Minutes of speech are the summed durations (end - start) of the counted units. The verdict is
 taken once over the whole corpus, never per video: the class opens when the truncated units on
 length cuts reach OPEN_SHARE of the units, or OPEN_PER_10_MIN per ten minutes of speech. The
-rate is printed a second time over the minutes of every sentence, the units left out of `multi`
-included: the two readings of "minutes of speech" part exactly where `multi` leaves units out.
+rate is printed a second time over every sentence, the units left out of `multi` included in
+its truncated cuts and in its minutes alike, as a cross-check: the two part only in `multi`.
 
 Run with the .venv-asr python from the repo root:
 
@@ -65,15 +65,18 @@ class Tally:
     group: str
     units: int = 0
     seconds: float = 0.0
-    all_seconds: float = 0.0        # every sentence, the units left out of `multi` included
     truncated: int = 0
     cuts: int = 0
     cut_truncated: int = 0
+    # the same two over every sentence, the units left out of `multi` included
+    all_seconds: float = 0.0
+    all_cut_truncated: int = 0
 
     def add(self, other: "Tally") -> None:
         self.units += other.units
         self.seconds += other.seconds
         self.all_seconds += other.all_seconds
+        self.all_cut_truncated += other.all_cut_truncated
         self.truncated += other.truncated
         self.cuts += other.cuts
         self.cut_truncated += other.cut_truncated
@@ -95,17 +98,18 @@ def count(vid: str, group: str, sentences: list[dict], translation: list[dict]) 
     n = len(sentences)
     for i, (s, tr) in enumerate(zip(sentences, translation)):
         dur = float(s["end"]) - float(s["start"])
+        truncated = tr.get("src") == "truncated"
+        cut = i + 1 < n and unfinished(s["text"]) \
+            and s.get("speaker") == sentences[i + 1].get("speaker")
         t.all_seconds += dur
+        t.all_cut_truncated += cut and truncated
         if i in skip:
             continue
         t.units += 1
         t.seconds += dur
-        truncated = tr.get("src") == "truncated"
         t.truncated += truncated
-        if i + 1 < n and unfinished(s["text"]) \
-                and s.get("speaker") == sentences[i + 1].get("speaker"):
-            t.cuts += 1
-            t.cut_truncated += truncated
+        t.cuts += cut
+        t.cut_truncated += cut and truncated
     return t
 
 
@@ -199,8 +203,8 @@ def video_table(tallies: list[Tally]) -> str:
 
 def group_table(tallies: list[Tally]) -> str:
     lines = ["| group | videos | units | min | truncated | length cuts | truncated on cuts "
-             "| per unit | per 10 min | all min | per 10 min of all |",
-             "|---|---|---|---|---|---|---|---|---|---|---|"]
+             "| per unit | per 10 min | all min | truncated on cuts, all | per 10 min of all |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for name in GROUPS + ("corpus",):
         ts = tallies if name == "corpus" else [t for t in tallies if t.group == name]
         t = total(ts, name)
@@ -208,8 +212,8 @@ def group_table(tallies: list[Tally]) -> str:
         lines.append(f"| {name} | {len(ts)} | {t.units} | {t.seconds / 60:.1f} | "
                      f"{_pct(t.truncated, t.units)} | {_pct(t.cuts, t.units)} | "
                      f"{_pct(t.cut_truncated, t.cuts)} | {100 * share:.2f}% | {rate:.2f} | "
-                     f"{t.all_seconds / 60:.1f} | "
-                     f"{per_10_min(t.cut_truncated, t.all_seconds):.2f} |")
+                     f"{t.all_seconds / 60:.1f} | {t.all_cut_truncated} | "
+                     f"{per_10_min(t.all_cut_truncated, t.all_seconds):.2f} |")
     return "\n".join(lines)
 
 
@@ -235,9 +239,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"\nas counted: {'OVER' if opens else 'UNDER'} the bar — truncated on length cuts "
           f"{corpus.cut_truncated} of {corpus.units} units ({100 * share:.2f}%, bar "
           f"{100 * OPEN_SHARE:.0f}%), {rate:.2f} per 10 min over {corpus.seconds / 60:.1f} min "
-          f"(bar {OPEN_PER_10_MIN:g}); over the minutes of every sentence "
-          f"{per_10_min(corpus.cut_truncated, corpus.all_seconds):.2f} per 10 min over "
-          f"{corpus.all_seconds / 60:.1f} min")
+          f"(bar {OPEN_PER_10_MIN:g}); over every sentence {corpus.all_cut_truncated} truncated "
+          f"on length cuts, {per_10_min(corpus.all_cut_truncated, corpus.all_seconds):.2f} "
+          f"per 10 min over {corpus.all_seconds / 60:.1f} min")
     print("\ntop by truncated on length cuts:")
     print(video_table(top(tallies)))
     print("\nskipped:")

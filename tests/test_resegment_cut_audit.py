@@ -106,6 +106,17 @@ def test_multi_leaves_out_the_change_and_its_neighbours() -> None:
     assert rca.excluded_at_changes(_sents(rows)) == {2, 3, 4, 5}
 
 
+def test_rate_over_every_sentence_counts_every_sentence() -> None:
+    # the multi fixture above, all truncated: 6 same-speaker cuts over all 16 s, 3 over the
+    # counted 8 s; a rate must take its cuts and its minutes from the same units
+    rows = [(0, "A one and"), (0, "a two and"), (0, "a three and"), (0, "a four and"),
+            (1, "five and"), (1, "six and"), (1, "seven and"), (1, "eight.")]
+    t = _count(rows, "multi", truncated=set(range(8)))
+    cells = [c.strip() for c in rca.group_table([t]).splitlines()[3].split("|")]
+    assert cells[9] == "225.00"                 # per 10 min, counted units: 3 over 8 s
+    assert cells[-2] == "225.00"                # per 10 min of all: 6 over 16 s
+
+
 def test_multi_exclusion_is_clipped_at_the_edges() -> None:
     assert rca.excluded_at_changes(_sents([(0, "A"), (1, "B"), (1, "C"), (1, "D")])) == {0, 1, 2}
 
