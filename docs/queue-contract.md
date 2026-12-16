@@ -188,7 +188,7 @@ why a well-formed built file proves nothing about whether the agent ran.
 |---|---|---|---|
 | B | `translation.draft.json`, each record's `en` matching its English | `translate.done` is not older than it | `translation.json` |
 | B, chunked | `translate/<from>-<to>.json`, each record's `en` matching its English | `translate/<from>-<to>.done` is not older than it | `translation.draft.json`, `translation.json` |
-| E | `clean/<from>-<to>.json` | the join covers its range (no marker) | `clean.json`, `clean.md` |
+| E | `clean/<from>-<to>.json` | the join covers its range (no marker) | `clean/<from>-<to>.src.json` (the agent's input, written by `--plan`), `clean.json`, `clean.md` |
 
 **Route B's draft changes sides depending on which translator ran** — it is the evidence when one
 agent translated the whole video, and a DERIVED artifact once `--join` assembled it from chunk

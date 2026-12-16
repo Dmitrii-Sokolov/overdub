@@ -37,6 +37,11 @@ Two layers, and together they make a re-run over an already-processed queue cost
    against `sentences.json`. A chunk whose file is fresh is not re-spawned, so a failed wave costs
    only its failures.
 
+Beside the drafts lie the chunks' INPUTS, `work/<id>/clean/<from>-<to>.src.json`: the chunk's own
+sentences (`own: true`) plus 5 of context on each side (`own: false`), the only file its agent
+reads. They are not a cache layer: `--plan` rewrites them on every run and deletes those of another
+cut, and a `.src.json` is never evidence that a chunk was cleaned.
+
 `clean.json` and `clean.md` are **derived** and are never cache keys: `build_clean.py` rebuilds both
 from the drafts in a fraction of a second. A present `clean.md` is not evidence that the chunks were
 cleaned — the drafts are.
@@ -96,8 +101,10 @@ $ids | Where-Object { -not (Test-Path "work\$_\sentences.json") }   # must print
 **When it does run, the order is not negotiable, and it is enforced by the code rather than by
 discipline.** A repair
 splices new sentences into `sentences.json` and RENUMBERS every later id, so `invalidate_downstream`
-deletes `clean/`, `clean.json` and `clean.md` along with the translate artifacts — a clean pass run
-first is thrown away, silently and correctly. Repair first, clean second.
+deletes every `clean/*.json` (the drafts and the `.src.json` range files alike; the folder stays),
+`clean.json` and `clean.md` along with the translate artifacts — a clean pass run first is thrown
+away, silently and correctly. Repair first, clean second; the next `--plan` writes the range files
+again from the repaired transcript.
 
 Why this route needs the repair when the dubbing routes tolerate skipping it: an ASR defect in a dub
 goes past the ear in half a second, while in a text it sits on the page as a repeated line or a
@@ -226,7 +233,8 @@ rather than half-translated. It enters route B at its Step 1; the mechanics are
 The queue rules — never shorten or lengthen it, never hand-write a draft from your own reading of
 the transcript, a derived artifact is not evidence — are
 [`docs/queue-contract.md`](../../../docs/queue-contract.md) §3 and §5; under §5 the evidence here
-is the per-chunk drafts under `clean/`, never `clean.json` or `clean.md`. Route E adds six:
+is the per-chunk drafts `clean/<from>-<to>.json`, never the `.src.json` inputs beside them,
+`clean.json` or `clean.md`. Route E adds six:
 
 - **The language is detected, never assumed and never asked of the agents.** It comes from
   `build_clean.py --plan`, travels in the job, and picks the filler list the cleaner works against.

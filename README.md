@@ -247,7 +247,9 @@ dubbing pipeline expects".
 ```powershell
 # 1. transcribe the queue: audio-only download → transcribe → stop
 .venv-asr\Scripts\python.exe -X utf8 -m overdub --batch queue.txt --transcribe-only
-# 2. plan the cut (per video), fan the chunks out through the skill's workflow, then join
+# 2. plan the cut (per video), fan the chunks out through the skill's workflow, then join.
+#    --plan also writes each chunk's input, clean\<from>-<to>.src.json (its own sentences plus
+#    5 of context on each side): the only file that chunk's agent reads
 .venv-asr\Scripts\python.exe -X utf8 scripts\build_clean.py "work\<id>" --plan
 .venv-asr\Scripts\python.exe -X utf8 scripts\build_clean.py "work\<id>"
 ```

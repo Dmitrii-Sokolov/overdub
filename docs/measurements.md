@@ -2264,7 +2264,8 @@ The 14 flagged units; the 5 with a wav on disk were copied to `work-exp/duration
 - **Cancelled by OVD-24**: re-site `_RATIO_WARN_CHUNK` / `_RATIO_WARN_DOC` after 3-4 videos of
   different genres. They were re-sited once on all 18 videos instead (2026-12-13, below).
 - Hand each cleaner agent its own range file (`clean/<from>-<to>.src.json`, range plus a few
-  context lines) from `--plan`, instead of the complete `sentences.json`.
+  context lines) from `--plan`, instead of the complete `sentences.json`. Shipped by OVD-88:
+  5 context sentences each side, the agent reads that file only.
 
 **Entity detector, first real run** (`nVA0ASqbBhY`, 2690 sentences): 5 fires, **all 5 spelling
 CORRECTIONS**, 0/5 precision — Chroniker→Kronecker, Kotan→cotan, Jacoby→Jacobi,
@@ -2278,8 +2279,9 @@ On the same run 43% of sentences came back byte-identical, 74% at similarity >= 
 one of the 6 most-changed lines was pure filler — no paraphrasing observed. On a 20-char line,
 dropping two words scores 0.4 mechanically.
 
-**Range file.** `cleanerPrompt` points every agent at the COMPLETE `sentences.json` (16142 lines
-on `nVA0ASqbBhY`; Read defaults to 2000 lines), so all 34 agents locate their range by offset.
+**Range file.** On this run (before OVD-88) `cleanerPrompt` pointed every agent at the COMPLETE
+`sentences.json` (16142 lines on `nVA0ASqbBhY`; Read defaults to 2000 lines), so all 34 agents
+located their range by offset.
 
 #### `--stats` over every `clean.json`, 2026-12-16
 

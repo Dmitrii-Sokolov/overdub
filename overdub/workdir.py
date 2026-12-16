@@ -234,7 +234,7 @@ class WorkDir:
         return self.root / "translate.pending"
 
     @property
-    def clean_dir(self) -> Path: return self.root / "clean"               # route E: per-chunk agent drafts
+    def clean_dir(self) -> Path: return self.root / "clean"               # route E: per-chunk agent inputs + drafts
 
     @property
     def clean_doc(self) -> Path: return self.root / "clean.json"          # route E: joined document
@@ -353,7 +353,9 @@ class WorkDir:
             self.clean_doc,                              # route E, same reason as the draft above:
             self.clean_md,                               # every route-E artifact is keyed by id,
             *sorted(self.clean_dir.glob("*.json")),      # so a renumber silently re-points each
-                                                         # cleaned line at a different sentence
+                                                         # cleaned line at a different sentence;
+                                                         # the mask takes the agents' .src.json
+                                                         # range files too, cut from the old ids
             self.transcript_md,                          # rendered from sentences.json itself
             self.transcript_view,                        # a cut of the same words, or a copy of them
             self.seg_manifest,                           # synthesize
