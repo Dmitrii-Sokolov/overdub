@@ -1168,7 +1168,9 @@ against this one:
 | honest whole sentence, every filler dropped: lines that miss | 93 | 112 |
 | videos refused on an honest echo of any kind, 3% noise included | 0 | 0 |
 
-The three-word rows moved only on lines whose English is shorter than the echo. The honest kinds
+The three-word rows can move in two ways: the English is shorter than the echo, or the shortenings
+spelled out make the three words six ("We're gonna wanna"); which of them moved these lines was
+not counted. The honest kinds
 here are built differently from the table above (fillers dropped before the shortenings are
 spelled out), so their counts of missed lines are not comparable with it.
 
