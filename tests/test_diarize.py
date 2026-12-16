@@ -426,6 +426,15 @@ def test_the_edges_of_an_island_stay_for_smooth_islands() -> None:
             _seg(3.48, 5.0, "a")]
     assert _cut(words, segs) == [(0, "Okay I hear you now."), (1, "We talked about it."),
                                  (1, "Like we did before")]
+    # the way out: moving the end of the island "the way to" on to "town." would make it four
+    # words, a turn smooth_islands keeps in the other voice
+    words = (_words("Okay I hear you now.", 0.0)
+             + _words("We drove along the way to town. Then we swam there.", 2.0))
+    segs = [_seg(0.0, 1.6, "b"), _seg(1.6, 2.85, "a"), _seg(2.85, 3.75, "b"),
+            _seg(3.75, 6.0, "a")]
+    assert _cut(words, segs) == [(0, "Okay I hear you now."),
+                                 (1, "We drove along the way to town."),
+                                 (1, "Then we swam there.")]
 
 
 def test_a_long_chain_of_short_replies_keeps_every_reply() -> None:
