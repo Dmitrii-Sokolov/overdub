@@ -820,16 +820,16 @@ initial to `_ends_sentence` («…Introducing Mars X.» / «You see, even the pa
 one word later, onto the 0.24 s pause after the same «X.», which is nearer than «can.» two
 junctions back: «Introducing Mars X.» / «It's a little pitchy…». 224/225 does not move and is
 the known miss: the real change, before «We sold the house.», is three words away, outside the
-window, and no pause or terminator lies inside it. The same six results came out at seeds 0-7
-under the rule of 2026-12-14 and at seed 0 under the rule above (2026-12-16).
+window, and no pause or terminator lies inside it. The five moves come out the same at seeds
+0-7, under the rule of 2026-12-14 and under the rule above (2026-12-16).
 
 **The rebuilt cut moves with the hash seed.** `assign_speakers` gives a word with an equal
 overlap of two speakers to the first label of a set, and set order follows the string hash
 seed, so one `words.json` + `diar.json` cuts differently in different processes:
 `N6FkmdL0Lg0` rebuilds its on-disk `sentences.json` under `PYTHONHASHSEED` 2, 3, 4 and not under
-0, 1, 5. Of the 80 workdirs whose `diar.json` names two or more speakers, the cut on disk is
-rebuilt on 34 at seed 0 and on 41 in one unseeded run (2026-12-14); the card's 36 is a third
-draw. On 2026-12-16 `work/` holds 83 such workdirs and the cut of 36 is rebuilt at seed 0
+0, 1, 5 (2026-12-13). Of the 80 workdirs whose `diar.json` names two or more speakers, the cut on
+disk is rebuilt on 34 at seed 0 and on 41 in one unseeded run (2026-12-13); the card's 36 is a
+third draw. On 2026-12-16 `work/` holds 83 such workdirs and the cut of 36 is rebuilt at seed 0
 (`rYXeQbTuVl0` and `Wo95ob_s_NI` are the two new ones). All the figures here are at seed 0
 (`$env:PYTHONHASHSEED = "0"`). On `N6FkmdL0Lg0` 7 of 2390 words have two speakers at the same,
 largest overlap (2026-12-14, again 2026-12-16).
@@ -842,11 +842,13 @@ translation). Totals over 35 videos, `P03bQlczlK0` apart as in OVD-5:
 - moved: 431 of 4676 changes (9.2%);
 - late cuts 294 → 80 (6.3% → 1.7% of the changes), early 117 → 34 (2.5% → 0.7%), late or
   early 381 → 114 (8.1% → 2.4%); unfinished before a change 1077 → 728 (23.0% → 15.6%);
-- the number of changes stays 4676 and one-word sentences on a change stay 399. Shards grow
-  276 → 288, and not by new fragments: of the 14 new shards in the four videos with the most
-  (`_9V_Hbe-N1A`, `AaTRHFaaPG8`, `m_CFCyc2Shs`, `aR20FWCCjAs`), 13 are a short reply that gave
-  the next speaker's first word back («Yeah. And» → «Yeah.», «Okay. So the» → «Okay.») and so
-  fell under `SHARD_MAX_SEC`; the 14th was a shard already («So» → «So like»);
+- the number of changes stays 4676, and one-word sentences on a change stay 399 in total
+  (`_9V_Hbe-N1A` 38 → 44, `FGCP2F_7rQk` 43 → 33). Shards grow 276 → 288, and not by new
+  fragments: of the 24 shards after the snap that no sentence before it matches, 20 are a short
+  reply that gave the next speaker's first word back («Yeah. And» → «Yeah.», «Okay. So the» →
+  «Okay.») and so fell under `SHARD_MAX_SEC`, one is a reply cut out of a sentence that held
+  both speakers' words («the past? Huh? It has» → «Huh?», `bc6uFV9CJGg`), and three were shards
+  already, one word longer or shorter («So» → «So like»);
 - `P03bQlczlK0`: 6 of 32 changes moved, late 6 → 3, early 2 → 0, changes 32 → 32;
 - no run is erased by the two passes together: of 4708 speaker runs after `smooth_islands`
   without the snap, every one still has a word under its speaker after `snap_turns` +
