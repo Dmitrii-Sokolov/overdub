@@ -468,9 +468,10 @@ its sentences (all eleven listed below). A unit is one `translation.json` record
 - **Groups:** `single` — `diar.json` names one speaker; `multi` — two or more, with the two units
   of every speaker change and one unit on either side of them left out of every count, minutes
   included; `undiarized` — no `diar.json`, the speaker unknown.
-- **Minutes** are the summed `end - start` of the counted units ("min"); "all min" sums every
-  sentence of the same workdirs, the units left out of `multi` included. The two differ in
-  `multi` alone, and the verdict below depends on which one is read.
+- **Minutes** are the summed `end - start` of the counted units ("min"). A cross-check counts the
+  truncated units on length cuts and the minutes both over every sentence of the same workdirs
+  ("truncated on cuts, all", "all min"), the units left out of `multi` included in both; it
+  differs from the counted figures in `multi` alone.
 - **What the text cannot tell.** A speaker who really broke off mid-phrase reads exactly like a
   rebuild cut, and an abbreviation or an initial ("Dr.", "J.") ends in a period and is not counted
   as a cut. A scratch check on the same day, approximate: 8080 of the 8415 cuts (1410 of the 1462
@@ -489,37 +490,41 @@ its sentences (all eleven listed below). A unit is one `translation.json` record
   figure below stands for both.
 
 **Totals, 2026-12-16** (`n (share)`: truncated and length cuts over the units, truncated on cuts
-over the cuts; "per unit", "per 10 min" and "per 10 min of all" are the truncated units on cuts,
-the last over "all min"):
+over the cuts; "per unit" and "per 10 min" are the truncated units on cuts over the counted units
+and their minutes, "per 10 min of all" is "truncated on cuts, all" over "all min"):
 
-| group | videos | units | min | truncated | length cuts | truncated on cuts | per unit | per 10 min | all min | per 10 min of all |
-|---|---|---|---|---|---|---|---|---|---|---|
-| single | 17 | 3731 | 338.5 | 49 (1.3%) | 133 (3.6%) | 37 (27.8%) | 0.99% | 1.09 | 338.5 | 1.09 |
-| multi | 69 | 47545 | 4363.3 | 686 (1.4%) | 3617 (7.6%) | 505 (14.0%) | 1.06% | 1.16 | 8119.0 | 0.62 |
-| undiarized | 463 | 108340 | 8617.0 | 1273 (1.2%) | 4665 (4.3%) | 920 (19.7%) | 0.85% | 1.07 | 8617.0 | 1.07 |
-| corpus | 549 | 159616 | 13318.8 | 2008 (1.3%) | 8415 (5.3%) | 1462 (17.4%) | 0.92% | 1.10 | 17074.4 | 0.86 |
+| group | videos | units | min | truncated | length cuts | truncated on cuts | per unit | per 10 min | all min | truncated on cuts, all | per 10 min of all |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| single | 17 | 3731 | 338.5 | 49 (1.3%) | 133 (3.6%) | 37 (27.8%) | 0.99% | 1.09 | 338.5 | 37 | 1.09 |
+| multi | 69 | 47545 | 4363.3 | 686 (1.4%) | 3617 (7.6%) | 505 (14.0%) | 1.06% | 1.16 | 8119.0 | 808 | 1.00 |
+| undiarized | 463 | 108340 | 8617.0 | 1273 (1.2%) | 4665 (4.3%) | 920 (19.7%) | 0.85% | 1.07 | 8617.0 | 920 | 1.07 |
+| corpus | 549 | 159616 | 13318.8 | 2008 (1.3%) | 8415 (5.3%) | 1462 (17.4%) | 0.92% | 1.10 | 17074.4 | 1765 | 1.03 |
 
 **Verdict by the card's rule** (the fix opens when truncated units on length cuts are at least 2%
-of the units or at least one per 10 minutes of speech, over the whole corpus): 1462 of 159616
-units, **0.92%** — under the share bar. The rate arm decides. As counted, it depends on the
-minutes:
+of the units or at least one per 10 minutes of speech, over the whole corpus). As counted: 1462
+of 159616 units, **0.92%**, under the share bar; **1.10 per 10 minutes** over the 13318.8 minutes
+of the counted units, over the rate bar, so the rule's literal output is "opens". The cross-check
+over every sentence reads the same way: 1765 over 17074.4 minutes, 1.03 per 10 minutes.
 
-- over the minutes of the counted units, 1.10 per 10 minutes (13318.8 min) — over the bar;
-- over the minutes of every sentence, the card's literal "sum of the sentences' durations", 0.86
-  per 10 minutes (17074.4 min) — under it.
+That output does not survive the cuts that are not the rebuild's. Both rates count every
+text-read cut as a rebuild cut, and the sample above found 2 of the 15 truncated cuts read are
+not (`4G8Ov9ZN6Rs` #3582, a real break-off; `GDN3mPqJdvo` #2586, a turn of another speaker):
+13.3%, with a 95% Clopper-Pearson interval of 1.7-40.5%. The counted rate stays over the bar for
+any such share under 8.9% (1 - 1/1.0977), the cross-check for any share under 3.3%; both
+break-evens lie inside the interval. With the share taken out at the interval's ends the counted
+rate runs from 0.65 to 1.08 per 10 minutes, 0.95 at the point estimate. Two biases pull opposite
+ways and their net is unknown: cuts that are not the rebuild's push the count down, and the cuts
+after "Dr." or an initial, which the text test misses, push it up.
 
-Both count every text-read cut as a rebuild cut, and the sample above says some are not: 2 of the
-15 truncated cuts read (`4G8Ov9ZN6Rs` #3582, a real break-off; `GDN3mPqJdvo` #2586, a turn of
-another speaker), 3 of all 25. Taking the 2 of 15 out of the numerator gives about **0.95 per 10
-minutes** over the counted units and **0.74** over every sentence (3 of 25 gives 0.97 and 0.75).
-The counted-units figure stays over the bar only while under 9% of the truncated cuts are not
-rebuild cuts; the sample puts it at 13%, though 15 rows bound it loosely.
-
-**The class closes with the figure: 0.92% of the units, about 0.95 truncated units on length cuts
-per 10 minutes at most** (2026-12-16). Every reading is under the bar once the sample's share of
-cuts that are not the rebuild's is taken out; "opens" holds only for the counted-units reading
-with no such cut at all, which the sample refutes. A change to `resegment` / `_split_overlong` /
-`MAX_SEC` / `MAX_CHARS` is not opened by this rule.
+**The measurement does not separate the rate from the bar** (2026-12-16): as counted it opens,
+with the sample's share taken out it closes, and 15 rows cannot say which. Deciding it takes more
+truncated length cuts read by hand, the number set by how far the true share sits from the 8.9%
+break-even (95% interval, normal approximation, its half-width equal to that distance, no
+finite-population correction over the 1462): about 230 if the share is near the sample's 13.3%,
+about 420 at 12%, about 2900 at 10%. A share that close to the break-even is not decidable by any
+sample, since 1462 exist; the rate then sits at the bar within what the text can tell. A turn
+change in the undiarized group reads as one voice in the text, so reading those cuts takes the
+audio or a diarization, not the text alone.
 
 Three more facts beside the verdict, 2026-12-16:
 
