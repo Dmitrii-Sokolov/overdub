@@ -43,8 +43,9 @@ so it stays as it is and simply does not fire on Russian proper nouns.
 WHAT IS FATAL AND WHAT IS NOT follows the repo rule (a MISSING artifact degrades, an INCONSISTENT
 one raises, DECISIONS 2026-07-28):
   FATAL   a chunk file that is absent, unparseable, missing ids, carrying foreign ids, or holding
-          a duplicate id. Each means the join cannot be trusted, and a transcript silently short a
-          paragraph is precisely the defect this route cannot ship.
+          a duplicate id; a range file (.src.json) whose own text is not the transcript's. Each
+          means the join cannot be trusted, and a transcript silently short a paragraph, or
+          cleaned from another decode of the audio, is precisely the defect this route cannot ship.
   WARN    every QUALITY signal -- short output, dropped numbers, a high share of emptied lines, a
           changed script. These are judgement calls a human triages against the video; refusing to
           build over one would discard real agent work to enforce a preference.
@@ -289,6 +290,25 @@ def _load_chunk(path: Path) -> dict[int, str]:
     return out
 
 
+def _check_range_file(path: Path, own: dict[int, str]) -> None:
+    """Exit when the chunk's .src.json disagrees with the transcript it is joined against.
+
+    The draft was cleaned from that file, so a range file holding other text means the draft does
+    too -- a transcript decoded again with the same ids, then a chunk re-run without a new --plan.
+    Ids and coverage still check out in that case; only the text tells. An absent file passes: a
+    workdir cleaned before the range files existed has none.
+    """
+    if not path.exists():
+        return
+    rows = _load_json(path)
+    got = ({r.get("id"): r.get("text") for r in rows if isinstance(r, dict) and r.get("own")}
+           if isinstance(rows, list) else None)
+    if got != own:
+        sys.exit(f"[FAIL] range file {path.name} does not match {path.parent.parent.name}'s "
+                 f"sentences.json -- the transcript changed after --plan, so this chunk was "
+                 f"cleaned from other text; re-run --plan, then this chunk")
+
+
 def join(work: WorkDir, chunks: list[dict]) -> tuple[list[dict], dict]:
     """Read every chunk file, verify id coverage, return (records, stats).
 
@@ -318,6 +338,8 @@ def join(work: WorkDir, chunks: list[dict]) -> tuple[list[dict], dict]:
             sys.exit(f"[FAIL] chunk {name} carries {len(extra)} id(s) outside its own range "
                      f"{ch['from']}..{ch['to']}: {extra[:20]} -- two agents would be writing one "
                      f"line; re-run this chunk")
+        _check_range_file(work.clean_dir / f"{ch['from']}-{ch['to']}.src.json",
+                          {s["id"]: s["text"] for s in sentences if ch["from"] <= s["id"] <= ch["to"]})
         ids = set(expected)
         chunk_rows.append({"name": name,
                            "src": " ".join(s["text"] for s in sentences if s["id"] in ids),

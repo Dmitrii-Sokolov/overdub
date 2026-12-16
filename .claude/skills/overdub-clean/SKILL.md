@@ -183,8 +183,9 @@ stays auditable) and `work/<id>/clean.md` (the deliverable: a metadata header, t
 paragraphs broken on the speaker's own pauses).
 
 It **exits** on anything that makes the join untrustworthy — a missing chunk file, a chunk short of
-ids, a chunk carrying foreign ids, an id in no chunk at all. Each names the chunk to re-run. The
-last one usually means a stale plan against a repaired transcript: re-run E3 for that video.
+ids, a chunk carrying foreign ids, an id in no chunk at all, a chunk whose `.src.json` no longer
+matches `sentences.json`. Each names the chunk to re-run. The last two usually mean a stale plan
+against a transcript that changed after it (repaired, or decoded again): re-run E3 for that video.
 
 Read its warnings — all of them are QUALITY signals and none block the build:
 

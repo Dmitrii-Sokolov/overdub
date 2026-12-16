@@ -540,6 +540,24 @@ def test_join_ignores_range_files_beside_the_drafts() -> None:
     assert beside == alone and [r["text"] for r in beside[0]] == [f"Clean {i}." for i in range(4)]
 
 
+def test_join_refuses_a_range_file_older_than_the_transcript() -> None:
+    # A transcript decoded again with the same ids, and a chunk re-run from the old job list
+    # without a new --plan: its agent cleaned the OLD text. The id contract cannot see that, so
+    # the range file beside the draft is what says the draft answers another transcript.
+    old = [_sent(i, f"Old line {i}.") for i in range(4)]
+    new = [_sent(i, f"New line {i}.") for i in range(4)]
+    drafts = {"0-3.json": [{"id": i, "text": f"Old line {i}."} for i in range(4)],
+              **build_clean.chunk_inputs(old, [{"from": 0, "to": 3}])}
+    assert _exits(new, drafts)
+    assert not _exits(old, drafts)
+
+
+def test_join_refuses_an_unreadable_range_file() -> None:
+    sents = [_sent(i) for i in range(4)]
+    drafts = {"0-3.json": [{"id": i, "text": "x"} for i in range(4)], "0-3.src.json": "torn"}
+    assert _exits(sents, drafts)
+
+
 # --- rendering ----------------------------------------------------------------
 def test_paragraph_breaks_on_a_pause() -> None:
     recs = [{"id": 0, "start": 0.0, "end": 1.0, "src": "", "text": "First thought."},
