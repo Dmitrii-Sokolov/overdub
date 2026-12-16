@@ -547,6 +547,12 @@ The workflow does not set `effort`, so agents inherit the session's. Output is o
 so the ceiling on that lever looks low, but thinking also lengthens the turn chain and that was not
 measured. PLAN carries it.
 
+*Note 2026-12-16 (OVD-20):* the Workflow tool's reference confirms both halves of the premise:
+`agent()` takes `effort`, and an agent that is not given one inherits the session's. Measured on
+three videos with the translator prompt of that day (`docs/measurements.md`,
+`translator-effort-low`): no translator turn was tool-less any more, and `low` cut turns 26 → 24
+where the same setting run twice gave 26 and 25.
+
 ## 2026-08-11 — the draft carries BOTH forms; one string can serve two consumers
 
 `ru.srt` is built from `text_ru` and the synthesis from `text_tts`, and both were derived from

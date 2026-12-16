@@ -1339,6 +1339,59 @@ not counted. The honest kinds
 here are built differently from the table above (fillers dropped before the shortenings are
 spelled out), so their counts of missed lines are not comparable with it.
 
+### `effort: 'low'` for the route-B translator — `translator-effort-low` (OVD-20)
+
+**The option exists.** The Workflow tool's script reference (the `agent()` signature in the
+`workflow-authoring` skill, read 2026-12-16) lists `effort` among `agent()`'s options, taking
+`'low' | 'medium' | 'high' | 'xhigh' | 'max'`, and says that leaving it out inherits the session's
+effort. That is the documentation, not a trial call: a sub-agent has no Workflow tool, so the
+arms below could not run through `translate-batch.js` itself.
+
+**How the arms ran, 2026-12-16.** Each translator was a sub-agent of the Agent tool with what
+`translate-batch.js` passes to `agent()`: type `general-purpose`, model `sonnet` (the transcripts
+name `claude-sonnet-5-5`), and the prompt `translatorPrompt(id)` rendered from the script
+verbatim, its work dir pointed at a copy in `work-exp/effort-ab/<arm>/<id>/` holding
+`sentences.json` and `diar.json`. The agent read the prompt from a file, so every arm carries one
+extra `Read`, and it ended on a hand-back tool call, so its last turn has a tool call where a
+workflow agent's has none. The base arm set `effort: 'medium'` explicitly: that was the session's
+effort that day, which a workflow agent would have inherited. Arms ran one after another in the
+order base, low, base2 (a repeat of base), the three videos of an arm in parallel. The originals
+in `work/<id>` were never written: the hashes and mtimes of their 44 small files matched before
+and after, and nothing under them changed. Turns and tokens come from the sub-agents' jsonl
+transcripts (a turn is one assistant message, by message id); wall runs from `translate.started`
+to the draft's mtime; the build is `scripts/build_translation.py` on the copy; `_is_bad` is its
+`flagged` count; an anomaly is a record whose `src` is not `ok`; the length ratio is the
+characters of `text_ru`, `[[w|s]]` taken on its written side, over the characters of the English.
+
+| arm | video | sentences | turns | tokens | cache-read | cache-write | output | cache share | wall s | build | `_is_bad` | anomalies | length ratio, median |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| base | `4pG3SJQPAwk` | 122 | 8 | 994 762 | 845 736 | 136 721 | 12 289 | 0.861 | 70 | ok | 0 | 13 | 0.904 |
+| base | `N6FkmdL0Lg0` | 140 | 8 | 1 040 813 | 876 494 | 145 903 | 18 400 | 0.857 | 98 | ok | 0 | 12 | 0.808 |
+| base | `UU9jbImVsNY` | 210 | 10 | 1 365 872 | 1 195 506 | 151 244 | 19 102 | 0.888 | 108 | ok | 0 | 24 | 0.963 |
+| low | `4pG3SJQPAwk` | 122 | 8 | 992 012 | 880 608 | 99 611 | 11 777 | 0.898 | 65 | ok | 0 | 12 | 0.869 |
+| low | `N6FkmdL0Lg0` | 140 | 8 | 1 009 407 | 894 119 | 103 148 | 12 124 | 0.897 | 69 | ok | 0 | 13 | 0.861 |
+| low | `UU9jbImVsNY` | 210 | 8 | 1 060 806 | 928 981 | 113 705 | 18 104 | 0.891 | 115 | ok | 0 | 23 | 0.952 |
+| base2 | `4pG3SJQPAwk` | 122 | 8 | 1 029 543 | 903 184 | 107 116 | 19 227 | 0.894 | 104 | ok | 0 | 12 | 0.887 |
+| base2 | `N6FkmdL0Lg0` | 140 | 8 | 1 008 607 | 893 754 | 102 893 | 11 944 | 0.897 | 66 | ok | 0 | 12 | 0.856 |
+| base2 | `UU9jbImVsNY` | 210 | 9 | 1 228 517 | 1 090 851 | 116 619 | 21 029 | 0.903 | 130 | ok | 0 | 28 | 0.952 |
+
+Over the three videos, base / low / base2: turns 26 / 24 / 25, tokens 3.40M / 3.06M / 3.27M,
+output 49.8k / 42.0k / 52.2k, wall 276 / 249 / 300 s.
+
+- Low saved 2 turns against base, and base differed from its repeat by 1. All of the saving is
+  `UU9jbImVsNY` (10 → 8, the repeat 9): on three videos that is one video's difference, the same
+  size as the noise measured beside it.
+- Every one of the 75 turns of the nine agents called a tool; a workflow agent would have one
+  tool-less turn, its final status text. The ~5 tool-less turns of the 2026-08-20 measurement,
+  which this card set out to cut, did not occur on this prompt and this model, so `effort` had
+  none of them to remove.
+- Tokens: low was 10% under base and 6% under the repeat, which was itself 4% under base. Output,
+  where the reasoning lands, was 16% under base and 20% under the repeat, at 1.4% of all tokens.
+- The cache share is confounded by the arm order, not by `effort`: the base arm ran first and
+  wrote 137k-151k cache tokens per agent, the two later arms 100k-117k, so base reads lower.
+- Three of the nine agents returned an `anom=` count that differed from their own draft (15 for
+  13, 15 for 13, 34 for 23); the table counts the drafts. The status line's count is a claim.
+
 ## Pronunciation and TTS input
 
 ### Dotted tokens, ranges after a unit, decades — `normalize-polish` (OVD-29)
