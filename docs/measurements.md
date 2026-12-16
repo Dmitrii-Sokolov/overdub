@@ -454,9 +454,11 @@ sat more than `group_gap_max` (1.2 s) from its neighbour, and every pair was voi
 
 **Measured 2026-12-16** with `scripts/resegment_cut_audit.py --root work` (the definitions are
 its docstring), read-only over the `sentences.json`, `translation.json`, `diar.json` and
-`timings.json` on disk; nothing re-cut, re-transcribed or re-translated. Population: the 560
-workdirs whose `timings.json` carries a Parakeet `asr_key` and that hold `translation.json`; 549
-counted, 11 skipped (list below). A unit is one `translation.json` record.
+`timings.json` on disk; nothing re-cut, re-transcribed or re-translated. Population: the
+workdirs whose `timings.json` carries a Parakeet `asr_key` and that hold `translation.json`,
+without the 10 of the transcript route that kept their dub (`transcript_view.json`, no
+`diar.json`): 550, of which 549 counted and 1 skipped for a translation that does not pair with
+its sentences (all eleven listed below). A unit is one `translation.json` record.
 
 - **Length cut**, read from the text because `_split_overlong` leaves no mark in
   `sentences.json`: a boundary whose left sentence, closers stripped, does not end in `.!?…` and
@@ -465,37 +467,53 @@ counted, 11 skipped (list below). A unit is one `translation.json` record.
 - **Groups:** `single` — `diar.json` names one speaker; `multi` — two or more, with the two units
   of every speaker change and one unit on either side of them left out of every count, minutes
   included; `undiarized` — no `diar.json`, the speaker unknown.
-- **Minutes** are the summed `end - start` of the counted units.
+- **Minutes** are the summed `end - start` of the counted units ("min"); "all min" sums every
+  sentence of the same workdirs, the units left out of `multi` included. The two differ in
+  `multi` alone, and the verdict below depends on which one is read.
 - **What the text cannot tell.** A speaker who really broke off mid-phrase reads exactly like a
   rebuild cut, and an abbreviation or an initial ("Dr.", "J.") ends in a period and is not counted
-  as a cut. A check made on the same day with a scratch script: 8080 of the 8415 cuts (1410 of the
-  1462 truncated ones) sit between two sentences that together exceed `MAX_SEC` or `MAX_CHARS`, the
-  condition under which `_split_overlong` cuts. Of 25 cuts read as text (15 truncated, 10 drawn
-  from all, seed 0) nearly every one is a clause seam — a comma, a dangling "and", "because" — and
-  one is a real break-off joined across a pause (`4G8Ov9ZN6Rs` #3582, "…the last last thing before
-  we" | "This is my little boy Toast.").
+  as a cut. A scratch check on the same day, approximate: 8080 of the 8415 cuts (1410 of the 1462
+  truncated ones) sit between two sentences that together run over 15 s or 240 characters of
+  joined text, i.e. `_split_overlong`'s caps give or take one character of its count; a pair under
+  them can still come from a parent split more than once. 25 cuts read as text (15 truncated, 10
+  drawn from all, seed 0): 12 at a comma, 8 before a conjunction (one of them a restart, `BwAV0L9wuUQ`
+  #1526), 2 at the hard midpoint inside a clause, 1 a real break-off joined across a pause
+  (`4G8Ov9ZN6Rs` #3582, "…the last last thing before we" | "This is my little boy Toast."), and 2
+  a turn of another speaker read as one voice (`GDN3mPqJdvo` #2585, #2586) — in the undiarized
+  group "no speaker" is not "one voice", and such a change counts there as a length cut.
 - **Cross-check.** `GDN3mPqJdvo` reproduces the 2026-09-19 figure: 121 `truncated` of 3171 units.
 
 **Totals, 2026-12-16** (`n (share)`: truncated and length cuts over the units, truncated on cuts
-over the cuts; "per unit" and "per 10 min" are the truncated units on cuts):
+over the cuts; "per unit", "per 10 min" and "per 10 min of all" are the truncated units on cuts,
+the last over "all min"):
 
-| group | videos | units | min | truncated | length cuts | truncated on cuts | per unit | per 10 min |
-|---|---|---|---|---|---|---|---|---|
-| single | 17 | 3731 | 338.5 | 49 (1.3%) | 133 (3.6%) | 37 (27.8%) | 0.99% | 1.09 |
-| multi | 69 | 47545 | 4363.3 | 686 (1.4%) | 3617 (7.6%) | 505 (14.0%) | 1.06% | 1.16 |
-| undiarized | 463 | 108340 | 8617.0 | 1273 (1.2%) | 4665 (4.3%) | 920 (19.7%) | 0.85% | 1.07 |
-| corpus | 549 | 159616 | 13318.8 | 2008 (1.3%) | 8415 (5.3%) | 1462 (17.4%) | 0.92% | 1.10 |
+| group | videos | units | min | truncated | length cuts | truncated on cuts | per unit | per 10 min | all min | per 10 min of all |
+|---|---|---|---|---|---|---|---|---|---|---|
+| single | 17 | 3731 | 338.5 | 49 (1.3%) | 133 (3.6%) | 37 (27.8%) | 0.99% | 1.09 | 338.5 | 1.09 |
+| multi | 69 | 47545 | 4363.3 | 686 (1.4%) | 3617 (7.6%) | 505 (14.0%) | 1.06% | 1.16 | 8119.0 | 0.62 |
+| undiarized | 463 | 108340 | 8617.0 | 1273 (1.2%) | 4665 (4.3%) | 920 (19.7%) | 0.85% | 1.07 | 8617.0 | 1.07 |
+| corpus | 549 | 159616 | 13318.8 | 2008 (1.3%) | 8415 (5.3%) | 1462 (17.4%) | 0.92% | 1.10 | 17074.4 | 0.86 |
 
 **Verdict by the card's rule** (the fix opens when truncated units on length cuts are at least 2%
 of the units or at least one per 10 minutes of speech, over the whole corpus): 1462 of 159616
-units, **0.92%** — under the share bar; **1.10 per 10 minutes** over 13318.8 minutes — over the
-rate bar. **The fix card opens** (a change to `resegment` / `_split_overlong` / `MAX_SEC` /
-`MAX_CHARS`, its own card). Three facts beside the verdict, 2026-12-16:
+units, **0.92%** — under the share bar. The rate arm decides, and it depends on the minutes:
 
-- the margin is thin and rests on two long videos: without `g12XptqbrVU` and `GDN3mPqJdvo` (221
-  of the 1462, 532.7 min) the rate is 0.97 per 10 minutes, and the class would close;
-- each group alone is over the rate bar (single 1.09, multi 1.16, undiarized 1.07), so the rate does
-  not come from one group, the diarized multi-voice videos with their changes left out included;
+- **over the minutes of the counted units: 1.10 per 10 minutes** (13318.8 min) — over the bar,
+  **the fix card opens** (a change to `resegment` / `_split_overlong` / `MAX_SEC` / `MAX_CHARS`,
+  its own card). This is the reading the verdict rests on: numerator and denominator cover the
+  same units, while the other reading counts about 3756 minutes of `multi` in which no cut could be
+  counted;
+- **over the minutes of every sentence: 0.86 per 10 minutes** (17074.4 min) — under the bar, the
+  class would close with this figure.
+
+Three more facts beside the verdict, 2026-12-16:
+
+- the margin is thin and rests on two long videos even in the first reading: without
+  `g12XptqbrVU` and `GDN3mPqJdvo` (221 of the 1462, 532.7 min) the rate is 0.97 per 10 minutes.
+  `GDN3mPqJdvo` is a multi-voice panel without diarization, where a turn change read as one voice
+  counts as a length cut (see the sample above);
+- over the counted units each group alone is over the rate bar (single 1.09, multi 1.16,
+  undiarized 1.07), so the rate does not come from one group;
 - the class is where `truncated` lives: 1462 of the 2008 `truncated` units (72.8%) sit on a length
   cut, while length cuts are 5.3% of the units.
 
