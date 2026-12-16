@@ -35,7 +35,7 @@ sys.path.insert(0, str(_ROOT))
 from overdub.config import Config                                   # noqa: E402
 from overdub.pipeline import Context                                # noqa: E402
 from overdub.stages.diarize import (ISLAND_MAX_WORDS, DiarizeStage,  # noqa: E402
-                                    assign_speakers, smooth_islands)
+                                    assign_speakers, smooth_islands, snap_turns)
 from overdub.stages.transcribe import W, resegment                  # noqa: E402
 from overdub.workdir import WorkDir                                 # noqa: E402
 
@@ -356,7 +356,7 @@ def _cut(words: list[dict], segments) -> list[tuple[int, str]]:
 
 
 def test_a_change_one_word_late_moves_back_to_the_phrase_end() -> None:
-    # f-D4266zN_U 108/109: "…extremely difficult. I" / "agree with that…", 0.32 s after "difficult."
+    # f-D4266zN_U 108/109: "…extremely difficult. I" / "agree with that…"
     words = _words("That is extremely difficult.", 0.0) + _words("I agree with that point.", 1.5)
     segs = [_seg(0.0, 1.7, "a"), _seg(1.7, 3.5, "b")]       # "I" overlaps a more than b
     assert _cut(words, segs) == [(0, "That is extremely difficult."),
@@ -405,14 +405,42 @@ def test_a_move_never_leaves_a_turn_for_smooth_islands_to_erase() -> None:
                                  (0, "it rained all day.")]
 
 
-def test_a_run_the_next_move_lengthens_does_not_block_a_move() -> None:
-    # moving onto the pause after "Mars" leaves "it is so" alone an island, but the next change
-    # moves on to "great." and gives the run "really great." back, five words in all
+def test_a_move_never_counts_on_the_next_one() -> None:
+    # moving onto the pause after "Mars" would leave "it is so" an island; the next change keeps
+    # off an island's edge, so nothing would lengthen it back — this change stays, and the next
+    # one, out of the four words "Mars it is so", moves on to "great."
     words = (_words("so we went to Mars", 0.0) + _words("it is so really great.", 1.8)
              + _words("Then we left the room.", 3.6))
     segs = [_seg(0.0, 1.18, "a"), _seg(1.18, 2.68, "b"), _seg(2.68, 6.0, "a")]
-    assert _cut(words, segs) == [(0, "so we went to Mars"), (1, "it is so really great."),
+    assert _cut(words, segs) == [(0, "so we went to"), (1, "Mars it is so really great."),
                                  (0, "Then we left the room.")]
+
+
+def test_the_edges_of_an_island_stay_for_smooth_islands() -> None:
+    # "it. Like" is an island inside "We talked about it. Like we did before"; moving its start
+    # onto "it." would leave "Like" after a finished sentence, a fragment smooth_islands keeps
+    # in the other voice
+    words = (_words("Okay I hear you now.", 0.0)
+             + _words("We talked about it. Like we did before", 2.0))
+    segs = [_seg(0.0, 1.6, "b"), _seg(1.6, 2.85, "a"), _seg(2.85, 3.48, "b"),
+            _seg(3.48, 5.0, "a")]
+    assert _cut(words, segs) == [(0, "Okay I hear you now."), (1, "We talked about it."),
+                                 (1, "Like we did before")]
+
+
+def test_a_long_chain_of_short_replies_keeps_every_reply() -> None:
+    # every reply's nearest phrase end is the pause after its first word, where a move would
+    # leave three words for smooth_islands to hand back; a chain of hundreds keeps them all
+    words, labels, t = [], [], 0.0
+    for i in range(800):
+        for k, text in enumerate(("so", "we", "went", "there")):
+            words.append({"text": text, "start": round(t, 3), "end": round(t + 0.25, 3),
+                          "seg_end": False})
+            labels.append(i % 2)
+            t += 0.6 if k == 0 else 0.3
+    flat = _flat(words, labels)
+    snap_turns(flat)
+    assert [w.speaker for w in flat] == labels
 
 
 def test_diarize_off_is_done_without_an_artifact() -> None:

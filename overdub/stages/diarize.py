@@ -148,12 +148,12 @@ def snap_turns(flat: list[W]) -> None:
     too. With none in reach the change stays where the diarizer put it. Only the words between
     the old and the new junction change speaker.
 
-    A move never erases a run of the other speaker, by itself or through smooth_islands after
-    it: a junction is not a candidate when it would hand one side's whole run to the other, or
-    shorten a run smooth_islands would keep into one it hands back (a bare pause is no sentence
-    end to it). The run's far end is taken where the next change will leave it, so a run the
-    next move lengthens again does not block this one. Left to right over the live labels,
-    before smooth_islands.
+    The edges of an island are smooth_islands' to settle, not this pass's: a change into or out
+    of a run smooth_islands hands back whole stays, so a move never turns such a run into a
+    fragment that keeps its own voice. A move never erases a run either, by itself or through
+    smooth_islands after it: a junction is not a candidate when it would hand one side's whole
+    run to the other, or shorten a run smooth_islands would keep into one it hands back (a bare
+    pause is no sentence end to it). Left to right over the live labels, before smooth_islands.
     """
     b = 1
     while b < len(flat):
@@ -162,18 +162,10 @@ def snap_turns(flat: list[W]) -> None:
             b += 1
             continue
         j = _snap_target(flat, b)
-        _move(flat, b, j)
+        spk = flat[b].speaker if j < b else flat[b - 1].speaker
+        for k in range(min(j, b), max(j, b)):
+            flat[k].speaker = spk
         b = max(j, b) + 1
-
-
-def _move(flat: list[W], b: int, j: int) -> list:
-    """Put the change at b onto junction j; returns the speakers it overwrote, first word first."""
-    k0, k1 = min(j, b), max(j, b)
-    old = [flat[k].speaker for k in range(k0, k1)]
-    spk = flat[b].speaker if j < b else flat[b - 1].speaker
-    for k in range(k0, k1):
-        flat[k].speaker = spk
-    return old
 
 
 def _snap_target(flat: list[W], b: int) -> int:
@@ -186,32 +178,18 @@ def _snap_target(flat: list[W], b: int) -> int:
     e = b                                           # last word of the right run
     while e + 1 < n and flat[e + 1].speaker == right:
         e += 1
+    if _island(flat, a, b - 1) or _island(flat, b, e):
+        return b
     cands = []
     for j in range(max(a + 1, b - SNAP_JUNCTIONS), min(e, b + SNAP_JUNCTIONS) + 1):
         end = _phrase_end(flat, j)
         if end is not None:
             cands.append(((abs(j - b), end[0], -end[1], j), j))
     for _, j in sorted(cands):
-        if _island(flat, a, j - 1) and not _island(flat, a, b - 1):
-            continue                                # the left run's start is already final
-        if _island(flat, j, e) and not _island(flat, b, e) \
-                and _island(flat, j, _right_end_after(flat, b, j, e)):
-            continue
-        return j
+        # a run shortened into an island stays one: the next change leaves an island's edge alone
+        if not _island(flat, a, j - 1) and not _island(flat, j, e):
+            return j
     return b
-
-
-def _right_end_after(flat: list[W], b: int, j: int, e: int) -> int:
-    """Last word of the right run flat[j..e] once the change after it is snapped as well."""
-    if e + 1 >= len(flat):
-        return e
-    k0 = min(j, b)
-    old = _move(flat, b, j)
-    try:
-        return _snap_target(flat, e + 1) - 1
-    finally:
-        for k, spk in enumerate(old, start=k0):
-            flat[k].speaker = spk
 
 
 def smooth_islands(flat: list[W]) -> None:
