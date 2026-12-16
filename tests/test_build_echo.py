@@ -197,6 +197,33 @@ def test_a_common_opening_pair_does_not_make_another_sentence_s_echo_match() -> 
         assert _refused_for_echo(why), why
 
 
+def test_a_long_echo_of_another_video_does_not_match_on_its_common_words() -> None:
+    # A translator who echoes the whole English of another video's line: "i", "think", "the" occur
+    # in order at the start of almost any English, so three words in order cannot be the bar for
+    # fourteen.
+    en = [f"I think the cooling of the w{i} build is what matters most here." for i in range(20)]
+    recs = [{"text_ru": _RU[i],
+             "en": f"I really think that the salt goes into the r{i} soup before it boils",
+             "src": "ok"} for i in range(20)]
+    with tempfile.TemporaryDirectory() as d:
+        work = _video(Path(d), en, recs)
+        why, _ = _main(Path(d))
+        assert _refused_for_echo(why), why
+        assert "20/20" in why, why
+        assert not work.translation.exists()
+
+
+def test_a_short_or_a_long_echo_of_the_line_s_own_english_matches() -> None:
+    en = "Um, I think the cooling of the build is, uh, what matters most here."
+    for echo in ("I think the", "Um, I think", "I think the cooling of the build is what matters most",
+                 en):
+        with tempfile.TemporaryDirectory() as d:
+            _video(Path(d), [en] * 4, [{"text_ru": "Я думаю, важнее всего здесь охлаждение.",
+                                        "en": echo, "src": "ok"}] * 4)
+            why, out = _main(Path(d))
+            assert why is None and "'en'" not in out, (echo, why, out)
+
+
 def test_an_honest_draft_with_scattered_miscopies_builds_with_a_warning() -> None:
     # 7 of 700 lines miscopied, one every hundred: the count a fixed bar would refuse forever.
     en = [f"Line {i} of a long talk about the build and its cooling." for i in range(700)]

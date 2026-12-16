@@ -170,6 +170,9 @@ _SHARED_WARN_PCT = 10
 # punctuation aside, spoken shortenings spelled out (_SPELLED). So an honest echo that dropped a
 # filler or two ("Um, so"), or wrote "going to" for "gonna", still matches, and a common opening
 # pair ("So the", "I think") does not make another sentence's echo match: its third word must too.
+# A longer echo -- a translator who copied more than three words, or the whole sentence -- must
+# hold _ECHO_HOLD_PCT percent of its words: the window grows with the echo, and three words in order
+# ("i", "the", "that") are found at the start of almost any English that long.
 #
 # The build refuses on a RUN -- _ECHO_RUN_BAD mismatches inside some _ECHO_RUN consecutive lines,
 # the shape of a batch taken from another video (200 consecutive lines on 2026-10-28) or of a
@@ -179,6 +182,7 @@ _SHARED_WARN_PCT = 10
 # --allow-echo-mismatch builds anyway, with a [warn].
 _ECHO_NEED = 3
 _ECHO_LEAD = 3
+_ECHO_HOLD_PCT = 60
 _ECHO_RUN = 10
 _ECHO_RUN_BAD = 7
 _ECHO_SHARE_PCT = 20
@@ -216,7 +220,10 @@ def _echo_matches(echo: str, src_en: str) -> bool | None:
     The longest run of the echo's words found in order (a common subsequence) within the first
     len(echo words) + _ECHO_LEAD words of the English must hold _ECHO_NEED words, or every word
     the echo or the English has when either is shorter: three words copied as they stand may hold
-    fewer once a bare symbol is dropped ("With 10 %")."""
+    fewer once a bare symbol is dropped ("With 10 %"). An echo of more words must also hold
+    _ECHO_HOLD_PCT percent of them, rounded up, which no English shorter than that can give. Up to
+    five words that share is three words at most, so a short echo is held as before unless it has
+    more words than the whole English."""
     want = _words(src_en)
     if not want:
         return None
@@ -229,7 +236,8 @@ def _echo_matches(echo: str, src_en: str) -> bool | None:
         prev = 0
         for j, h in enumerate(head, 1):
             prev, row[j] = row[j], (prev + 1 if w == h else max(row[j], row[j - 1]))
-    return row[-1] >= min(_ECHO_NEED, len(got), len(want))
+    hold = -(-_ECHO_HOLD_PCT * len(got) // 100)                # ceil
+    return row[-1] >= max(min(_ECHO_NEED, len(got), len(want)), hold)
 
 
 def _echo_refusal(bad: list[bool]) -> str | None:

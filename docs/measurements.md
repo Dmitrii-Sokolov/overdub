@@ -1097,8 +1097,9 @@ video's text but its own one id late: the Russian at id N translates id N+1 (dra
 draft or chunk file and forbid the scratchpad. That still rests on the agent, so the build checks
 the result: every record carries `en`, the first three words of the English it translates. A line
 matches when all three of its echo's words (fewer only when the echo or the English is shorter)
-are found in order within the first six words of its English, spoken shortenings spelled out on
-both sides. Every mismatch is warned; the build refuses when 7 fall within 10 lines in a row (a
+are found in order within as many first words of its English as the echo has plus three, spoken
+shortenings spelled out on both sides; an echo of more words must also have 60% of them, rounded
+up, found so (since 2026-12-16, below). Every mismatch is warned; the build refuses when 7 fall within 10 lines in a row (a
 video under 10 lines is held to the same share), or when they are 20% of the video, never on fewer
 than 3 lines, and the refusal names every mismatched id. The echo travels with the line it was written beside, so a batch
 filed under the wrong video brings the wrong video's words, and a shift like `cc5l66FwpQ4`'s moves
@@ -1145,6 +1146,31 @@ put under `Wo95ob_s_NI` ids 0-199 miss on 200 of 200 lines, under `rYXeQbTuVl0` 
 of 400. Before the "before" rule, an exact three-word match with the same bar refused 9 videos on
 the faithful copier alone: a bare symbol among the three words ("With 10 %") leaves fewer than
 three words to compare.
+
+**A long echo, 2026-12-16.** The window the echo is looked for in grows with the echo, and three
+words in order were the bar for an echo of any length, so a translator who echoed a whole sentence
+of another video passed on its common words ("i", "the", "that"): over all 349 320 lines with a
+word, another video's whole line passed as this line's echo on 12.95% of them. The bar now grows
+too: an echo must also have 60% of its words, rounded up, found in order in the window. Up to five
+words that is three at most, so only an echo longer than its whole English is held to more than
+before. Over the 945 `sentences.json` of `work/` that day (350 265 lines), the rule at `5b60015`
+against this one:
+
+| echo | at `5b60015` | now |
+|---|---|---|
+| another video's whole line passes, line by line | 12.95% | 0.01% |
+| another video's three words pass | 0.12% | 0.11% |
+| the next line's three words pass | 2.17% | 2.12% |
+| a foreign 10-line block of whole lines, refused (videos of 400+ lines) | 175/188 | 188/188 |
+| a foreign 50-line block of whole lines, refused | 187/188 | 188/188 |
+| honest three words as they stand / fillers dropped / spelled out / both: lines that miss | 0 / 649 / 0 / 775 | 0 / 649 / 0 / 775 |
+| honest whole sentence, fillers dropped and shortenings spelled out: lines that miss | 54 | 58 |
+| honest whole sentence, every filler dropped: lines that miss | 93 | 112 |
+| videos refused on an honest echo of any kind, 3% noise included | 0 | 0 |
+
+The three-word rows moved only on lines whose English is shorter than the echo. The honest kinds
+here are built differently from the table above (fillers dropped before the shortenings are
+spelled out), so their counts of missed lines are not comparable with it.
 
 ## Pronunciation and TTS input
 
