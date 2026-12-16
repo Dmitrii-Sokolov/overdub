@@ -146,6 +146,39 @@ WORDS = {
     "record": "рекорд",       # R AH0 K AO1 R D, the verb -> рак+орд
     "read": "рид",            # R EH1 D, the past tense -> ред
     "lead": "лид",            # L EH1 D, the metal -> лед
+    # Stresses fixed by ear: the hundred most frequent words CMUdict reads with a "+", heard by
+    # the owner on 2026-12-16, each as our reading and then with the "+" stripped (Silero
+    # placing the stress itself). These are open-class words, which the contract above keeps
+    # out; they are here because the ear verdict is per word and nothing else can carry it.
+    # Most lines are CMUdict's own reading, pinned because the "+" is load-bearing: without it
+    # Silero stresses or voices the word wrongly, the reddit case. A pin also gives the plural
+    # and the possessive the same reading.
+    "engine": "+энджан",            # auto: wrong second vowel
+    "quantum": "кв+онтам",
+    "survivors": "серв+айверз",
+    "selection": "сал+екшан",       # auto: wrong first vowel
+    "manus": "м+ейнис",             # auto: wrong second vowel
+    "position": "паз+ишан",
+    "direction": "дер+екшан",
+    "battle": "б+этал",
+    "fusion": "ф+южан",
+    "gemini": "дж+еманай",          # auto: very bad
+    "center": "с+ентер",
+    "vertices": "в+ертисиз",
+    "bevel": "б+евал",
+    "system": "с+истам",
+    "subdivisions": "с+абдивижанз",
+    "native": "н+ейтив",
+    "between": "битв+ин",
+    "plasma": "пл+эзма",
+    "darkest": "д+аркаст",
+    "collision": "кал+ижан",
+    # where our reading itself was wrong; each line names what CMUdict gave
+    "bedrock": "бедрок",            # б+едрок; Silero's own stress was the right one
+    "photon": "ф+отон",             # ф+оутон, an extra vowel
+    "studio": "ст+удио",            # ст+удиоу, an extra vowel
+    "fantasy": "ф+энтази",          # ф+энтаси, the last consonant
+    "android": "андр+оид",          # +эндройд, and Silero's stress was no better; the RU name
 }
 
 # --- acronyms / letter names (moved from normalize.py; the old plural keys GPUS/APIS

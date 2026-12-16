@@ -198,6 +198,21 @@ INNER_CAPITAL = {"iOS": "иос", "McDonald": "мкдоналд", "eBay": "эб�
 # all-caps token never reached the dictionary at all (LEAD -> эл-и-эй-ди)
 HOMOGRAPHS = {"record": "рекорд", "read": "рид", "lead": "лид"}
 
+# the owner's ear verdict of 2026-12-16 on the most frequent stressed CMUdict readings; every
+# one resolved through CMUdict before it was pinned, all-caps forms of up to six letters
+# through letter names
+EAR_STRESSES = {
+    "engine": "+энджан", "quantum": "кв+онтам", "survivors": "серв+айверз",
+    "selection": "сал+екшан", "manus": "м+ейнис", "position": "паз+ишан",
+    "direction": "дер+екшан", "battle": "б+этал", "fusion": "ф+южан", "gemini": "дж+еманай",
+    "center": "с+ентер", "vertices": "в+ертисиз", "bevel": "б+евал", "system": "с+истам",
+    "subdivisions": "с+абдивижанз", "native": "н+ейтив", "between": "битв+ин",
+    "plasma": "пл+эзма", "darkest": "д+аркаст", "collision": "кал+ижан",
+    # the reading itself changed: б+едрок, ф+оутон, ст+удиоу, ф+энтаси, +эндройд before
+    "bedrock": "бедрок", "photon": "ф+отон", "studio": "ст+удио", "fantasy": "ф+энтази",
+    "android": "андр+оид",
+}
+
 # the possessive of a WORDS entry whose reading ends in a vowel or a non-sibilant consonant is
 # the pinned reading + "с"; CMUdict lists the first three as words of their own (г+угалз,
 # майкроусофтс, +эпалз), a second reading of one name
@@ -299,6 +314,17 @@ def test_a_homograph_has_one_pinned_reading_in_any_case():
             assert resolve_token(tok + "s") == spoken + "с", f"{tok}s -> {resolve_token(tok + 's')!r}"
         assert resolve_token(word.upper() + "S") == spoken + "с"
     assert normalize_for_tts("Record, read и lead.") == "рекорд, рид и лид."
+
+
+def test_a_stress_fixed_by_ear_is_pinned_in_any_case():
+    for word, spoken in EAR_STRESSES.items():
+        for tok in (word, word.capitalize(), word.upper()):
+            assert _resolve(tok) == ("word", spoken), f"{tok!r} -> {_resolve(tok)!r}"
+        sibilant_end = word in ("survivors", "vertices", "subdivisions", "manus")
+        tail = "" if sibilant_end else "с"
+        assert resolve_token(word + "'s") == spoken + tail
+    assert resolve_token("engines") == "+энджанс"
+    assert normalize_for_tts("Studio и Android.") == "ст+удио и андр+оид."
 
 
 def test_the_possessive_of_a_pinned_word_keeps_the_pinned_reading():
