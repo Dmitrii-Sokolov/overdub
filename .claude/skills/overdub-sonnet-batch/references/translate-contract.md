@@ -85,6 +85,9 @@ shipped with most of their lines from other videos.
 
 > These mirror the `SYSTEM` prompt the pipeline keeps, so every translation lands the same shape.
 > **Source of truth is `SYSTEM` in `overdub/stages/translate.py`** — if that changes, sync here.
+> The same rules are retold in two more places, and all four are edited together: `SYSTEM`, these
+> rules, and the prompt text in `.claude/workflows/translate-batch.js` and
+> `.claude/workflows/translate-chunks.js`.
 
 1. Translate each English sentence into **natural, spoken Russian** for a voice-over dub in
    which every speaker has their own voice.
@@ -106,6 +109,16 @@ shipped with most of their lines from other videos.
    `[[50%|пятьдесят процентов]]`, `[[24/7|двадцать четыре на семь]]`. Inflect the spoken side to
    fit the sentence — it has to read as speech, not as a caption. Leave the written side exactly
    as a reader expects to see it.
+
+   Mark the WHOLE token wherever a plain reading goes wrong, and keep a preposition outside the
+   span:
+   - a range: `на [[20–30%|двадцать–тридцать процентов]]`,
+     `[[$10–20|от десяти до двадцати долларов]]`, `[[20–30°C|двадцать–тридцать градусов]]`;
+   - a decade: `[[90-х|девяностых]]`;
+   - an abbreviation with dots: `[[Ph.D.|пи-эйч-ди]]`;
+   - a model number with a case ending: `[[Т-90-х|тэ-девяностых]]`;
+   - a dash between numbers that is NOT a range — each number gets its own span and the dash
+     stays outside them: `[[2077|две тысячи семьдесят седьмой]] — [[73|семьдесят три]] кадра`.
 
    Nesting, and a `|` or a bracket INSIDE either side, are not supported: the span ends at the
    first `]]`. Say it in plain words instead. Everything outside the markup is ordinary Russian

@@ -61,6 +61,10 @@ const CONTRACT = ROOT + '\\.claude\\skills\\overdub-sonnet-batch\\references\\tr
 
 // Markdown backticks are deliberately absent from both templates below: they live inside JS
 // template literals, and a hundred hand-escaped backticks is a syntax error waiting to happen.
+//
+// The markup rule and its examples in the prompt below are one of four retellings edited
+// together: SYSTEM in overdub/stages/translate.py, rules 5-6 of the contract file CONTRACT
+// names, and the same prompt in .claude/workflows/translate-chunks.js.
 function translatorPrompt(id) {
   const dir = ROOT + '\\work\\' + id
   return `Your FIRST action, before reading anything: create the empty marker file
@@ -111,6 +115,12 @@ Follow the contract file's rules exactly. Three of them decide most of the outco
     sides and the dub from the right, so a span you skip costs the DUB: an unmarked Latin token
     falls to a spelling-based fallback that INVENTS a reading ("буттон" for button, "чанджс" for
     changes) and nothing downstream can hear that it did.
+    Mark the WHOLE token wherever a plain reading goes wrong, and keep a preposition outside the
+    span: a range (на [[20–30%|двадцать–тридцать процентов]],
+    [[$10–20|от десяти до двадцати долларов]], [[20–30°C|двадцать–тридцать градусов]]), a decade
+    ([[90-х|девяностых]]), an abbreviation with dots ([[Ph.D.|пи-эйч-ди]]), a model number with a
+    case ending ([[Т-90-х|тэ-девяностых]]), and a dash between numbers that is not a range, where
+    each number gets its own span ([[2077|две тысячи семьдесят седьмой]] — [[73|семьдесят три]] кадра).
     Contract rules 5-6 carry the spellings and the limits.
   - Keep the Russian CLOSE IN LENGTH to the English. This is dubbing; the line has to fit the same
     on-screen slot. Do not pad, do not over-compress.

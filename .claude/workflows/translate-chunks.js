@@ -66,6 +66,9 @@ if (!JOBS.length) {
 
 const CONTRACT = ROOT + '\\.claude\\skills\\overdub-sonnet-batch\\references\\translate-contract.md'
 
+// The markup rule and its examples in the prompt below are one of four retellings edited
+// together: SYSTEM in overdub/stages/translate.py, rules 5-6 of the contract file CONTRACT
+// names, and the same prompt in .claude/workflows/translate-batch.js.
 function translatorPrompt(job) {
   const dir = ROOT + '\\work\\' + job.video
   const name = `${job.from}-${job.to}.json`
@@ -137,6 +140,12 @@ Follow the contract file's rules exactly. Three of them decide most of the outco
     sides and the dub from the right, so a span you skip costs the DUB: an unmarked Latin token
     falls to a spelling-based fallback that INVENTS a reading ("буттон" for button, "чанджс" for
     changes) and nothing downstream can hear that it did.
+    Mark the WHOLE token wherever a plain reading goes wrong, and keep a preposition outside the
+    span: a range (на [[20–30%|двадцать–тридцать процентов]],
+    [[$10–20|от десяти до двадцати долларов]], [[20–30°C|двадцать–тридцать градусов]]), a decade
+    ([[90-х|девяностых]]), an abbreviation with dots ([[Ph.D.|пи-эйч-ди]]), a model number with a
+    case ending ([[Т-90-х|тэ-девяностых]]), and a dash between numbers that is not a range, where
+    each number gets its own span ([[2077|две тысячи семьдесят седьмой]] — [[73|семьдесят три]] кадра).
     Contract rules 5-6 carry the spellings and the limits. Your chunk shares its terminology with
     the neighbours, so keep ONE spoken spelling per name across the whole video — that is the
     first thing to copy out of the previous chunk.

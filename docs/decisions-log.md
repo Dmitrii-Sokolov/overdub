@@ -556,6 +556,11 @@ about a quarter, but not the tool-less records, which were 2-3 per agent rather 
 
 ## 2026-08-11 — the draft carries BOTH forms; one string can serve two consumers
 
+> PARTLY SUPERSEDED 2026-12-11: simple numbers are marked too. Every copy of the translation
+> rules (`SYSTEM` in `overdub/stages/translate.py`, the route-B translate contract, both translate
+> workflows) asks for `[[4080|четыре тысячи восемьдесят]]`, so "simple numbers are better left
+> unmarked" in the paragraph on the end-to-end check no longer holds (Deck OVD-76).
+
 `ru.srt` is built from `text_ru` and the synthesis from `text_tts`, and both were derived from
 one string the translator wrote. The two consumers want different text, so every improvement to
 one was a regression in the other — and this entry exists because that trade was made in BOTH

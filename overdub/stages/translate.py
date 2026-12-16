@@ -8,8 +8,11 @@ run that reaches it without one stops loudly instead of dubbing nothing.
 What still lives here is the CONTRACT: `SYSTEM` (the translation rules) and `_is_bad` (the
 per-line gate). `scripts/build_translation.py` imports `_is_bad`, so that half is enforced by the
 code. `SYSTEM` is imported by nothing — route B's prompt is a static copy in
-`.claude/workflows/translate-batch.js` — so it is the source of truth by convention only: the rule also
-lives, hand-synced, in that workflow prompt and in the route-B translate contract.
+`.claude/workflows/translate-batch.js` — so it is the source of truth by convention only: the rule
+also lives, hand-synced, in three more places that are edited together with it — rules 5-6 of the
+route-B translate contract (`.claude/skills/overdub-sonnet-batch/references/translate-contract.md`)
+and the prompt text of `.claude/workflows/translate-batch.js` and
+`.claude/workflows/translate-chunks.js`.
 """
 
 from __future__ import annotations
@@ -45,7 +48,14 @@ SYSTEM = (
     "Use the established Russian spelling where one exists; otherwise transliterate by how it "
     "SOUNDS, never letter by letter. Ordinary Russian words need no markup.\n"
     "- Numbers take the same shape: [[4080|четыре тысячи восемьдесят]], "
-    "[[50%|пятьдесят процентов]]. Inflect the spoken side to fit the sentence. Outside the "
+    "[[50%|пятьдесят процентов]]. Inflect the spoken side to fit the sentence. Mark the WHOLE "
+    "token wherever a plain reading goes wrong, and keep a preposition outside the span: a range "
+    "(на [[20–30%|двадцать–тридцать процентов]], [[$10–20|от десяти до двадцати долларов]], "
+    "[[20–30°C|двадцать–тридцать градусов]]), a decade ([[90-х|девяностых]]), an abbreviation "
+    "with dots ([[Ph.D.|пи-эйч-ди]]), a model number with a case ending "
+    "([[Т-90-х|тэ-девяностых]]), and a dash between numbers that is not a range, where each "
+    "number gets its own span ([[2077|две тысячи семьдесят седьмой]] — [[73|семьдесят три]] "
+    "кадра). Outside the "
     "markup use no Latin and no digits. No nesting, and no | or bracket inside either side.\n"
     "- Output ONLY the Russian translation of SENTENCE — a single line. No quotes, no English, "
     "no labels, no notes, no explanations."
