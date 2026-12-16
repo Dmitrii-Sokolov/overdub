@@ -2189,12 +2189,14 @@ The 14 flagged units; the 5 with a wav on disk were copied to `work-exp/duration
 
 **Approach notes.**
 
-- Entity detector (`_missing_tokens` over `_ENTITY_RE`): suppress a reported term when a
-  SIMILAR token appears in the same id's cleaned text (difflib ratio over the pair). Site the
-  threshold on the five pairs in Findings before picking a number.
+- **Cancelled by OVD-24** (owner decision 2026-12-13): entity detector (`_missing_tokens` over
+  `_ENTITY_RE`): suppress a reported term when a SIMILAR token appears in the same id's cleaned
+  text (difflib ratio over the pair). Site the threshold on the five pairs in Findings before
+  picking a number. The detector is not repaired; it became an `[info]` reference list.
 - `--stats`: min/p10/median/max of the chunk ratio plus the lowest few chunks — the join
-  already computes every number, `report()` discards them.
-- Re-site `_RATIO_WARN_CHUNK` / `_RATIO_WARN_DOC` after 3-4 videos of different genres.
+  already computes every number, `report()` discards them. Shipped by OVD-24.
+- **Cancelled by OVD-24**: re-site `_RATIO_WARN_CHUNK` / `_RATIO_WARN_DOC` after 3-4 videos of
+  different genres. They were re-sited once on all 18 videos instead (2026-12-13, below).
 - Hand each cleaner agent its own range file (`clean/<from>-<to>.src.json`, range plus a few
   context lines) from `--plan`, instead of the complete `sentences.json`.
 
@@ -2212,6 +2214,44 @@ dropping two words scores 0.4 mechanically.
 
 **Range file.** `cleanerPrompt` points every agent at the COMPLETE `sentences.json` (16142 lines
 on `nVA0ASqbBhY`; Read defaults to 2000 lines), so all 34 agents locate their range by offset.
+
+#### `--stats` over every `clean.json`, 2026-12-16
+
+`build_clean.py work/<id> --stats` on each of the 18 videos with a `clean.json` (185 chunks, 14606
+sentences; every video's cut read from its own chunk files). The thresholds set from the
+2026-12-13 count of this same set — chunk 0.75 (was 0.60), document 0.80 (was 0.65), emptied share
+0.15 (was 0.25) — are fired by none of them. **No summarised chunk exists in the set**, so only the
+healthy side is measured.
+
+Pooled over the 185 chunks: chunk ratio min 0.84, p10 0.91 (nearest rank), median 0.96, max 1.00.
+Document ratio 0.91-1.00. Highest emptied share 0.06 (`nVA0ASqbBhY`, 165/2690).
+
+| video | chunks | min | p10 | median | max | lowest three (id range ratio) | emptied | doc |
+|---|---|---|---|---|---|---|---|---|
+| `1M3Vdl6DRkU` | 22 | 0.92 | 0.95 | 0.97 | 0.99 | 1677-1779 0.92, 725-805 0.95, 1371-1448 0.95 | 1/1780 | 0.97 |
+| `2BsC1ywTHKU` | 10 | 0.92 | 0.92 | 0.94 | 0.96 | 631-699 0.92, 319-388 0.93, 72-146 0.93 | 0/791 | 0.95 |
+| `4pdPFhI9DF4` | 4 | 0.97 | 0.97 | 0.98 | 1.00 | 81-149 0.97, 150-223 0.97, 0-80 0.99 | 0/272 | 0.98 |
+| `7aBy_ft4Hkk` | 2 | 0.98 | 0.98 | 0.98 | 0.98 | 90-167 0.98, 0-89 0.98 | 2/168 | 0.98 |
+| `8W90QQYWNJ4` | 3 | 0.97 | 0.97 | 0.98 | 0.98 | 148-254 0.97, 74-147 0.98, 0-73 0.98 | 0/255 | 0.97 |
+| `DB1MtT5ceZY` | 12 | 0.96 | 0.97 | 0.98 | 0.99 | 722-802 0.96, 421-493 0.97, 173-263 0.97 | 3/952 | 0.98 |
+| `efqX2N4KJ04` | 4 | 0.98 | 0.98 | 0.99 | 1.00 | 150-234 0.98, 71-149 0.99, 235-301 0.99 | 0/302 | 0.99 |
+| `GH7c22Q2QMw` | 3 | 0.98 | 0.98 | 0.99 | 0.99 | 158-237 0.98, 0-84 0.99, 85-157 0.99 | 0/238 | 0.99 |
+| `M-lhm11KsjU` | 10 | 0.91 | 0.91 | 0.95 | 0.97 | 89-156 0.91, 572-650 0.93, 0-88 0.95 | 1/856 | 0.95 |
+| `MiJa5axnw1g` | 26 | 0.92 | 0.93 | 0.96 | 0.99 | 0-67 0.92, 1507-1575 0.93, 1956-2010 0.93 | 25/2011 | 0.96 |
+| `nVA0ASqbBhY` | 34 | 0.84 | 0.86 | 0.91 | 0.97 | 1990-2070 0.84, 387-454 0.85, 1271-1362 0.85 | 165/2690 | 0.91 |
+| `OAu3jkX8dK4` | 23 | 0.92 | 0.95 | 0.97 | 0.98 | 1281-1360 0.92, 1438-1519 0.94, 468-555 0.95 | 21/1808 | 0.96 |
+| `OxuOGLAmuyo` | 1 | 1.00 | 1.00 | 1.00 | 1.00 | 0-28 1.00 | 0/29 | 1.00 |
+| `P9U4WcXJ15I` | 3 | 0.97 | 0.97 | 0.99 | 1.00 | 158-209 0.97, 0-68 0.99, 69-157 1.00 | 0/210 | 0.99 |
+| `u3gbL1cEEUs` | 2 | 1.00 | 1.00 | 1.00 | 1.00 | 75-160 1.00, 0-74 1.00 | 0/161 | 1.00 |
+| `wxDJKxLQ7mk` | 16 | 0.91 | 0.94 | 0.96 | 0.99 | 347-426 0.91, 1066-1137 0.94, 0-87 0.95 | 3/1303 | 0.96 |
+| `z3FS2MjdwuA` | 8 | 0.92 | 0.92 | 0.95 | 0.97 | 0-90 0.92, 574-625 0.92, 339-418 0.93 | 1/626 | 0.95 |
+| `ZTfbYkwwXiw` | 2 | 1.00 | 1.00 | 1.00 | 1.00 | 75-153 1.00, 0-74 1.00 | 0/154 | 1.00 |
+
+**Entity detector, recount 2026-12-13** (same 18 videos): 99 source terms absent from the output,
+nearly every one a spelling the cleaner corrected (Chroniker→Kronecker, Plerex→Playrix,
+C-sharp→C#, Friedman→Fridman), not one confirmed loss. OVD-24 turned it from a `[warn]` into an
+`[info]` reference list (`missing_entities` stays in the join's stats); with no true positive there
+is no recall to measure.
 
 ### Triggered routing — `route-e-triggered-routing` (OVD-41)
 
