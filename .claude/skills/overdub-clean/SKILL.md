@@ -190,16 +190,22 @@ Read its warnings — all of them are QUALITY signals and none block the build:
   measured per chunk.
 - `the document kept 61% of the transcript` — the same defect spread thin, or a genuinely
   filler-heavy speaker. Check one chunk against `sentences.json` before deciding which.
-- `N lines were emptied` — filler removal does not reach a quarter of the lines; a high share means
-  an agent dropped content it judged uninteresting.
+- `N lines were emptied` — more than 0.15 of the lines; filler removal does not reach that share
+  (the highest on 18 healthy videos, 2026-12-13, was 0.06), so a high share means an agent dropped
+  content it judged uninteresting.
 - `N number(s) ... absent` — a dropped figure. Precise in either language: cleaning leaves numbers
   verbatim.
-- `N capitalised term(s) dropped` — noisier by design, because a name the agent CORRECTED lands here
-  too. Triage hint, never a verdict. It is **Latin-only on Russian as well**, and that is measured,
-  not forgotten (README route E) — so on a Russian video it reports the English terms and stays
-  silent about Cyrillic names. On the `ru` path it doubles as the check on term restoration: a
-  Cyrillic term the agent turned into `JSON` shows up here as a "dropped" Latin term only when the
-  agent invented one, never when it corrected a spelling.
+
+Below the warnings, an `[info]` line lists **source terms absent from the output** — a reference,
+not a warning, and nothing to act on by itself. Nearly every entry is a spelling the agent
+CORRECTED (Chroniker→Kronecker, Plerex→Playrix): 99 terms over 18 videos on the 2026-12-13
+recount, not one confirmed loss. Glance at it only when a chunk is already suspect. It is
+**Latin-only on Russian as well**, and that is measured, not forgotten (README route E) — so on a
+Russian video it lists English terms and stays silent about Cyrillic names.
+
+To see how far a healthy run sits from the thresholds — they print nothing until crossed — run
+`scripts\build_clean.py work\<id> --stats`: the chunk-ratio distribution, the lowest chunks by id
+range, the emptied share and the document ratio. It writes nothing.
 
 Then write the user a short **Russian** rundown: where the files are, how many videos and
 paragraphs, which language each came out in, and anything the files cannot say for themselves — a

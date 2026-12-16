@@ -273,14 +273,17 @@ same function re-derives it at join time, so a plan and its assembler cannot dis
 **This is the only checkable route in the repo, and the contract is what makes it so:** output and
 input are the same language in the same sentence order, so **every id must come back**. An emptied
 line is written `""`; an absent id fails the build, because the two are indistinguishable in a text
-file afterwards. The join then warns — never blocks — on length ratios, dropped digit runs, dropped
-capitalised terms, the share of emptied lines, and a chunk whose **script changed**. That last one
-is what catches a translated chunk, and it is the only check that can: a translated chunk is
-complete, correctly numbered and about the right length, so every other signal passes it.
+file afterwards. The join then warns — never blocks — on length ratios (a chunk under 0.75, the
+document under 0.80), dropped digit runs, the share of emptied lines (over 0.15), and a chunk whose
+**script changed**. That last one is what catches a translated chunk, and it is the only check that
+can: a translated chunk is complete, correctly numbered and about the right length, so every other
+signal passes it. `build_clean.py work\<id> --stats` prints the distribution behind those
+thresholds for a joined video, which a healthy run otherwise never shows.
 
-The entity check is precise here for a reason that does **not** generalise: same-language cleaning
-keeps a name a name. That is exactly the objection that deleted `completeness.entity_loss` on the
-translate seam (DECISIONS 2026-08-01) — do not port these detectors there. It stays **Latin-only
+Capitalised source terms absent from the output are printed as an `[info]` reference list, not a
+warning: the cleaner corrects ASR spellings, so nearly every entry is a correction (99 terms over
+18 videos on 2026-12-13, not one confirmed loss). Do not port this check to the translate seam
+either — `completeness.entity_loss` was deleted there (DECISIONS 2026-08-01). It stays **Latin-only
 even on Russian**, which is a measurement and not an oversight: on a Russian technical talk
 (2026-08-14) the shipped pattern found 155 unique real terms, because the speaker says them in
 English, while a Cyrillic extension added 23 of which about half were ASR debris.

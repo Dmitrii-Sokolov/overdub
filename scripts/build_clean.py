@@ -10,31 +10,39 @@ owns every deterministic decision, so the deliverable never rides on an LLM's di
            chosen by hand (or by a model) is the one input nothing downstream can check.
   default  joins clean/<from>-<to>.json on id, enforces coverage, runs the loss detectors and
            renders the Markdown.
+  --stats  prints, for a video already joined, the chunk-ratio distribution (min, p10 by nearest
+           rank, median, max), the lowest chunks with their id ranges, the share of emptied lines
+           and the document ratio. Reads clean.json and the chunk file names in clean/ (or re-cuts
+           with plan_chunks when they are absent, and says so); writes nothing. The thresholds below
+           only speak when crossed, so this is how a healthy run says how far it sits from them.
 
 WHY THE LOSS DETECTORS EXIST AT ALL, and why they are cheap here. This route is the one place in
 the repo where output and input are the SAME language and the SAME sentence order, so a lost line
 is detectable by construction: every sentence id must come back, and what came back must still
-contain the source's numbers and names. The translate seam cannot check names (the prompt PERMITS Russifying
+contain the source's numbers. The translate seam cannot check names (the prompt PERMITS Russifying
 them -- exactly why completeness.entity_loss was deleted on 2026-08-01, see DECISIONS). Same-language
-cleaning does not carry that objection: a name stays a name, so the substring test is right about its
-dominant input class. That reasoning does NOT travel back to completeness.py, which compares
-across languages -- do not port these detectors there.
+cleaning was expected to keep a name a name, and it does not: the cleaner CORRECTS the ASR's
+spelling. Recount 2026-12-13: 99 terms absent from the output over 18 videos, nearly all of them
+corrections (Chroniker->Kronecker, Plerex->Playrix) and not one confirmed loss. So the entity check
+is a reference list printed as [info], never a [warn]. Neither check travels back to
+completeness.py, which compares across languages -- do not port these detectors there.
 
 THE ENTITY DETECTOR IS LATIN-ONLY ON PURPOSE, INCLUDING ON RUSSIAN. Measured 2026-08-14 on
 OAu3jkX8dK4 (a Russian talk on Unity, 1832 sentences): the shipped regex found 456 hits / 155
 unique terms -- Addressables, Atlas, Auditor, Android -- because a Russian technical speaker says
 the terms in English. A Cyrillic extension of the same pattern added 26 hits / 23 unique, of which
-roughly half were ASR debris ("Гарбач", "Гиперхаге"). Widening it would trade a precise detector for
-a noisy one, so it stays as it is and simply does not fire on Russian proper nouns.
+roughly half were ASR debris ("Гарбач", "Гиперхаге"). Widening it would fill the list with debris,
+so it stays as it is and simply does not fire on Russian proper nouns.
 
 WHAT IS FATAL AND WHAT IS NOT follows the repo rule (a MISSING artifact degrades, an INCONSISTENT
 one raises, DECISIONS 2026-07-28):
   FATAL   a chunk file that is absent, unparseable, missing ids, carrying foreign ids, or holding
           a duplicate id. Each means the join cannot be trusted, and a transcript silently short a
           paragraph is precisely the defect this route cannot ship.
-  WARN    every QUALITY signal -- short output, dropped numbers, dropped entities, a high share of
-          emptied lines. These are judgement calls a human triages against the video; refusing to
+  WARN    every QUALITY signal -- short output, dropped numbers, a high share of emptied lines, a
+          changed script. These are judgement calls a human triages against the video; refusing to
           build over one would discard real agent work to enforce a preference.
+  INFO    source terms absent from the output -- a reference list, see above.
 
 AN EMPTY STRING IS A DECISION, A MISSING ID IS A BUG. A line that is pure filler ("So. Yeah.")
 legitimately cleans to "" and is dropped from the Markdown while keeping its id in clean.json.
@@ -45,6 +53,7 @@ Run with the .venv-asr python from the repo root:
 
     .venv-asr\\Scripts\\python.exe -X utf8 scripts\\build_clean.py work\\<id> --plan
     .venv-asr\\Scripts\\python.exe -X utf8 scripts\\build_clean.py work\\<id>
+    .venv-asr\\Scripts\\python.exe -X utf8 scripts\\build_clean.py work\\<id> --stats
 """
 
 from __future__ import annotations
@@ -52,6 +61,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import statistics
 import sys
 from pathlib import Path
 
@@ -66,7 +76,7 @@ from overdub.workdir import WorkDir, replace_retry              # noqa: E402
 # cleaning agent rewrites roughly as much as it reads, so ~80 transcript sentences land near 7k
 # characters of output -- well inside the range where a model stays faithful, and far from the
 # length where it starts summarising instead of cleaning. Smaller chunks would be safer still and
-# cost proportionally more spawns (~8.5 s of latency each, measured 2026-07-21).
+# cost proportionally more spawns.
 DEFAULT_CHUNK = 80
 # How far the cut may slide from the target to land on a pause. A boundary inside a running
 # sentence gives the next agent an opening it cannot parse, and gives the previous one a dangling
@@ -163,13 +173,15 @@ _DIGITS_RE = re.compile(r"\d+")
 # is the whole precision of this detector -- every sentence starts with a capital, so counting
 # those would drown the real entities in ordinary words.
 _ENTITY_RE = re.compile(r"(?<![.!?]\s)(?<!^)\b([A-Z][A-Za-z0-9'’&.+-]{2,})\b", re.MULTILINE)
-# Length ratios below which the pass stopped cleaning and started summarising. Filler removal on
-# real speech lands near 0.85-0.95, so these sit well under the honest floor. HYPOTHESES, not
-# measured constants -- say so out loud, and re-site them once a wave of real chunks exists.
-_RATIO_WARN_CHUNK = 0.60
-_RATIO_WARN_DOC = 0.65
-# Share of lines cleaned to nothing that stops reading as filler removal.
-_EMPTY_WARN = 0.25
+# Length ratios below which the pass stopped cleaning and started summarising. Sited 2026-12-13 on
+# 18 videos / 185 chunks: the chunk ratio ran 0.84 minimum, 0.91 p10, 0.96 median, and the document
+# ratio 0.91-1.00, so each floor sits 0.09-0.11 under the lowest healthy value. That sample held NO
+# summarised chunk, so only the healthy side is measured -- nobody knows where a real summary lands.
+_RATIO_WARN_CHUNK = 0.75
+_RATIO_WARN_DOC = 0.80
+# Share of lines cleaned to nothing that stops reading as filler removal. Same sample: the highest
+# share on any video was 0.06.
+_EMPTY_WARN = 0.15
 # How far the Cyrillic share may move between source and cleaned text before the chunk reads as
 # translated rather than cleaned (_script_drift). Wide because the two states it separates are not
 # adjacent: honest cleaning moves it by a couple of points, a translation by ~0.9.
@@ -326,11 +338,80 @@ def report(stats: dict) -> None:
               f"{', '.join(n[:_EXAMPLES])}{' ...' if len(n) > _EXAMPLES else ''}")
     if stats["missing_entities"]:
         e = stats["missing_entities"]
-        # Deliberately noisier than the number check: ASR spells names inconsistently, so a name
-        # the agent CORRECTED reads as a loss here. Triage hint, never a verdict.
-        print(f"[warn] {len(e)} capitalised term(s) dropped: "
-              f"{', '.join(e[:_EXAMPLES])}{' ...' if len(e) > _EXAMPLES else ''} "
-              f"(a corrected spelling also lands here)")
+        # A reference list, not a warning. Recount 2026-12-13: 99 terms over 18 videos, nearly
+        # every one a spelling the agent CORRECTED (Chroniker->Kronecker, Plerex->Playrix) and not
+        # one confirmed loss -- a [warn] that is always wrong teaches the operator to skip [warn].
+        print(f"[info] source terms absent from the output ({len(e)}, reference only -- a "
+              f"corrected spelling lands here too): "
+              f"{', '.join(e[:_EXAMPLES])}{' ...' if len(e) > _EXAMPLES else ''}")
+
+
+# --- --stats: the distribution behind the thresholds ---------------------------
+# report() prints only what crosses a threshold, so a healthy run prints nothing and says nothing
+# about how far it sits from one. --stats prints the distribution itself, read from clean.json.
+_CHUNK_FILE_RE = re.compile(r"(\d+)-(\d+)\.json")
+_LOWEST = 3
+
+
+def _nearest_rank(values: list[float], pct: int) -> float:
+    """The pct-th percentile by nearest rank: the ceil(pct/100 * n)-th smallest value.
+    Integer arithmetic, because 0.1 * 30 is 3.0000000000000004 in floats and ceils to the 4th."""
+    ordered = sorted(values)
+    return ordered[max(1, -(-len(ordered) * pct // 100)) - 1]
+
+
+def _stats_cut(work: WorkDir, records: list[dict], target: int) -> tuple[list[dict], str]:
+    """The chunk ranges to measure, and where they came from. The chunk files' own names when
+    they tile clean.json's ids exactly; otherwise plan_chunks again -- which is the cut the join
+    used only if the same --chunk was given to both, so the output says which one it is."""
+    ranges = sorted((int(m[1]), int(m[2])) for p in work.clean_dir.glob("*.json")
+                    if (m := _CHUNK_FILE_RE.fullmatch(p.name)))
+    if ranges and [i for a, b in ranges for i in range(a, b + 1)] == [r["id"] for r in records]:
+        return [{"from": a, "to": b} for a, b in ranges], f"{len(ranges)} chunk files in clean/"
+    why = ("the chunk files in clean/ do not tile clean.json" if ranges
+           else "no chunk files in clean/")
+    return plan_chunks(records, target), f"re-cut by plan_chunks at {target} sentences: {why}"
+
+
+def chunk_stats(records: list[dict], chunks: list[dict]) -> dict:
+    """Chunk-ratio distribution, the lowest chunks, the emptied share and the document ratio --
+    with the same arithmetic join() uses, so a number here is the number report() judged."""
+    def ratio(rs: list[dict]) -> float:
+        return (len(" ".join(r["text"] for r in rs))
+                / max(len(" ".join(r["src"] for r in rs)), 1))
+
+    rows = [{"range": f"{c['from']}-{c['to']}",
+             "ratio": ratio([r for r in records if c["from"] <= r["id"] <= c["to"]])}
+            for c in chunks]
+    values = [r["ratio"] for r in rows]
+    return {"n_chunks": len(rows),
+            "min": min(values), "p10": _nearest_rank(values, 10),
+            "median": statistics.median(values), "max": max(values),
+            "lowest": sorted(rows, key=lambda r: r["ratio"])[:_LOWEST],
+            "n_empty": sum(1 for r in records if not r["text"]),
+            "n_sentences": len(records),
+            "doc_ratio": ratio(records)}
+
+
+def print_stats(work: WorkDir, target: int) -> int:
+    """--stats: print the distribution for one video. Writes nothing."""
+    doc = _load_json(work.clean_doc)
+    records = doc.get("sentences") if isinstance(doc, dict) else None
+    if (not isinstance(records, list) or not records
+            or not all(isinstance(r, dict) and isinstance(r.get("id"), int)
+                       and isinstance(r.get("src"), str) and isinstance(r.get("text"), str)
+                       for r in records)):
+        sys.exit(f"[FAIL] {work.clean_doc} is missing or unreadable -- join this video first")
+    chunks, source = _stats_cut(work, records, target)
+    s = chunk_stats(records, chunks)
+    print(f"[stats] {work.root.name}  {s['n_chunks']} chunks ({source})")
+    print(f"  chunk ratio  min {s['min']:.2f}  p10 {s['p10']:.2f}  median {s['median']:.2f}  "
+          f"max {s['max']:.2f}")
+    print("  lowest       " + ", ".join(f"{r['range']} {r['ratio']:.2f}" for r in s["lowest"]))
+    print(f"  emptied      {s['n_empty']}/{s['n_sentences']} "
+          f"({s['n_empty'] / s['n_sentences']:.2f})")
+    print(f"  document     {s['doc_ratio']:.2f}")
+    return 0
 
 
 # --- rendering ----------------------------------------------------------------
@@ -378,10 +459,15 @@ def main(argv: list[str] | None = None) -> int:
         description="Route E: plan the chunk cut, or join the cleaned chunks into "
                     "clean.json + clean.md.")
     p.add_argument("workdir", type=Path, metavar="work/<id>")
-    p.add_argument("--plan", action="store_true",
-                   help="print the chunk cut as JSON and exit -- the workflow's `jobs` argument. "
-                        "Never hand-write one: the assembler re-derives the same cut and fails on "
-                        "any id it cannot account for.")
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("--plan", action="store_true",
+                      help="print the chunk cut as JSON and exit -- the workflow's `jobs` argument. "
+                           "Never hand-write one: the assembler re-derives the same cut and fails "
+                           "on any id it cannot account for.")
+    mode.add_argument("--stats", action="store_true",
+                      help="print the chunk-ratio distribution (min, p10, median, max), the lowest "
+                           "chunks, the emptied share and the document ratio of a joined "
+                           "clean.json, and exit. Writes nothing.")
     p.add_argument("--chunk", type=int, default=DEFAULT_CHUNK, metavar="N",
                    help=f"sentences per chunk (default {DEFAULT_CHUNK}). The same value must be "
                         f"used for --plan and for the join, or the chunk file names will not match.")
@@ -395,6 +481,8 @@ def main(argv: list[str] | None = None) -> int:
         p.error(f"work dir not found: {args.workdir}")
 
     work = WorkDir(args.workdir)
+    if args.stats:
+        return print_stats(work, args.chunk)
     sentences = _load_json(work.sentences)
     if not isinstance(sentences, list) or not sentences:
         sys.exit(f"[FAIL] {work.sentences} is missing or unreadable -- this workdir has no "

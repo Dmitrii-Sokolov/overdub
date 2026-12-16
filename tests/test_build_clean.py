@@ -264,6 +264,144 @@ def test_join_reports_drift_per_chunk() -> None:
     build_clean.report(stats)                              # advisory, like every other signal here
 
 
+# --- report(): each threshold, on it and past it -------------------------------
+# Sited 2026-12-13 on 18 healthy videos (185 chunks); a value ON a threshold is healthy, the next
+# step past it warns. Pinned through the printed output, because the output is the whole contract.
+def _report(**over) -> str:
+    stats = {"chunks": [{"name": "0-79.json", "ratio": 0.95, "drift": False}],
+             "ratio": 0.95, "n_empty": 0, "n_sentences": 100,
+             "missing_numbers": [], "missing_entities": []}
+    stats.update(over)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        build_clean.report(stats)
+    return buf.getvalue()
+
+
+def test_threshold_values() -> None:
+    assert build_clean._RATIO_WARN_CHUNK == 0.75
+    assert build_clean._RATIO_WARN_DOC == 0.80
+    assert build_clean._EMPTY_WARN == 0.15
+
+
+def test_healthy_run_prints_nothing() -> None:
+    assert _report() == ""
+
+
+def test_chunk_ratio_threshold_both_sides() -> None:
+    on = _report(chunks=[{"name": "0-79.json", "ratio": 0.75, "drift": False}])
+    past = _report(chunks=[{"name": "0-79.json", "ratio": 0.749, "drift": False}])
+    assert on == ""
+    assert "[warn] chunk 0-79.json kept" in past
+
+
+def test_document_ratio_threshold_both_sides() -> None:
+    assert _report(ratio=0.80) == ""
+    assert "[warn] the document kept" in _report(ratio=0.799)
+
+
+def test_emptied_share_threshold_both_sides() -> None:
+    assert _report(n_empty=15, n_sentences=100) == ""
+    assert "[warn] 16/100 lines" in _report(n_empty=16, n_sentences=100)
+
+
+def test_missing_entities_are_a_reference_block_not_a_warning() -> None:
+    # Recount 2026-12-13: 99 such terms over 18 videos, nearly all corrected spellings and no
+    # confirmed loss. A [warn] that is always wrong trains the operator to skip every [warn].
+    terms = ["Chroniker", "Plerex", "Friedman", "Kotan", "Jacoby", "Lazenby", "Keane"]
+    out = _report(missing_entities=terms)
+    assert "[warn]" not in out
+    assert "source terms absent from the output (7" in out
+    assert "Jacoby" in out and "Lazenby" not in out        # no more than _EXAMPLES of them
+    assert out.rstrip().endswith("...")
+
+
+# --- --stats ------------------------------------------------------------------
+def _joined(d: str, texts: list[str], src: str = "x" * 100, chunk_files=()) -> Path:
+    """A workdir as the join leaves it: clean.json, plus the named chunk files in clean/."""
+    work = WorkDir(root=Path(d))
+    recs = [{"id": i, "start": i * 2.0, "end": i * 2.0 + 1.5, "src": src, "text": t}
+            for i, t in enumerate(texts)]
+    work.clean_doc.write_text(json.dumps({"video_id": "vid", "sentences": recs}), encoding="utf-8")
+    if chunk_files:
+        work.clean_dir.mkdir(parents=True, exist_ok=True)
+        for name in chunk_files:
+            (work.clean_dir / name).write_text("[]", encoding="utf-8")
+    return work.root
+
+
+def test_stats_reads_the_cut_from_the_chunk_files() -> None:
+    # 0-4 keeps 454/504 = 0.90, 5-9 keeps 404/504 = 0.80; the document keeps 859/1009 = 0.85.
+    with tempfile.TemporaryDirectory() as d:
+        root = _joined(d, ["x" * 90] * 5 + ["x" * 80] * 5, chunk_files=("0-4.json", "5-9.json"))
+        code, out = _plan(root, ["--stats"])
+    assert code == 0
+    assert "2 chunks (2 chunk files in clean/)" in out
+    assert "min 0.80  p10 0.80  median 0.85  max 0.90" in out
+    assert "lowest       5-9 0.80, 0-4 0.90" in out
+    assert "emptied      0/10 (0.00)" in out
+    assert "document     0.85" in out
+
+
+def test_stats_recuts_without_chunk_files_and_says_so() -> None:
+    # One chunk at the default size; 3 x 100 + 3 separators over 4 x 100 + 3 = 0.75.
+    with tempfile.TemporaryDirectory() as d:
+        root = _joined(d, ["x" * 100] * 3 + [""])
+        code, out = _plan(root, ["--stats"])
+    assert code == 0
+    assert f"1 chunks (re-cut by plan_chunks at {build_clean.DEFAULT_CHUNK} sentences: " \
+           f"no chunk files in clean/)" in out
+    assert "emptied      1/4 (0.25)" in out
+    assert "document     0.75" in out
+
+
+def test_stats_recuts_when_the_chunk_files_do_not_tile() -> None:
+    # A stale file from another cut must not be measured as if it were this one.
+    with tempfile.TemporaryDirectory() as d:
+        root = _joined(d, ["x" * 90] * 10, chunk_files=("0-4.json", "3-9.json"))
+        code, out = _plan(root, ["--stats"])
+    assert code == 0 and "do not tile clean.json" in out
+
+
+def test_stats_writes_nothing() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _joined(d, ["x" * 90] * 4)
+        before = sorted(p.name for p in root.rglob("*"))
+        _plan(root, ["--stats"])
+        assert sorted(p.name for p in root.rglob("*")) == before
+
+
+def test_stats_with_plan_is_refused() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        root = _joined(d, ["x" * 90] * 4)
+        code, out = _plan(root, ["--stats", "--plan"])
+    assert code != 0 and out == ""
+
+
+def test_stats_without_clean_json_fails() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        try:
+            build_clean.main([d, "--stats"])
+            raise AssertionError("expected SystemExit")
+        except SystemExit as e:
+            assert e.code != 0 and str(e.code).startswith("[FAIL]")
+
+
+def test_stats_with_unreadable_clean_json_fails() -> None:
+    for body in ("{torn", json.dumps({"sentences": []}), json.dumps({"sentences": [{"id": 0}]})):
+        with tempfile.TemporaryDirectory() as d:
+            WorkDir(root=Path(d)).clean_doc.write_text(body, encoding="utf-8")
+            code, _ = _plan(Path(d), ["--stats"])
+            assert code == 1, body
+
+
+def test_p10_is_nearest_rank() -> None:
+    # ceil(0.1 * 30) = 3, the 3rd smallest; float arithmetic would ceil 3.0000000000000004 to 4.
+    assert build_clean._nearest_rank([float(i) for i in range(30, 0, -1)], 10) == 3.0
+    assert build_clean._nearest_rank([0.5, 0.9], 10) == 0.5
+    assert build_clean._nearest_rank([0.7], 10) == 0.7
+
+
 def _plan(workdir: Path, argv: list[str]) -> tuple[int, str]:
     """Run main() with stdout captured. redirect_stdout rather than pytest's capsys: this file must
     also run standalone (`python tests/test_build_clean.py`), where no fixture exists."""
