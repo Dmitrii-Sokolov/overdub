@@ -428,12 +428,27 @@ sample, so this table, not `sample.json`, is the record of what was rendered.
 
 **Verdict, the owner's ear, 2026-12-16:** 4 of the 42 `_alone` renders break —
 `xAfdSak2fs8` 334 ("I" → «Я»), `4G8Ov9ZN6Rs` 1973 ("Uh" → «Эм»), `EGiY_Q5mu64` 1333
-("Um" → «Э.») and `WLBsUarvWTw` 1937 ("And" → «И»); the other 38 pairs are fine. 4 of 42 is
-under the card's bar of 1 in 5, so `MIN_SENT_CHARS = 15` holds on Silero and is not changed.
-Every break is a single word of EN length 3 or less, a filler or a bare conjunction; no short of
-EN length 4 or more broke in the sample. The verdict is bounded by the sample: single-sentence
-render units only, so almost every short sat more than `group_gap_max` (1.2 s) from its
-neighbour, and every pair was voiced by `eugene`.
+("Um" → «Э.») and `WLBsUarvWTw` 1937 ("And" → «И»); the other 38 pairs are fine. Every break
+is a single word of EN length 3 or less, a filler or a bare conjunction: 4 of the 9 heard at
+lengths 1-3, none of the 33 at lengths 4-14.
+
+The 4 of 42 is the SAMPLE's rate and is not the answer: the sample is flat over EN length and
+hears each text once, while the candidates are neither. The verdict is therefore carried over to
+the candidates offline, with no new render (2026-12-16, 1785 candidates, three more than at the
+render):
+
+    .venv-asr\Scripts\python.exe -X utf8 scripts\min_sent_chars_probe.py --weigh 4G8Ov9ZN6Rs_1973 EGiY_Q5mu64_1333 WLBsUarvWTw_1937 xAfdSak2fs8_334
+
+Lengths 1-3 are 123 of the 1785 candidates (6.9%); lengths 5 and 8 alone are 47%. Weighting each
+length's break rate in the sample by its share of the candidates gives **3.0%**. Giving each
+candidate whose `text_tts` was heard that text's verdict (404 candidates; «Эм» alone is 34 of
+them, all broken) and the rest their length's rate gives **3.7%**. A bound for what the sample
+could have missed: every candidate of length 1-3 broken plus the 95% upper bound for 0 breaks in
+33 at lengths 4-14 (8.7%) comes to about 15%. All three are under the card's bar of 1 in 5, so
+`MIN_SENT_CHARS = 15` holds on Silero and is not changed.
+
+The verdict is bounded by the sample: single-sentence render units only, so almost every short
+sat more than `group_gap_max` (1.2 s) from its neighbour, and every pair was voiced by `eugene`.
 
 ## Diarization and multi-speaker
 

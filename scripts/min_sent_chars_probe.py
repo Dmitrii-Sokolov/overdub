@@ -7,6 +7,7 @@ still needed on Silero; it renders, it does not judge. The verdict comes from th
 
     .venv-asr\\Scripts\\python.exe -X utf8 scripts\\min_sent_chars_probe.py
     .venv-asr\\Scripts\\python.exe -X utf8 scripts\\min_sent_chars_probe.py --select-only
+    .venv-asr\\Scripts\\python.exe -X utf8 scripts\\min_sent_chars_probe.py --weigh <id>_<sid> ...
 
 What it selects: a render unit (synthesize.build_units, with the config's grouping knobs) made of
 ONE sentence whose `src_en` is shorter than MIN_SENT_CHARS and whose `text_tts` is not empty —
@@ -25,6 +26,9 @@ _merge_short's gap and length caps are not applied: the merged version answers "
 merge have sounded like", not "would the merge have happened". A short with no such neighbour is
 skipped. sample.json beside the wavs lists every pair with both texts and both durations.
 
+--weigh takes the pairs the ear found broken and carries that verdict from sample.json over to
+the current candidates (see weigh()); it renders nothing.
+
 Read-only towards the pipeline: it reads work/<id>/translation.json and writes only under --out.
 """
 
@@ -35,6 +39,7 @@ import hashlib
 import json
 import sys
 import time
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 
@@ -128,6 +133,32 @@ def select(cands: list[dict], n: int, per_video: int) -> list[dict]:
     return sorted(picked, key=lambda c: (c["en_len"], c["id"], c["sid"]))
 
 
+def weigh(cands: list[dict], pairs: list[dict], broken: set[str]) -> None:
+    """Carry the ear verdict on the sample over to the whole candidate population.
+
+    The sample is flat over EN length and hears each text once, the population is neither, so the
+    sample's own break rate says nothing about the corpus. Two estimates, both offline:
+    by length — each length's break rate in the sample, weighted by that length's share of the
+    candidates; by text — a candidate whose text_tts was heard takes that verdict (Silero renders
+    one text the same way every time), the others take their length's rate."""
+    n_len = Counter(c["en_len"] for c in pairs)
+    b_len = Counter(c["en_len"] for c in pairs if f"{c['id']}_{c['sid']}" in broken)
+    rate = {k: b_len[k] / n_len[k] for k in n_len}
+    pop = Counter(c["en_len"] for c in cands)
+    if set(pop) - set(rate):
+        raise SystemExit(f"no heard pair of EN length {sorted(set(pop) - set(rate))}")
+    total = len(cands)
+    print("len  candidates  share  heard  broken")
+    for k in sorted(pop):
+        print(f"{k:3d}  {pop[k]:10d}  {pop[k] / total:5.3f}  {n_len[k]:5d}  {b_len[k]:6d}")
+    by_len = sum(pop[k] * rate[k] for k in pop) / total
+    verdict = {c["alone_text"].lower(): f"{c['id']}_{c['sid']}" in broken for c in pairs}
+    by_text = sum(verdict.get(c["alone_text"].lower(), rate[c["en_len"]]) for c in cands) / total
+    heard = sum(c["alone_text"].lower() in verdict for c in cands)
+    print(f"{total} candidates, {heard} of them with a heard text")
+    print(f"break rate weighted by length: {by_len:.3f}; by text, then length: {by_text:.3f}")
+
+
 def render(sample: list[dict], cfg: Config, out: Path) -> None:
     import soundfile as sf
 
@@ -158,10 +189,20 @@ def main() -> int:
     ap.add_argument("--n", type=int, default=42, help="units to select (default 42)")
     ap.add_argument("--per-video", type=int, default=3, help="cap per video (default 3)")
     ap.add_argument("--select-only", action="store_true", help="print the sample, render nothing")
+    ap.add_argument("--weigh", nargs="+", metavar="ID_SID",
+                    help="the pairs the ear found broken (<id>_<sid>); weighs the verdict on "
+                         "--out/sample.json by the current candidates, renders nothing")
     args = ap.parse_args()
 
     cfg = Config.load(args.config if args.config.exists() else None)
     cands = candidates(args.work, cfg)
+    if args.weigh:
+        pairs = json.loads((args.out / "sample.json").read_text(encoding="utf-8"))["pairs"]
+        unknown = set(args.weigh) - {f"{c['id']}_{c['sid']}" for c in pairs}
+        if unknown:
+            raise SystemExit(f"not in sample.json: {sorted(unknown)}")
+        weigh(cands, pairs, set(args.weigh))
+        return 0
     sample = select(cands, args.n, args.per_video)
     videos = sorted({c["id"] for c in sample})
     print(f"{len(cands)} candidates, {len(sample)} selected from {len(videos)} videos")

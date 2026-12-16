@@ -54,8 +54,10 @@ MIN_SENT_CHARS = 15     # EN chars below which a sentence is "ultra-short" and m
                         # neighbor. Calibrated on the retired F5 engine, which sized its duration
                         # canvas by text length and made tiny texts echo the reference tail (the
                         # id43 "Решениям." class). Checked on Silero v5_5_ru `eugene` by ear
-                        # 2026-12-16: of 42 shorts rendered alone, 4 broke (EN "I", "Uh", "Um",
-                        # "And", all 3 chars or fewer) — under 1 in 5, so the value holds.
+                        # 2026-12-16: 4 of 42 shorts rendered alone broke, all one word of 3 EN
+                        # chars or fewer; weighted by the lengths and texts of 1785 such shorts
+                        # in the corpus, about 3-4% would break — under 1 in 5,
+                        # so the value holds.
 MERGE_GAP_MAX = 0.6     # never merge across a pause longer than this (seconds) — the gap
                         # becomes continuous synthesized speech, i.e. deliberate sync drift
 MERGE_TOTAL_GAP_MAX = 1.5   # cap on the CUMULATIVE silence a chain of merges may absorb
