@@ -2,8 +2,8 @@
 marks the left half `truncated`, over the Parakeet workdirs on disk.
 
 The cut `_split_overlong` makes is not marked in sentences.json, so it is read from the text: a
-LENGTH CUT is a boundary whose left sentence, closers » " ' ) ] stripped from its end, does not
-end in . ! ? … and whose two sentences have the same `speaker` (both absent counts as the same).
+LENGTH CUT is a boundary whose left sentence, the quotes and brackets the rebuild strips
+(`_WRAP`) taken off its end, does not end in one of its TERMINATORS and whose two sentences have the same `speaker` (both absent counts as the same).
 The cut belongs to the unit on its LEFT. Two misses are known and not corrected: an abbreviation
 or an initial ("Dr.", "J.") ends in a period and is not counted, and a speaker who really broke
 off mid-phrase reads exactly like a cut.
@@ -44,15 +44,18 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-TERMINATORS = ".!?…"
-CLOSERS = "»\"')]"
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+# the rebuild's own sets: a sentence it ends on a terminator inside quotes must not read as a cut
+from overdub.stages.transcribe import TERMINATORS, _WRAP  # noqa: E402
+
 GROUPS = ("single", "multi", "undiarized")
 OPEN_SHARE = 0.02
 OPEN_PER_10_MIN = 1.0
 
 
 def unfinished(text: str) -> bool:
-    core = text.rstrip().rstrip(CLOSERS)
+    core = text.rstrip().rstrip(_WRAP)
     return not (core and core[-1] in TERMINATORS)
 
 
@@ -227,7 +230,9 @@ def main(argv: list[str] | None = None) -> int:
     opens, share, rate = verdict(corpus)
     print(f"workdirs {len(tallies)} · skipped {len(skipped)}")
     print(group_table(tallies))
-    print(f"\nverdict: {'OPEN' if opens else 'CLOSE'} — truncated on length cuts "
+    # every text-read cut is taken for a rebuild cut here; a real break-off or an unlabelled turn
+    # change reads the same, so a result near the bar needs that share taken out by hand
+    print(f"\nas counted: {'OVER' if opens else 'UNDER'} the bar — truncated on length cuts "
           f"{corpus.cut_truncated} of {corpus.units} units ({100 * share:.2f}%, bar "
           f"{100 * OPEN_SHARE:.0f}%), {rate:.2f} per 10 min over {corpus.seconds / 60:.1f} min "
           f"(bar {OPEN_PER_10_MIN:g}); over the minutes of every sentence "

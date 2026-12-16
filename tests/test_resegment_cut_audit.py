@@ -56,6 +56,14 @@ def test_unfinished_strips_closers() -> None:
     assert rca.unfinished("so we went,")
 
 
+def test_unfinished_strips_what_the_rebuild_strips() -> None:
+    assert not rca.unfinished("He said “yes.”")
+    assert not rca.unfinished("Was it ‘fine?’")
+    assert not rca.unfinished("(It was done.)}")
+    t = _count([(None, "He said “we left.”"), (None, "Then it rained.")], "undiarized", {0})
+    assert t.cuts == 0
+
+
 def test_length_cut_belongs_to_the_left_unit() -> None:
     t = _count([(None, "We went to the shop and"), (None, "bought some milk.")],
                "undiarized", {0})
