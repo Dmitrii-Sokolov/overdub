@@ -55,6 +55,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-16` dead-air elimination BUILD †
 
 **Pipeline, batch, artifacts**
+- `12-16` the dub track is Opus 128k: 1.4x faster to encode than aac-fast 192k on a free host and the same by ear; aac-fast 192k stays the fallback
 - `12-13` the queue page is removed — the text digest is the one report; no preview image is fetched
 - `12-09` exit code 1 also means a video HELD by `translate.pending`; 3 stays the accepted STOP
 - `12-08` a planned run SKIPS a shipped video whose translation has not changed — the mux stamp carries the text's fingerprint
@@ -65,7 +66,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `11-07` `AGENTS.md` is a POINTER to `CLAUDE.md`, never a copy — the copy drifted in three places at birth
 - `11-05` everything gitignored is DISPOSABLE; what must survive is tracked (`fixtures/`) or kept outside
 - `10-31` `--transcribe-only` is a READ: a finished dub is never re-cut (`keep_dub`, a transcript view instead) → overdub/CLAUDE.md
-- `10-30` mux: fast AAC coder (94% of mux was the encode; ear: negligible), P-core pin, 4 at once under a RAM gate → docs/measurements.md
+- `10-30` mux: fast AAC coder (94% of mux was the encode; ear: negligible), P-core pin, 4 at once under a RAM gate — the coder superseded: Opus since 12-16 → docs/measurements.md
 - `10-27` a silent dub RAISES at the mux gate instead of degrading — a degrade would re-mux over the good export
 - `08-24` routes C and D LEAVE the project; the audio-only fetch (`--transcribe-only`) and the queue page survive them
 - `08-24` the log is PRUNED: dead-engine and dead-route entries deleted or trimmed
@@ -86,7 +87,7 @@ what makes the index scannable, and the labels carry the reasons (rationale: DEC
 - `07-20` audio-only fetch mode: its own flag; a promoted video re-downloads
 - `07-19` stage-major is the default batch order · `07-19` the VRAM rule is a budget
 - `07-17` batch queue + stop switch · `07-19` run report: two non-obvious `run.json` choices
-- `07-15` pipeline tail design panel
+- `07-15` pipeline tail design panel †
 
 **Measurement & method** — the entries most likely to save you a day
 - `08-24` RETIRED with PLAN: F5-era stage shares + pre-07-22 wall-clock figures

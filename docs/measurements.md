@@ -1496,8 +1496,9 @@ three lengths before drawing anything.
 - **The encode was the stage.** `xAfdSak2fs8` (2.66 h), 2026-10-29: the AAC encode was 575 of
   621 s of mux (94%), everything else ~40 s, the video copy 1.9 s. On a 20-min mix twoloop took
   72.4 s against 15.2 s for `-aac_coder fast` (×4.8). Ear verdict (user, 60 s A/B at 192k):
-  difference negligible. Shipped; old exports are not re-muxed for it. Since 2026-12-13 it is the
-  default of the `dub_codec` / `dub_bitrate` keys (OVD-91).
+  difference negligible. Shipped; old exports are not re-muxed for it. Since 2026-12-13 it is a
+  value of the `dub_codec` / `dub_bitrate` keys, and since 2026-12-16 it is the fallback, not the
+  default: the default is Opus 128k (OVD-91, below).
 - **The core decided the speed.** The final ffmpeg is single-threaded: a 3-min twoloop encode ran
   5.9 s pinned to a P-core against 11.4 s on an E-core (i9-13900HX, 2026-10-29) — the likely
   cause of `xAfdSak2fs8` mux reading 348 s in the 2026-10-26 batch and 621 s re-profiled on an
@@ -1690,6 +1691,10 @@ above; the cause was not looked into.
 
 **Ear verdict** (user, 2026-12-13): opus 128k and aac-fast 192k sound the same. 60 s of the RU
 track from 600 s of each export above (`ffmpeg -ss 600 -t 60 -i <export> -map 0:a:1`).
+
+**Shipped 2026-12-16** (DECISIONS 2026-12-16): the default is `dub_codec = "libopus"`,
+`dub_bitrate = "128k"`; aac-fast 192k stays the fallback for an ffmpeg without libopus. Old
+exports keep their AAC track until rebuilt with `--force`.
 
 ## Triage and reporting
 

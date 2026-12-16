@@ -141,6 +141,7 @@ def _fake_media(monkeypatch, *, lufs: dict, amp: float = 0.3) -> dict:
     monkeypatch.setattr(mux_mod, "_extract", extract)
     monkeypatch.setattr(mux_mod, "integrated_lufs", lambda path: lufs[Path(path).name])
     monkeypatch.setattr(mux_mod.host, "pin", lambda _proc, _mask: False)
+    monkeypatch.setattr(mux_mod, "encoder_available", lambda _name: True)
     monkeypatch.setattr(mux_mod.subprocess, "Popen", Encode)
     monkeypatch.setattr(mux_mod.workdir, "probe_video_size", lambda _path: None)
     return seen

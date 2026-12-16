@@ -13,9 +13,10 @@ optional. That is the whole safety argument for the refactor: the normal path mu
 byte-identical, or every muxed video since 2026-07-15 stops being comparable to the next one.
 One deliberate change since: the dub's AAC encoder runs `-aac_coder fast` (2026-10-30, ear
 verdict: no audible difference from twoloop at 192k). The encoder and bitrate are config keys
-since 2026-12-13 (`dub_codec`, `dub_bitrate`); `_SHIPPED` is the argv at their defaults. An
-encoder this ffmpeg lacks falls back to aac-fast 192k, and the mux stamp names the encoder used;
-those run() tests fake the extractions with tones and the encode with a recorder.
+since 2026-12-13 (`dub_codec`, `dub_bitrate`), and their default is Opus 128k since 2026-12-16;
+`_SHIPPED` stays the aac-fast 192k argv, which is also the fallback. An encoder this ffmpeg lacks
+falls back to aac-fast 192k, and the mux stamp names the encoder used; those run() tests fake
+the extractions with tones and the encode with a recorder.
 """
 
 from __future__ import annotations
@@ -46,7 +47,8 @@ ALL_SUBS = [("eng", EN), ("rus", RU)]
 # The exact command mux.run builds for a complete workdir: the argv from before the tracks became
 # optional plus the one deliberate change since, `-aac_coder:a:1 fast` (2026-10-30). An export
 # muxed before that date was encoded with the default twoloop coder, not with this list. It is
-# the argv at the default dub_codec and dub_bitrate.
+# the argv at dub_codec "aac" and dub_bitrate "192k", the fallback encoder; an export muxed at
+# the defaults since 2026-12-16 carries an Opus 128k track instead.
 _SHIPPED = [
     "ffmpeg", "-y", "-loglevel", "error",
     "-i", V, "-i", D, "-i", EN, "-i", RU,
@@ -89,11 +91,20 @@ def _codec_args(cmd: list[str]) -> list[str]:
     return cmd[start:cmd.index("-b:a:1") + 2]
 
 
-def test_the_defaults_are_the_shipped_encoder() -> None:
+def test_the_fallback_encoder_is_the_shipped_argv() -> None:
+    codec, bitrate = mux_mod.FALLBACK_ENCODER
+    cmd = mux_args(V, dub=D, subs=ALL_SUBS, out=OUT, dub_mix="bed", codec=codec, bitrate=bitrate)
+    assert cmd == _SHIPPED
+
+
+def test_the_defaults_are_opus_at_128k() -> None:
     cfg = Config()
     cmd = mux_args(V, dub=D, subs=ALL_SUBS, out=OUT, dub_mix="bed",
                    codec=cfg.dub_codec, bitrate=cfg.dub_bitrate)
-    assert cmd == _SHIPPED
+    assert _codec_args(cmd) == ["-c:a:1", "libopus", "-application:a:1", "audio",
+                                "-b:a:1", "128k"]
+    assert cmd[:cmd.index("-c:a:1")] == _SHIPPED[:_SHIPPED.index("-c:a:1")]
+    assert cmd[cmd.index("-b:a:1") + 2:] == _SHIPPED[_SHIPPED.index("-b:a:1") + 2:]
 
 
 def test_opus_runs_the_audio_application_and_no_aac_coder() -> None:
@@ -224,7 +235,7 @@ def test_a_missing_encoder_falls_back_to_fast_aac_at_192k(monkeypatch, capsys) -
     assert (stamp["dub_codec"], stamp["dub_bitrate"]) == ("aac", "192k")
 
 
-def test_the_default_aac_asks_ffmpeg_nothing(monkeypatch) -> None:
+def test_aac_asks_ffmpeg_nothing(monkeypatch) -> None:
     seen = _fake_media(monkeypatch, available=set())
     with tempfile.TemporaryDirectory() as td:
         ctx = _dub_workdir(td, "aac", "192k")

@@ -23,6 +23,18 @@ divider. Look things up through the index, not by scrolling.
 
 ---
 
+## 2026-12-16 — the dub track is encoded Opus 128k, not aac-fast 192k
+
+Owner decision (OVD-91). The RU track is encoded `libopus -application audio -b:a 128k` (VBR):
+`dub_codec = "libopus"`, `dub_bitrate = "128k"`. Measured 2026-12-13 on one mix each of a 20-min
+and a 2-h video, on a free host (`docs/measurements.md`, `dub-track-polish`): the final mux
+ffmpeg ran 63.4 s against 88.8 s on the 2-h video and 15.7 s against 20.3 s on the 20-min one, in
+mirrored order, and the user found the two the same by ear in a 60 s A/B. The exports come out
+smaller as well. An ffmpeg without libopus encodes aac-fast 192k with a `[warn]`, and the mux
+stamp names the encoder used. A shipped export keeps its AAC track until it is rebuilt with
+`--force`: `done()` does not read the codec. This replaces the aac paragraph of 2026-07-15
+(Pipeline tail) and the coder choice of 2026-10-30.
+
 ## 2026-12-13 — the queue page is removed
 
 Owner decision (OVD-87); it reverses "one queue page" of 2026-07-21. The page cost upkeep on
@@ -2703,6 +2715,9 @@ changed text) forces re-translation instead of reusing the stale RU — that equ
 the resume key both routes rely on.
 
 ## 2026-07-15 — Pipeline tail (synthesize / verify / assemble / mux): design panel + review
+
+> **PARTLY SUPERSEDED 2026-12-16:** its aac paragraph — the dub track is Opus 128k, aac-fast
+> 192k only as the fallback (DECISIONS 2026-12-16).
 
 Settled by a 3-bias design panel (minimalist / robust / timing-correctness) + synthesis, then a
 4-lens adversarial review with per-finding refutation. The six load-bearing decisions:

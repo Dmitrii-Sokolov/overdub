@@ -269,14 +269,16 @@ class Config:
                                      # forces a resynthesis. Auto-skipped when the cutoff is
                                      # not comfortably below Nyquist — a 24 kHz track has
                                      # nothing up there to cut (see assemble.effective_lowpass).
-    dub_codec: str = "aac"           # encoder of the RU track in the MKV, one of DUB_CODECS:
-                                     # "aac" runs with `-aac_coder fast` (4.8x quicker than the
-                                     # default twoloop, no audible difference at 192k, 2026-10-30);
+    dub_codec: str = "libopus"       # encoder of the RU track in the MKV, one of DUB_CODECS:
                                      # "libopus" runs with `-application audio` in its default
-                                     # VBR. An encoder this ffmpeg lacks falls back to aac at 192k
-                                     # with a [warn], and the mux stamp names what was used. A
-                                     # change reaches a shipped export only through --force.
-    dub_bitrate: str = "192k"        # the RU track's bitrate, as ffmpeg's -b:a takes it
+                                     # VBR (1.3-1.4x quicker to encode than aac-fast 192k at
+                                     # 128k, same by ear, 2026-12-13); "aac" runs with
+                                     # `-aac_coder fast` (4.8x quicker than the default twoloop,
+                                     # no audible difference at 192k, 2026-10-29). An encoder
+                                     # this ffmpeg lacks falls back to aac at 192k with a [warn],
+                                     # and the mux stamp names what was used. A change reaches a
+                                     # shipped export only through --force.
+    dub_bitrate: str = "128k"        # the RU track's bitrate, as ffmpeg's -b:a takes it
     demucs_python: Path = Path(".venv-demucs/Scripts/python.exe")  # bed mode only
     separate_chunk_sec: int = 3600   # 0 = never chunk. htdemucs allocates its OUTPUT tensor for
                                      # all FOUR stems over the whole track even under
