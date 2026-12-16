@@ -450,6 +450,638 @@ could have missed: every candidate of length 1-3 broken plus the 95% upper bound
 The verdict is bounded by the sample: single-sentence render units only, so almost every short
 sat more than `group_gap_max` (1.2 s) from its neighbour, and every pair was voiced by `eugene`.
 
+### Length cuts of the sentence rebuild under Parakeet — `rebuild-truncated-endings` (OVD-95)
+
+**Measured 2026-12-16** with `scripts/resegment_cut_audit.py --root work` (the definitions are
+its docstring), read-only over the `sentences.json`, `translation.json`, `diar.json` and
+`timings.json` on disk; nothing re-cut, re-transcribed or re-translated. Population: the 560
+workdirs whose `timings.json` carries a Parakeet `asr_key` and that hold `translation.json`; 549
+counted, 11 skipped (list below). A unit is one `translation.json` record.
+
+- **Length cut**, read from the text because `_split_overlong` leaves no mark in
+  `sentences.json`: a boundary whose left sentence, closers stripped, does not end in `.!?…` and
+  whose two sentences carry the same `speaker` (both absent counts as the same). It is counted on
+  the unit to its LEFT, and "truncated on cuts" is a cut whose left unit has `src: truncated`.
+- **Groups:** `single` — `diar.json` names one speaker; `multi` — two or more, with the two units
+  of every speaker change and one unit on either side of them left out of every count, minutes
+  included; `undiarized` — no `diar.json`, the speaker unknown.
+- **Minutes** are the summed `end - start` of the counted units.
+- **What the text cannot tell.** A speaker who really broke off mid-phrase reads exactly like a
+  rebuild cut, and an abbreviation or an initial ("Dr.", "J.") ends in a period and is not counted
+  as a cut. A check made on the same day with a scratch script: 8080 of the 8415 cuts (1410 of the
+  1462 truncated ones) sit between two sentences that together exceed `MAX_SEC` or `MAX_CHARS`, the
+  condition under which `_split_overlong` cuts. Of 25 cuts read as text (15 truncated, 10 drawn
+  from all, seed 0) nearly every one is a clause seam — a comma, a dangling "and", "because" — and
+  one is a real break-off joined across a pause (`4G8Ov9ZN6Rs` #3582, "…the last last thing before
+  we" | "This is my little boy Toast.").
+- **Cross-check.** `GDN3mPqJdvo` reproduces the 2026-09-19 figure: 121 `truncated` of 3171 units.
+
+**Totals, 2026-12-16** (`n (share)`: truncated and length cuts over the units, truncated on cuts
+over the cuts; "per unit" and "per 10 min" are the truncated units on cuts):
+
+| group | videos | units | min | truncated | length cuts | truncated on cuts | per unit | per 10 min |
+|---|---|---|---|---|---|---|---|---|
+| single | 17 | 3731 | 338.5 | 49 (1.3%) | 133 (3.6%) | 37 (27.8%) | 0.99% | 1.09 |
+| multi | 69 | 47545 | 4363.3 | 686 (1.4%) | 3617 (7.6%) | 505 (14.0%) | 1.06% | 1.16 |
+| undiarized | 463 | 108340 | 8617.0 | 1273 (1.2%) | 4665 (4.3%) | 920 (19.7%) | 0.85% | 1.07 |
+| corpus | 549 | 159616 | 13318.8 | 2008 (1.3%) | 8415 (5.3%) | 1462 (17.4%) | 0.92% | 1.10 |
+
+**Verdict by the card's rule** (the fix opens when truncated units on length cuts are at least 2%
+of the units or at least one per 10 minutes of speech, over the whole corpus): 1462 of 159616
+units, **0.92%** — under the share bar; **1.10 per 10 minutes** over 13318.8 minutes — over the
+rate bar. **The fix card opens** (a change to `resegment` / `_split_overlong` / `MAX_SEC` /
+`MAX_CHARS`, its own card). Three facts beside the verdict, 2026-12-16:
+
+- the margin is thin and rests on two long videos: without `g12XptqbrVU` and `GDN3mPqJdvo` (221
+  of the 1462, 532.7 min) the rate is 0.97 per 10 minutes, and the class would close;
+- each group alone is over the rate bar (single 1.09, multi 1.16, undiarized 1.07), so the rate does
+  not come from one group, the diarized multi-voice videos with their changes left out included;
+- the class is where `truncated` lives: 1462 of the 2008 `truncated` units (72.8%) sit on a length
+  cut, while length cuts are 5.3% of the units.
+
+Ten videos with the most truncated units on length cuts:
+
+| video | group | units | min | truncated | length cuts | truncated on cuts |
+|---|---|---|---|---|---|---|
+| `g12XptqbrVU` | undiarized | 2650 | 254.4 | 149 (5.6%) | 329 (12.4%) | 135 (41.0%) |
+| `GDN3mPqJdvo` | undiarized | 3171 | 278.3 | 121 (3.8%) | 275 (8.7%) | 86 (31.3%) |
+| `_1f-o0nqpEI` | multi | 1998 | 159.8 | 70 (3.5%) | 109 (5.5%) | 62 (56.9%) |
+| `vagyIcmIGOQ` | multi | 3078 | 250.8 | 73 (2.4%) | 86 (2.8%) | 59 (68.6%) |
+| `5t1vTLU7s40` | multi | 786 | 90.6 | 57 (7.3%) | 134 (17.0%) | 57 (42.5%) |
+| `h7PMmsUb5w0` | undiarized | 5000 | 339.7 | 157 (3.1%) | 261 (5.2%) | 55 (21.1%) |
+| `HUkBz-cdB-k` | multi | 1262 | 112.7 | 44 (3.5%) | 70 (5.5%) | 41 (58.6%) |
+| `69lmLakvDdE` | multi | 1118 | 109.4 | 43 (3.8%) | 106 (9.5%) | 32 (30.2%) |
+| `4G8Ov9ZN6Rs` | undiarized | 3608 | 342.5 | 35 (1.0%) | 354 (9.8%) | 31 (8.8%) |
+| `v0gjI__RyCY` | multi | 443 | 52.5 | 33 (7.4%) | 67 (15.1%) | 31 (46.3%) |
+
+Skipped workdirs:
+
+- `20p5-kQXF_Q` — transcript route, dub kept (transcript_view.json)
+- `21EYKqUsPfg` — transcript route, dub kept (transcript_view.json)
+- `bJD1NpdMY5s` — transcript route, dub kept (transcript_view.json)
+- `frYSOKvNiiE` — transcript route, dub kept (transcript_view.json)
+- `iewm45atodE` — transcript route, dub kept (transcript_view.json)
+- `KBPOTklFTiU` — transcript route, dub kept (transcript_view.json)
+- `kWcPg8t1kJ4` — transcript route, dub kept (transcript_view.json)
+- `nyvmYnz6EAg` — transcript route, dub kept (transcript_view.json)
+- `u15N3l4RT80` — transcript route, dub kept (transcript_view.json)
+- `uFYLIdYXntk` — 150 sentences, 149 translation records
+- `XLaRfZ4AHn8` — transcript route, dub kept (transcript_view.json)
+
+Per video, 2026-12-16:
+
+| video | group | units | min | truncated | length cuts | truncated on cuts |
+|---|---|---|---|---|---|---|
+| `-0UD2WI36XU` | undiarized | 147 | 10.4 | 1 (0.7%) | 6 (4.1%) | 1 (16.7%) |
+| `-HzgcbRXUK8` | multi | 675 | 70.0 | 3 (0.4%) | 83 (12.3%) | 1 (1.2%) |
+| `-j5CIaQQaTA` | undiarized | 75 | 7.2 | 1 (1.3%) | 10 (13.3%) | 1 (10.0%) |
+| `-JGYgr4pezA` | undiarized | 241 | 21.6 | 1 (0.4%) | 1 (0.4%) | 1 (100.0%) |
+| `-mU2GiEB7XA` | undiarized | 55 | 3.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `-OH1y7CjIew` | undiarized | 45 | 3.9 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `-RXD4bTuFTo` | multi | 854 | 84.0 | 2 (0.2%) | 127 (14.9%) | 0 (0.0%) |
+| `-SsM65uwvpg` | undiarized | 88 | 6.7 | 1 (1.1%) | 1 (1.1%) | 0 (0.0%) |
+| `-zzmfjIiC3M` | undiarized | 38 | 3.5 | 0 (0.0%) | 1 (2.6%) | 0 (0.0%) |
+| `0aBy8wLnpQ8` | undiarized | 135 | 10.7 | 0 (0.0%) | 1 (0.7%) | 0 (0.0%) |
+| `0DOFr-Hv1JY` | undiarized | 46 | 3.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `0FsmP9vF7ws` | undiarized | 14 | 1.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `0kNF4-nYd1o` | undiarized | 215 | 15.9 | 1 (0.5%) | 5 (2.3%) | 1 (20.0%) |
+| `0Kyd7yEEAPE` | undiarized | 81 | 6.6 | 0 (0.0%) | 3 (3.7%) | 0 (0.0%) |
+| `0m60QbT85Tc` | undiarized | 260 | 25.8 | 0 (0.0%) | 6 (2.3%) | 0 (0.0%) |
+| `0M8cxx0FQlY` | undiarized | 78 | 5.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `0MDu2W0cldQ` | undiarized | 223 | 19.8 | 0 (0.0%) | 4 (1.8%) | 0 (0.0%) |
+| `0O6rXzSpIwU` | undiarized | 154 | 15.2 | 3 (1.9%) | 31 (20.1%) | 3 (9.7%) |
+| `0pe4xJbouhE` | undiarized | 28 | 1.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `19An-DP-bHM` | undiarized | 18 | 0.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `1agSNKuAfTM` | undiarized | 280 | 24.1 | 16 (5.7%) | 15 (5.4%) | 15 (100.0%) |
+| `1E_aUPivw1c` | undiarized | 73 | 2.8 | 2 (2.7%) | 0 (0.0%) | 0 |
+| `1fmcdz2EO_c` | undiarized | 44 | 5.4 | 3 (6.8%) | 7 (15.9%) | 3 (42.9%) |
+| `1KEvpgu77V8` | undiarized | 2244 | 126.9 | 13 (0.6%) | 60 (2.7%) | 0 (0.0%) |
+| `1n0T2Y18hOQ` | undiarized | 100 | 9.3 | 1 (1.0%) | 1 (1.0%) | 0 (0.0%) |
+| `1R35AUQMJvI` | undiarized | 172 | 18.4 | 4 (2.3%) | 4 (2.3%) | 4 (100.0%) |
+| `1S7ke6F8sV4` | undiarized | 47 | 4.0 | 1 (2.1%) | 1 (2.1%) | 1 (100.0%) |
+| `1ThOtTPm7pQ` | undiarized | 193 | 19.6 | 0 (0.0%) | 2 (1.0%) | 0 (0.0%) |
+| `1XgvnwCs2Cw` | undiarized | 49 | 5.1 | 2 (4.1%) | 1 (2.0%) | 1 (100.0%) |
+| `1xw8-y4duDQ` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `247cXLkYt2M` | undiarized | 109 | 9.2 | 0 (0.0%) | 2 (1.8%) | 0 (0.0%) |
+| `27uKJvOpdYw` | undiarized | 117 | 11.2 | 5 (4.3%) | 3 (2.6%) | 3 (100.0%) |
+| `2_P9gnr_hn0` | undiarized | 56 | 3.6 | 1 (1.8%) | 1 (1.8%) | 1 (100.0%) |
+| `2BdBfsXbST8` | multi | 337 | 43.5 | 10 (3.0%) | 105 (31.2%) | 10 (9.5%) |
+| `2dTENijF30c` | undiarized | 236 | 19.6 | 0 (0.0%) | 4 (1.7%) | 0 (0.0%) |
+| `2nt9lR9S6e0` | undiarized | 45 | 3.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `34ky600VTN0` | undiarized | 100 | 8.9 | 1 (1.0%) | 1 (1.0%) | 1 (100.0%) |
+| `3DMZETkPieI` | undiarized | 100 | 7.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `3kxD-vWPIJY` | undiarized | 104 | 8.3 | 0 (0.0%) | 4 (3.8%) | 0 (0.0%) |
+| `3owcMLGx0NQ` | undiarized | 159 | 12.0 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `3so7xdZHKxw` | undiarized | 161 | 14.3 | 1 (0.6%) | 2 (1.2%) | 1 (50.0%) |
+| `43hDutnQigY` | undiarized | 95 | 7.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `48pxVdmkMIE` | multi | 445 | 43.9 | 0 (0.0%) | 42 (9.4%) | 0 (0.0%) |
+| `49AMhhzVJiw` | undiarized | 367 | 28.5 | 4 (1.1%) | 4 (1.1%) | 4 (100.0%) |
+| `49gHWuepxxE` | undiarized | 21 | 1.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `4G8Ov9ZN6Rs` | undiarized | 3608 | 342.5 | 35 (1.0%) | 354 (9.8%) | 31 (8.8%) |
+| `4GLSzuYXh6w` | multi | 467 | 46.4 | 4 (0.9%) | 32 (6.9%) | 1 (3.1%) |
+| `4pG3SJQPAwk` | single | 122 | 11.6 | 0 (0.0%) | 6 (4.9%) | 0 (0.0%) |
+| `4WMusTf6m40` | undiarized | 299 | 23.5 | 1 (0.3%) | 8 (2.7%) | 0 (0.0%) |
+| `56I72m5wDj4` | undiarized | 261 | 21.2 | 0 (0.0%) | 10 (3.8%) | 0 (0.0%) |
+| `5a5O8yQpQu8` | undiarized | 245 | 17.7 | 1 (0.4%) | 1 (0.4%) | 1 (100.0%) |
+| `5d-shXKoRl8` | undiarized | 8 | 0.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `5deI6eLUdlw` | undiarized | 15 | 1.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `5epxvUlBRgs` | undiarized | 2401 | 215.0 | 25 (1.0%) | 173 (7.2%) | 19 (11.0%) |
+| `5oyaHqiKhSU` | undiarized | 159 | 13.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `5PxdpblUd0s` | undiarized | 595 | 56.4 | 1 (0.2%) | 27 (4.5%) | 1 (3.7%) |
+| `5t1vTLU7s40` | multi | 786 | 90.6 | 57 (7.3%) | 134 (17.0%) | 57 (42.5%) |
+| `5wiGIAz07w8` | undiarized | 155 | 11.8 | 0 (0.0%) | 1 (0.6%) | 0 (0.0%) |
+| `5ymw0v7Wz3A` | undiarized | 198 | 14.2 | 1 (0.5%) | 0 (0.0%) | 0 |
+| `69lmLakvDdE` | multi | 1118 | 109.4 | 43 (3.8%) | 106 (9.5%) | 32 (30.2%) |
+| `69mQPj-c77M` | undiarized | 362 | 22.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `6csUPwluBYI` | undiarized | 109 | 10.1 | 3 (2.8%) | 9 (8.3%) | 3 (33.3%) |
+| `6h89MMlbuWM` | undiarized | 70 | 5.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `6Hj56GdFpgs` | undiarized | 38 | 2.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `6IwthvMnIkc` | undiarized | 93 | 6.9 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `6kMkP1YqKW8` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `6TcD-sMgW0Q` | undiarized | 79 | 7.9 | 0 (0.0%) | 2 (2.5%) | 0 (0.0%) |
+| `6uXaO4AjRJA` | undiarized | 176 | 15.4 | 11 (6.2%) | 11 (6.2%) | 11 (100.0%) |
+| `6yQEA18C-XI` | multi | 270 | 26.2 | 0 (0.0%) | 28 (10.4%) | 0 (0.0%) |
+| `6z4ePR7YYa8` | undiarized | 182 | 14.5 | 2 (1.1%) | 2 (1.1%) | 2 (100.0%) |
+| `8-boBsWcr5A` | multi | 614 | 55.0 | 8 (1.3%) | 37 (6.0%) | 4 (10.8%) |
+| `8Aoq6mJeAXI` | multi | 65 | 6.5 | 1 (1.5%) | 4 (6.2%) | 1 (25.0%) |
+| `8bRS9RRWfSs` | undiarized | 67 | 5.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `8n_v1aJmLmc` | undiarized | 73 | 5.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `90GPXUZWscM` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `921e0SXKl2U` | undiarized | 181 | 15.2 | 3 (1.7%) | 3 (1.7%) | 3 (100.0%) |
+| `92AHZdnOGik` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `9GtcbnmldcY` | multi | 59 | 6.4 | 5 (8.5%) | 6 (10.2%) | 5 (83.3%) |
+| `9ihdqQ2lJB4` | single | 51 | 5.2 | 4 (7.8%) | 4 (7.8%) | 3 (75.0%) |
+| `9jgR-Ih_wGs` | undiarized | 101 | 7.9 | 3 (3.0%) | 3 (3.0%) | 3 (100.0%) |
+| `9ODI3wMPZIw` | undiarized | 76 | 5.6 | 1 (1.3%) | 2 (2.6%) | 1 (50.0%) |
+| `9RtywbN--QE` | undiarized | 215 | 17.1 | 4 (1.9%) | 5 (2.3%) | 2 (40.0%) |
+| `9TU0XjJqpOg` | undiarized | 37 | 3.9 | 3 (8.1%) | 2 (5.4%) | 2 (100.0%) |
+| `9V6tWC4CdFQ` | multi | 777 | 67.9 | 10 (1.3%) | 33 (4.2%) | 4 (12.1%) |
+| `9vv6Y5aQ_Is` | undiarized | 246 | 17.8 | 0 (0.0%) | 6 (2.4%) | 0 (0.0%) |
+| `_1f-o0nqpEI` | multi | 1998 | 159.8 | 70 (3.5%) | 109 (5.5%) | 62 (56.9%) |
+| `_9V_Hbe-N1A` | multi | 652 | 59.8 | 10 (1.5%) | 36 (5.5%) | 9 (25.0%) |
+| `_da8WNeZZ4w` | undiarized | 134 | 10.3 | 0 (0.0%) | 2 (1.5%) | 0 (0.0%) |
+| `_F_mlSV0Gxs` | undiarized | 179 | 17.7 | 1 (0.6%) | 5 (2.8%) | 1 (20.0%) |
+| `_f_rtbW_uFM` | undiarized | 27 | 2.5 | 0 (0.0%) | 1 (3.7%) | 0 (0.0%) |
+| `_GYbeYDq-ug` | undiarized | 40 | 3.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `_Rq-6FDxids` | undiarized | 144 | 13.5 | 1 (0.7%) | 12 (8.3%) | 1 (8.3%) |
+| `_S_pcncg2YI` | undiarized | 81 | 8.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `_VjyPShDsjo` | undiarized | 32 | 3.2 | 3 (9.4%) | 3 (9.4%) | 3 (100.0%) |
+| `_zgnSbu5GqE` | single | 117 | 11.9 | 1 (0.9%) | 10 (8.5%) | 0 (0.0%) |
+| `_Zy43YofawY` | undiarized | 1572 | 93.3 | 10 (0.6%) | 17 (1.1%) | 0 (0.0%) |
+| `A0Qin_J_8Bc` | undiarized | 13 | 1.4 | 1 (7.7%) | 1 (7.7%) | 1 (100.0%) |
+| `a1L7k35EHIc` | undiarized | 138 | 11.1 | 1 (0.7%) | 1 (0.7%) | 1 (100.0%) |
+| `A51O6t4M92M` | undiarized | 23 | 1.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `a93pxtoSTcc` | undiarized | 173 | 14.9 | 2 (1.2%) | 7 (4.0%) | 0 (0.0%) |
+| `AaTRHFaaPG8` | multi | 707 | 76.6 | 1 (0.1%) | 113 (16.0%) | 1 (0.9%) |
+| `AAY2ymq5QRs` | undiarized | 114 | 11.5 | 3 (2.6%) | 14 (12.3%) | 3 (21.4%) |
+| `adxNn3Jgpg0` | undiarized | 44 | 5.8 | 2 (4.5%) | 2 (4.5%) | 2 (100.0%) |
+| `AgT7tS8Hudc` | undiarized | 46 | 2.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `AKSSEDgoexY` | undiarized | 63 | 4.9 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `AmNVQQ-YOoE` | undiarized | 220 | 15.7 | 2 (0.9%) | 4 (1.8%) | 1 (25.0%) |
+| `aN5nqkGBQDY` | undiarized | 91 | 7.9 | 1 (1.1%) | 1 (1.1%) | 1 (100.0%) |
+| `ANmTVYkEtLw` | undiarized | 125 | 10.8 | 1 (0.8%) | 5 (4.0%) | 1 (20.0%) |
+| `apbkPwf9xJw` | undiarized | 142 | 13.1 | 4 (2.8%) | 4 (2.8%) | 4 (100.0%) |
+| `aR20FWCCjAs` | multi | 521 | 47.8 | 6 (1.2%) | 29 (5.6%) | 2 (6.9%) |
+| `arn_3WzCJQ8` | undiarized | 100 | 8.7 | 1 (1.0%) | 1 (1.0%) | 1 (100.0%) |
+| `at6aeXHF1gg` | undiarized | 104 | 9.7 | 2 (1.9%) | 2 (1.9%) | 2 (100.0%) |
+| `AUF15I3sy6s` | undiarized | 101 | 8.2 | 0 (0.0%) | 1 (1.0%) | 0 (0.0%) |
+| `AvgCkHrcj90` | undiarized | 112 | 8.4 | 0 (0.0%) | 4 (3.6%) | 0 (0.0%) |
+| `AxMzEQwPP5M` | multi | 25 | 1.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `AxopC4yW4uY` | undiarized | 96 | 8.3 | 1 (1.0%) | 0 (0.0%) | 0 |
+| `b29ExPgFNpI` | undiarized | 119 | 8.8 | 12 (10.1%) | 12 (10.1%) | 12 (100.0%) |
+| `B7_RcXqOOWM` | undiarized | 30 | 2.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `ba4Tc_OUpNg` | undiarized | 71 | 5.9 | 5 (7.0%) | 5 (7.0%) | 5 (100.0%) |
+| `BAT4P-Tkc7U` | undiarized | 142 | 8.3 | 0 (0.0%) | 4 (2.8%) | 0 (0.0%) |
+| `bc6uFV9CJGg` | multi | 481 | 49.2 | 3 (0.6%) | 46 (9.6%) | 2 (4.3%) |
+| `Bd4CQIjGVpc` | undiarized | 114 | 7.1 | 3 (2.6%) | 3 (2.6%) | 3 (100.0%) |
+| `BF9Z5NglvdE` | undiarized | 89 | 7.9 | 0 (0.0%) | 5 (5.6%) | 0 (0.0%) |
+| `bHkUurqEX10` | undiarized | 41 | 2.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `bIEivGo2Ybw` | undiarized | 3469 | 297.3 | 5 (0.1%) | 246 (7.1%) | 4 (1.6%) |
+| `Bkwa6d1YzVw` | undiarized | 108 | 9.8 | 2 (1.9%) | 13 (12.0%) | 2 (15.4%) |
+| `bnFHLkkgl3o` | undiarized | 138 | 11.7 | 13 (9.4%) | 13 (9.4%) | 13 (100.0%) |
+| `BNZtUB7yhX4` | undiarized | 72 | 6.1 | 1 (1.4%) | 1 (1.4%) | 1 (100.0%) |
+| `bp7REZBV4P4` | undiarized | 106 | 9.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `bPaDuGiSHFg` | undiarized | 180 | 14.2 | 1 (0.6%) | 9 (5.0%) | 0 (0.0%) |
+| `BPNr_txi6TU` | undiarized | 279 | 23.3 | 1 (0.4%) | 10 (3.6%) | 0 (0.0%) |
+| `BqAEE4VIfQU` | undiarized | 95 | 7.5 | 5 (5.3%) | 3 (3.2%) | 3 (100.0%) |
+| `bRFLE9qi3t8` | undiarized | 123 | 12.5 | 2 (1.6%) | 6 (4.9%) | 2 (33.3%) |
+| `BtexfEcmdts` | undiarized | 220 | 18.2 | 1 (0.5%) | 9 (4.1%) | 0 (0.0%) |
+| `bVXiNb9RyyI` | undiarized | 21 | 1.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `BwAV0L9wuUQ` | undiarized | 2874 | 264.2 | 10 (0.3%) | 190 (6.6%) | 8 (4.2%) |
+| `C8Cuwq1eqDw` | undiarized | 156 | 12.0 | 0 (0.0%) | 3 (1.9%) | 0 (0.0%) |
+| `cDdGGthGA6M` | undiarized | 26 | 2.3 | 1 (3.8%) | 1 (3.8%) | 1 (100.0%) |
+| `cdiD-9MMpb0` | multi | 820 | 63.7 | 4 (0.5%) | 28 (3.4%) | 0 (0.0%) |
+| `CfGBh06x7rI` | undiarized | 96 | 6.6 | 1 (1.0%) | 1 (1.0%) | 1 (100.0%) |
+| `ChNLgVLm5xg` | undiarized | 163 | 11.5 | 1 (0.6%) | 1 (0.6%) | 1 (100.0%) |
+| `CHYxjpYep_M` | undiarized | 232 | 22.8 | 0 (0.0%) | 4 (1.7%) | 0 (0.0%) |
+| `cJQQizjl7eo` | undiarized | 22 | 1.4 | 1 (4.5%) | 1 (4.5%) | 1 (100.0%) |
+| `cJWKuvZftPI` | undiarized | 88 | 10.0 | 5 (5.7%) | 6 (6.8%) | 5 (83.3%) |
+| `CkozJ6YOhKU` | undiarized | 226 | 15.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `CMFjgWQCGC8` | undiarized | 222 | 21.0 | 2 (0.9%) | 7 (3.2%) | 2 (28.6%) |
+| `COJAZQM1aeQ` | undiarized | 21 | 1.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `cpJ0I_HX8W8` | undiarized | 12 | 1.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `ctsHqR2vtWQ` | undiarized | 654 | 52.9 | 22 (3.4%) | 56 (8.6%) | 16 (28.6%) |
+| `D2yH_UNiGqE` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `db7vp5860tU` | undiarized | 183 | 8.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `dDCC70W9vr0` | undiarized | 189 | 16.1 | 2 (1.1%) | 2 (1.1%) | 2 (100.0%) |
+| `DeiYgv35VCo` | undiarized | 14 | 1.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `dJt5HgVmB6g` | undiarized | 677 | 34.8 | 2 (0.3%) | 5 (0.7%) | 0 (0.0%) |
+| `djwPvJG602E` | undiarized | 403 | 33.6 | 0 (0.0%) | 9 (2.2%) | 0 (0.0%) |
+| `dkITChVXii0` | multi | 357 | 23.0 | 2 (0.6%) | 1 (0.3%) | 0 (0.0%) |
+| `DMJ7i4nuMVA` | undiarized | 140 | 12.4 | 1 (0.7%) | 1 (0.7%) | 1 (100.0%) |
+| `Dn8fCuaL-RA` | undiarized | 84 | 7.4 | 0 (0.0%) | 4 (4.8%) | 0 (0.0%) |
+| `dNrTrx42DGQ` | multi | 497 | 31.0 | 8 (1.6%) | 10 (2.0%) | 2 (20.0%) |
+| `DO9GI4gxUOw` | undiarized | 247 | 24.4 | 1 (0.4%) | 20 (8.1%) | 0 (0.0%) |
+| `dORGO8kTc4U` | undiarized | 2433 | 198.9 | 9 (0.4%) | 165 (6.8%) | 7 (4.2%) |
+| `dPmAUNjpmNM` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `DPZ4eB0kT1Y` | undiarized | 79 | 6.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `dy111JFU6hY` | single | 45 | 6.7 | 1 (2.2%) | 10 (22.2%) | 1 (10.0%) |
+| `e-hTTVr_pDI` | undiarized | 125 | 8.6 | 0 (0.0%) | 6 (4.8%) | 0 (0.0%) |
+| `E4PHFnvMzFc` | multi | 2168 | 182.0 | 13 (0.6%) | 71 (3.3%) | 1 (1.4%) |
+| `easvMCCBFkQ` | undiarized | 147 | 13.2 | 2 (1.4%) | 2 (1.4%) | 2 (100.0%) |
+| `EE1R8FYUJm0` | multi | 392 | 49.2 | 2 (0.5%) | 109 (27.8%) | 2 (1.8%) |
+| `EGiY_Q5mu64` | undiarized | 2204 | 185.4 | 29 (1.3%) | 167 (7.6%) | 27 (16.2%) |
+| `EGV79NQS7O0` | single | 21 | 1.0 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `EkPfhzIbp2g` | undiarized | 114 | 9.6 | 0 (0.0%) | 1 (0.9%) | 0 (0.0%) |
+| `eLUR4UXDR3M` | undiarized | 20 | 1.7 | 0 (0.0%) | 2 (10.0%) | 0 (0.0%) |
+| `en0GuyhieQk` | undiarized | 17 | 1.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `ena8YlxHK5A` | undiarized | 107 | 11.3 | 0 (0.0%) | 5 (4.7%) | 0 (0.0%) |
+| `eog15BLdmh4` | multi | 59 | 4.6 | 2 (3.4%) | 4 (6.8%) | 1 (25.0%) |
+| `eP6Mti85HeQ` | undiarized | 66 | 5.0 | 0 (0.0%) | 5 (7.6%) | 0 (0.0%) |
+| `EP75gPFlJdk` | undiarized | 96 | 9.9 | 8 (8.3%) | 8 (8.3%) | 8 (100.0%) |
+| `EqmOsEK5DCg` | undiarized | 24 | 2.0 | 0 (0.0%) | 2 (8.3%) | 0 (0.0%) |
+| `ERg0j1fSyJE` | undiarized | 212 | 22.0 | 2 (0.9%) | 9 (4.2%) | 2 (22.2%) |
+| `ERpNuLzKmJY` | undiarized | 64 | 7.2 | 3 (4.7%) | 4 (6.2%) | 2 (50.0%) |
+| `eRVRioN4GwA` | undiarized | 210 | 18.9 | 1 (0.5%) | 1 (0.5%) | 1 (100.0%) |
+| `EuOg5f_Egns` | single | 53 | 4.2 | 1 (1.9%) | 0 (0.0%) | 0 |
+| `EV7WhVT270Q` | multi | 1494 | 140.5 | 23 (1.5%) | 108 (7.2%) | 16 (14.8%) |
+| `EwJFSZE2kws` | undiarized | 46 | 3.7 | 2 (4.3%) | 2 (4.3%) | 2 (100.0%) |
+| `eZ5VpPJjddA` | undiarized | 101 | 8.7 | 0 (0.0%) | 3 (3.0%) | 0 (0.0%) |
+| `f-D4266zN_U` | multi | 188 | 22.8 | 1 (0.5%) | 22 (11.7%) | 0 (0.0%) |
+| `F3v4lJGj2nI` | undiarized | 160 | 12.4 | 0 (0.0%) | 4 (2.5%) | 0 (0.0%) |
+| `F4yn-rPqCiQ` | undiarized | 253 | 22.6 | 0 (0.0%) | 9 (3.6%) | 0 (0.0%) |
+| `fCUkvL0mbxI` | undiarized | 108 | 10.1 | 8 (7.4%) | 8 (7.4%) | 8 (100.0%) |
+| `feNVBEPXAcE` | undiarized | 71 | 6.8 | 0 (0.0%) | 2 (2.8%) | 0 (0.0%) |
+| `ffnW8UWl0ok` | undiarized | 20 | 1.6 | 1 (5.0%) | 1 (5.0%) | 1 (100.0%) |
+| `FfrrigefdiY` | undiarized | 27 | 2.4 | 0 (0.0%) | 1 (3.7%) | 0 (0.0%) |
+| `FGCP2F_7rQk` | multi | 383 | 22.7 | 10 (2.6%) | 13 (3.4%) | 8 (61.5%) |
+| `fGEqxHurxZM` | undiarized | 279 | 18.7 | 0 (0.0%) | 1 (0.4%) | 0 (0.0%) |
+| `fkB3tK6zZSo` | undiarized | 154 | 11.8 | 0 (0.0%) | 9 (5.8%) | 0 (0.0%) |
+| `Fmg0jikmvi0` | undiarized | 112 | 13.3 | 3 (2.7%) | 2 (1.8%) | 2 (100.0%) |
+| `FonM27L5ssA` | undiarized | 326 | 33.8 | 11 (3.4%) | 18 (5.5%) | 10 (55.6%) |
+| `Fp-4GmRpnDI` | undiarized | 375 | 27.4 | 5 (1.3%) | 4 (1.1%) | 4 (100.0%) |
+| `FV3079hBPnU` | undiarized | 1573 | 127.6 | 1 (0.1%) | 63 (4.0%) | 1 (1.6%) |
+| `fV8rxPt-QeU` | undiarized | 210 | 16.3 | 3 (1.4%) | 0 (0.0%) | 0 |
+| `FwcXultcBl4` | undiarized | 87 | 7.9 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `fwFYPgLVBAk` | undiarized | 182 | 15.5 | 8 (4.4%) | 8 (4.4%) | 8 (100.0%) |
+| `FXjf9OQGAlY` | undiarized | 81 | 7.8 | 0 (0.0%) | 5 (6.2%) | 0 (0.0%) |
+| `Fxq1Iqh8xpA` | undiarized | 62 | 7.8 | 1 (1.6%) | 5 (8.1%) | 1 (20.0%) |
+| `FzLIWW3eDlQ` | undiarized | 54 | 3.7 | 0 (0.0%) | 1 (1.9%) | 0 (0.0%) |
+| `g-geVoA8Xr4` | undiarized | 204 | 17.7 | 1 (0.5%) | 15 (7.4%) | 1 (6.7%) |
+| `g12XptqbrVU` | undiarized | 2650 | 254.4 | 149 (5.6%) | 329 (12.4%) | 135 (41.0%) |
+| `G3TZpA0Mi_A` | undiarized | 23 | 2.3 | 1 (4.3%) | 1 (4.3%) | 1 (100.0%) |
+| `GAX_G2Sv5Ec` | undiarized | 219 | 9.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `gC0XyX229jI` | undiarized | 75 | 5.1 | 0 (0.0%) | 2 (2.7%) | 0 (0.0%) |
+| `gCzOhZ_LUps` | undiarized | 108 | 10.3 | 0 (0.0%) | 5 (4.6%) | 0 (0.0%) |
+| `gdJfUqrEUe8` | undiarized | 37 | 2.9 | 3 (8.1%) | 1 (2.7%) | 1 (100.0%) |
+| `GDN3mPqJdvo` | undiarized | 3171 | 278.3 | 121 (3.8%) | 275 (8.7%) | 86 (31.3%) |
+| `GfeQozIm0r8` | undiarized | 35 | 2.4 | 0 (0.0%) | 2 (5.7%) | 0 (0.0%) |
+| `gfgeHXk6BJY` | undiarized | 67 | 6.5 | 0 (0.0%) | 2 (3.0%) | 0 (0.0%) |
+| `Gfr50f6ZBvo` | multi | 685 | 69.1 | 1 (0.1%) | 62 (9.1%) | 1 (1.6%) |
+| `ghg9q7ptPtg` | multi | 32 | 2.5 | 1 (3.1%) | 1 (3.1%) | 1 (100.0%) |
+| `ghYilg9cq-I` | undiarized | 46 | 4.8 | 0 (0.0%) | 3 (6.5%) | 0 (0.0%) |
+| `giWGOtAPWHk` | undiarized | 136 | 11.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `gRGtk8oF9hI` | undiarized | 155 | 13.4 | 2 (1.3%) | 2 (1.3%) | 2 (100.0%) |
+| `gU-mkuMU428` | multi | 253 | 29.1 | 7 (2.8%) | 34 (13.4%) | 4 (11.8%) |
+| `gWw-DsSZVrQ` | undiarized | 108 | 8.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `H0q-n3_Ks9I` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `H5fUvZys0Gs` | undiarized | 100 | 6.8 | 2 (2.0%) | 5 (5.0%) | 1 (20.0%) |
+| `h7PMmsUb5w0` | undiarized | 5000 | 339.7 | 157 (3.1%) | 261 (5.2%) | 55 (21.1%) |
+| `H9AAnV59ddE` | multi | 679 | 58.8 | 32 (4.7%) | 47 (6.9%) | 29 (61.7%) |
+| `hAh2eOtQmiI` | undiarized | 104 | 8.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `hC-TMjeG1EU` | undiarized | 184 | 13.9 | 3 (1.6%) | 2 (1.1%) | 2 (100.0%) |
+| `hcd_qK9tIzg` | single | 155 | 16.7 | 8 (5.2%) | 12 (7.7%) | 8 (66.7%) |
+| `hdi8PmeKlbw` | undiarized | 11 | 1.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `hf27qsQPRLQ` | undiarized | 206 | 21.5 | 0 (0.0%) | 2 (1.0%) | 0 (0.0%) |
+| `hHGshzIXFWY` | undiarized | 84 | 8.5 | 0 (0.0%) | 1 (1.2%) | 0 (0.0%) |
+| `HIYs7Hoq2yQ` | undiarized | 73 | 7.3 | 4 (5.5%) | 4 (5.5%) | 4 (100.0%) |
+| `hjzHusey0_4` | undiarized | 27 | 1.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `hm8NzEd5io0` | multi | 188 | 15.4 | 5 (2.7%) | 12 (6.4%) | 3 (25.0%) |
+| `Hrbq66XqtCo` | multi | 684 | 64.7 | 6 (0.9%) | 57 (8.3%) | 3 (5.3%) |
+| `htL_2T9QdzQ` | undiarized | 133 | 11.9 | 1 (0.8%) | 3 (2.3%) | 1 (33.3%) |
+| `htOvH12T7mU` | multi | 964 | 92.0 | 0 (0.0%) | 79 (8.2%) | 0 (0.0%) |
+| `hubQQ3F337A` | undiarized | 61 | 5.6 | 4 (6.6%) | 4 (6.6%) | 4 (100.0%) |
+| `HUjmVLXhNCw` | undiarized | 370 | 45.0 | 1 (0.3%) | 35 (9.5%) | 1 (2.9%) |
+| `HUkBz-cdB-k` | multi | 1262 | 112.7 | 44 (3.5%) | 70 (5.5%) | 41 (58.6%) |
+| `i-o5YbNfmh0` | multi | 28 | 3.1 | 1 (3.6%) | 2 (7.1%) | 1 (50.0%) |
+| `I845O57ZSy4` | multi | 1778 | 183.7 | 28 (1.6%) | 176 (9.9%) | 22 (12.5%) |
+| `i9hOCvBDMMg` | undiarized | 14 | 1.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `ICGS7LlRfpI` | undiarized | 34 | 2.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `idJQMJwHtyM` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `iF5IWjOWcA4` | undiarized | 72 | 5.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `ig1ktjed6Yg` | undiarized | 38 | 2.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `IgKNWCB98Gc` | undiarized | 107 | 7.8 | 2 (1.9%) | 2 (1.9%) | 2 (100.0%) |
+| `IkcK7aeMw5A` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `iKTC0ftxNuY` | undiarized | 232 | 13.5 | 2 (0.9%) | 2 (0.9%) | 2 (100.0%) |
+| `ILPX1oy7gFo` | undiarized | 97 | 8.7 | 4 (4.1%) | 4 (4.1%) | 4 (100.0%) |
+| `IOMCDpzpNaQ` | undiarized | 94 | 9.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `IptkgFOoci0` | undiarized | 203 | 16.0 | 5 (2.5%) | 5 (2.5%) | 5 (100.0%) |
+| `irff-W1A2vo` | undiarized | 124 | 11.6 | 0 (0.0%) | 18 (14.5%) | 0 (0.0%) |
+| `ISz3VuTwQqk` | undiarized | 99 | 8.0 | 0 (0.0%) | 4 (4.0%) | 0 (0.0%) |
+| `iSZ4_1ZMIJc` | undiarized | 208 | 18.1 | 10 (4.8%) | 10 (4.8%) | 10 (100.0%) |
+| `itH_1HnlVsc` | undiarized | 125 | 9.9 | 0 (0.0%) | 2 (1.6%) | 0 (0.0%) |
+| `itkvrQUSJC0` | undiarized | 58 | 5.7 | 8 (13.8%) | 7 (12.1%) | 7 (100.0%) |
+| `IuuKUaZQiSU` | undiarized | 289 | 24.6 | 0 (0.0%) | 1 (0.3%) | 0 (0.0%) |
+| `IVbm2a6lVBo` | undiarized | 68 | 6.3 | 1 (1.5%) | 1 (1.5%) | 1 (100.0%) |
+| `IVhwW1JkULo` | undiarized | 499 | 31.2 | 12 (2.4%) | 5 (1.0%) | 5 (100.0%) |
+| `ix0RlejjMos` | undiarized | 44 | 3.4 | 1 (2.3%) | 1 (2.3%) | 1 (100.0%) |
+| `Ix_dchQ2XAQ` | undiarized | 109 | 8.0 | 1 (0.9%) | 1 (0.9%) | 1 (100.0%) |
+| `j3wT3vOT0DU` | undiarized | 114 | 8.4 | 0 (0.0%) | 6 (5.3%) | 0 (0.0%) |
+| `j5czAPoByVE` | undiarized | 162 | 10.2 | 1 (0.6%) | 1 (0.6%) | 1 (100.0%) |
+| `J6j7DW7oUpU` | undiarized | 125 | 9.2 | 2 (1.6%) | 9 (7.2%) | 2 (22.2%) |
+| `JclnqKZBTUU` | undiarized | 37 | 4.8 | 1 (2.7%) | 7 (18.9%) | 1 (14.3%) |
+| `Je1QUx062ds` | undiarized | 211 | 17.6 | 6 (2.8%) | 6 (2.8%) | 6 (100.0%) |
+| `JfBZ7qUc954` | undiarized | 215 | 14.9 | 2 (0.9%) | 2 (0.9%) | 2 (100.0%) |
+| `Jj-kBHzUohs` | multi | 331 | 32.4 | 1 (0.3%) | 34 (10.3%) | 1 (2.9%) |
+| `jkli3IlZw-4` | undiarized | 53 | 3.9 | 0 (0.0%) | 1 (1.9%) | 0 (0.0%) |
+| `jm8INMCg4VU` | undiarized | 108 | 11.1 | 0 (0.0%) | 11 (10.2%) | 0 (0.0%) |
+| `JMUtQcJE2Pw` | undiarized | 66 | 6.3 | 4 (6.1%) | 4 (6.1%) | 4 (100.0%) |
+| `JMwwm9m3fHk` | undiarized | 103 | 9.3 | 1 (1.0%) | 0 (0.0%) | 0 |
+| `jmz_TH4rNVA` | undiarized | 418 | 27.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `JNEye7DuW8E` | undiarized | 22 | 1.9 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `JnIfHM6_gSc` | undiarized | 123 | 11.2 | 0 (0.0%) | 10 (8.1%) | 0 (0.0%) |
+| `jPgVTBLGZP4` | undiarized | 1701 | 97.2 | 6 (0.4%) | 17 (1.0%) | 4 (23.5%) |
+| `JqHApIc3PfI` | undiarized | 143 | 11.7 | 0 (0.0%) | 1 (0.7%) | 0 (0.0%) |
+| `jqtsWPAPETg` | undiarized | 26 | 2.1 | 1 (3.8%) | 1 (3.8%) | 1 (100.0%) |
+| `jvqFAi7vkBc` | multi | 375 | 34.5 | 17 (4.5%) | 24 (6.4%) | 14 (58.3%) |
+| `jWJLcI7DRDw` | undiarized | 341 | 27.2 | 0 (0.0%) | 3 (0.9%) | 0 (0.0%) |
+| `JySZhgMiU6E` | undiarized | 124 | 8.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `k1zGz55EqfU` | undiarized | 105 | 8.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `kEJYLAhejfs` | single | 92 | 8.7 | 1 (1.1%) | 0 (0.0%) | 0 |
+| `KEK_WcSTiuE` | undiarized | 93 | 6.7 | 2 (2.2%) | 2 (2.2%) | 2 (100.0%) |
+| `KJ38qCwFdy8` | undiarized | 115 | 7.0 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `kkMt4lrJzs8` | undiarized | 77 | 7.3 | 2 (2.6%) | 1 (1.3%) | 1 (100.0%) |
+| `Kle_KzN-q8w` | undiarized | 2305 | 153.1 | 17 (0.7%) | 39 (1.7%) | 3 (7.7%) |
+| `Km6DaNnC-ho` | undiarized | 331 | 22.3 | 3 (0.9%) | 3 (0.9%) | 3 (100.0%) |
+| `kn9vAuwRTKI` | undiarized | 67 | 6.2 | 5 (7.5%) | 5 (7.5%) | 5 (100.0%) |
+| `kpb2Ab8x7Zg` | undiarized | 220 | 15.4 | 0 (0.0%) | 5 (2.3%) | 0 (0.0%) |
+| `krXjSmyLUC0` | undiarized | 2690 | 220.1 | 4 (0.1%) | 232 (8.6%) | 2 (0.9%) |
+| `kuy17LVDESk` | undiarized | 83 | 7.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `kzBz9PFb4G8` | undiarized | 97 | 9.0 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `L0nBN6ME7VQ` | undiarized | 164 | 11.3 | 2 (1.2%) | 2 (1.2%) | 2 (100.0%) |
+| `L_Guz73e6fw` | multi | 411 | 40.0 | 2 (0.5%) | 41 (10.0%) | 1 (2.4%) |
+| `l_ZKlhOhJpg` | undiarized | 207 | 20.4 | 2 (1.0%) | 2 (1.0%) | 2 (100.0%) |
+| `LDLldTZzsXg` | undiarized | 223 | 18.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `Lh6euzByUD0` | undiarized | 61 | 4.7 | 1 (1.6%) | 4 (6.6%) | 1 (25.0%) |
+| `LIKxkSzHqeo` | undiarized | 47 | 3.7 | 0 (0.0%) | 4 (8.5%) | 0 (0.0%) |
+| `liVQ0wn9QSM` | undiarized | 100 | 7.3 | 2 (2.0%) | 2 (2.0%) | 2 (100.0%) |
+| `LjLBHSU_yic` | undiarized | 127 | 11.3 | 4 (3.1%) | 3 (2.4%) | 3 (100.0%) |
+| `LkvKWIk6MoY` | undiarized | 213 | 8.9 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `LltugBg4dtk` | undiarized | 111 | 9.8 | 1 (0.9%) | 1 (0.9%) | 1 (100.0%) |
+| `lMjnjDiN3vE` | undiarized | 298 | 20.0 | 5 (1.7%) | 6 (2.0%) | 4 (66.7%) |
+| `LnKMspNwzmc` | undiarized | 119 | 10.4 | 0 (0.0%) | 7 (5.9%) | 0 (0.0%) |
+| `lpBIbmTPDQc` | undiarized | 103 | 8.8 | 4 (3.9%) | 4 (3.9%) | 4 (100.0%) |
+| `LR9stGLhkSM` | undiarized | 128 | 10.3 | 0 (0.0%) | 7 (5.5%) | 0 (0.0%) |
+| `lwg8fbrs4Xo` | undiarized | 21 | 1.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `lXDDNM5rZQI` | undiarized | 44 | 3.5 | 2 (4.5%) | 2 (4.5%) | 2 (100.0%) |
+| `lXUZvyajciY` | multi | 930 | 66.8 | 1 (0.1%) | 33 (3.5%) | 1 (3.0%) |
+| `m2CDStGTXr8` | undiarized | 316 | 24.5 | 1 (0.3%) | 4 (1.3%) | 0 (0.0%) |
+| `M3FFGkvOvgM` | undiarized | 136 | 18.9 | 1 (0.7%) | 22 (16.2%) | 1 (4.5%) |
+| `m4hs3rDaBpo` | undiarized | 73 | 7.3 | 1 (1.4%) | 1 (1.4%) | 1 (100.0%) |
+| `M7pGx2iozvU` | single | 72 | 6.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `M7wWKo9lNNo` | undiarized | 59 | 4.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `m_CFCyc2Shs` | multi | 1212 | 104.6 | 0 (0.0%) | 46 (3.8%) | 0 (0.0%) |
+| `me3uSQiPl_I` | undiarized | 23 | 1.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `mHEOzCJxgzc` | undiarized | 74 | 6.4 | 0 (0.0%) | 1 (1.4%) | 0 (0.0%) |
+| `MHQLPjFT6JE` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `MI6vwl_ZHN8` | undiarized | 253 | 17.1 | 1 (0.4%) | 0 (0.0%) | 0 |
+| `MJ4d0-Wi1z8` | undiarized | 351 | 26.1 | 1 (0.3%) | 12 (3.4%) | 0 (0.0%) |
+| `ml-5OGZC7vE` | undiarized | 133 | 12.8 | 0 (0.0%) | 2 (1.5%) | 0 (0.0%) |
+| `mL8U8tIiRRg` | single | 2206 | 191.7 | 19 (0.9%) | 52 (2.4%) | 17 (32.7%) |
+| `MnF2Fq_VnzA` | undiarized | 65 | 5.1 | 1 (1.5%) | 1 (1.5%) | 0 (0.0%) |
+| `MQt0exToUEY` | undiarized | 123 | 9.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `Ms1vvo45Wi8` | undiarized | 171 | 14.3 | 4 (2.3%) | 5 (2.9%) | 4 (80.0%) |
+| `myP8UjAM1pk` | multi | 753 | 75.8 | 0 (0.0%) | 81 (10.8%) | 0 (0.0%) |
+| `mZ_o4Er00tA` | undiarized | 85 | 8.4 | 0 (0.0%) | 6 (7.1%) | 0 (0.0%) |
+| `mZmzQuaNRxs` | undiarized | 72 | 4.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `mZPd-kHIP0Y` | undiarized | 54 | 5.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `N-BqaCIS92k` | undiarized | 95 | 6.1 | 1 (1.1%) | 3 (3.2%) | 1 (33.3%) |
+| `n1cd1FhVAWY` | undiarized | 110 | 11.9 | 6 (5.5%) | 6 (5.5%) | 6 (100.0%) |
+| `n1E9IZfvGMA` | multi | 932 | 89.5 | 3 (0.3%) | 73 (7.8%) | 0 (0.0%) |
+| `N6FkmdL0Lg0` | multi | 61 | 4.8 | 3 (4.9%) | 2 (3.3%) | 2 (100.0%) |
+| `n6uhqo8mSJ8` | undiarized | 40 | 3.1 | 0 (0.0%) | 3 (7.5%) | 0 (0.0%) |
+| `n7iT5r0Sl_Y` | undiarized | 182 | 12.3 | 1 (0.5%) | 2 (1.1%) | 1 (50.0%) |
+| `nA0HQGXSSoY` | undiarized | 145 | 11.7 | 2 (1.4%) | 4 (2.8%) | 2 (50.0%) |
+| `NE0aBuQF0HA` | undiarized | 58 | 4.3 | 0 (0.0%) | 3 (5.2%) | 0 (0.0%) |
+| `neavdf1NA38` | undiarized | 1599 | 94.5 | 10 (0.6%) | 38 (2.4%) | 3 (7.9%) |
+| `nfHRMqqO578` | undiarized | 131 | 11.4 | 7 (5.3%) | 7 (5.3%) | 7 (100.0%) |
+| `NgoZ5A17HTY` | multi | 26 | 1.0 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `nhoiguyT1rU` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `NMsl1tB49a4` | undiarized | 54 | 5.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `NNr6gPelJ3E` | multi | 510 | 42.2 | 2 (0.4%) | 12 (2.4%) | 1 (8.3%) |
+| `nPYoQ09q-xw` | undiarized | 44 | 4.2 | 1 (2.3%) | 1 (2.3%) | 1 (100.0%) |
+| `nszvQSS9UHY` | undiarized | 11 | 1.1 | 0 (0.0%) | 2 (18.2%) | 0 (0.0%) |
+| `nTqDhv447GA` | undiarized | 18 | 1.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `NuK13vADiog` | undiarized | 114 | 8.5 | 1 (0.9%) | 0 (0.0%) | 0 |
+| `nXvL_2dHaHU` | undiarized | 119 | 8.9 | 2 (1.7%) | 9 (7.6%) | 2 (22.2%) |
+| `NYFGCESmikA` | multi | 2126 | 179.0 | 12 (0.6%) | 82 (3.9%) | 3 (3.7%) |
+| `nYio7SRwN9Y` | undiarized | 168 | 15.8 | 11 (6.5%) | 11 (6.5%) | 11 (100.0%) |
+| `o4SSoURPODY` | undiarized | 139 | 10.6 | 0 (0.0%) | 2 (1.4%) | 0 (0.0%) |
+| `o6-kQDYrqCI` | undiarized | 22 | 2.0 | 0 (0.0%) | 1 (4.5%) | 0 (0.0%) |
+| `o8Q6iuN3XRk` | undiarized | 158 | 13.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `oaaOwLnuyPU` | undiarized | 156 | 13.5 | 0 (0.0%) | 8 (5.1%) | 0 (0.0%) |
+| `oblqGaOy_qI` | undiarized | 68 | 6.2 | 0 (0.0%) | 4 (5.9%) | 0 (0.0%) |
+| `Obpz44ECV-A` | undiarized | 29 | 2.2 | 2 (6.9%) | 2 (6.9%) | 2 (100.0%) |
+| `oBYPJ9x9Qdc` | undiarized | 169 | 13.7 | 0 (0.0%) | 7 (4.1%) | 0 (0.0%) |
+| `OCa6c445rhU` | undiarized | 5 | 0.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `oewDaISQpw0` | undiarized | 232 | 19.6 | 5 (2.2%) | 5 (2.2%) | 5 (100.0%) |
+| `OfNpwY-680w` | undiarized | 46 | 3.8 | 1 (2.2%) | 2 (4.3%) | 1 (50.0%) |
+| `OFqENgtqRAY` | undiarized | 113 | 9.4 | 1 (0.9%) | 1 (0.9%) | 1 (100.0%) |
+| `oG-H-IfXUqI` | undiarized | 195 | 18.1 | 0 (0.0%) | 4 (2.1%) | 0 (0.0%) |
+| `oh3d80o9fAY` | undiarized | 179 | 7.1 | 3 (1.7%) | 0 (0.0%) | 0 |
+| `omihvjf0A2k` | undiarized | 53 | 4.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `oMXhA-nVEnc` | undiarized | 8 | 0.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `Oo89kOv9pVk` | undiarized | 170 | 15.0 | 6 (3.5%) | 6 (3.5%) | 6 (100.0%) |
+| `oqKzxPMLWxo` | undiarized | 104 | 8.8 | 1 (1.0%) | 1 (1.0%) | 1 (100.0%) |
+| `OtQqwLZlJLQ` | undiarized | 171 | 8.9 | 1 (0.6%) | 1 (0.6%) | 0 (0.0%) |
+| `oU-on7YUtes` | undiarized | 137 | 13.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `oU3H581uCsA` | undiarized | 126 | 9.0 | 3 (2.4%) | 3 (2.4%) | 3 (100.0%) |
+| `ovo-cuEvx2Y` | undiarized | 64 | 4.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `owqH_L5e84g` | undiarized | 38 | 3.0 | 3 (7.9%) | 3 (7.9%) | 3 (100.0%) |
+| `OYbzN8EVf98` | undiarized | 23 | 2.2 | 4 (17.4%) | 4 (17.4%) | 4 (100.0%) |
+| `oZBGAuANX6I` | single | 115 | 10.9 | 3 (2.6%) | 8 (7.0%) | 3 (37.5%) |
+| `P-9aKENx17o` | undiarized | 218 | 13.7 | 0 (0.0%) | 3 (1.4%) | 0 (0.0%) |
+| `P03bQlczlK0` | multi | 226 | 11.7 | 6 (2.7%) | 4 (1.8%) | 2 (50.0%) |
+| `PcbYvD77opA` | undiarized | 258 | 22.7 | 1 (0.4%) | 9 (3.5%) | 1 (11.1%) |
+| `pfc3fShLD5s` | undiarized | 15 | 1.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `phAFroaq17s` | undiarized | 115 | 10.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `phbaxNPJxss` | undiarized | 253 | 19.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `pMoL2URoqhI` | undiarized | 58 | 4.2 | 1 (1.7%) | 1 (1.7%) | 1 (100.0%) |
+| `PPwR7h5SnOE` | undiarized | 46 | 3.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `pQPqhZRUz3U` | undiarized | 131 | 11.3 | 1 (0.8%) | 0 (0.0%) | 0 |
+| `PrSf7IOYu-I` | multi | 391 | 38.3 | 1 (0.3%) | 54 (13.8%) | 0 (0.0%) |
+| `PSDjomv7RxA` | undiarized | 96 | 6.4 | 0 (0.0%) | 5 (5.2%) | 0 (0.0%) |
+| `pTOTZDZArFs` | undiarized | 19 | 1.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `puDiCbrjIzc` | undiarized | 94 | 7.4 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `qdYNYsV9_08` | undiarized | 19 | 1.7 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `qEs7UHZSfrg` | undiarized | 126 | 7.9 | 0 (0.0%) | 2 (1.6%) | 0 (0.0%) |
+| `Qj_tK_mdRcA` | undiarized | 110 | 10.2 | 1 (0.9%) | 1 (0.9%) | 1 (100.0%) |
+| `Qk_O-q_9YIQ` | undiarized | 152 | 13.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `QmPopAPmPcM` | undiarized | 44 | 3.9 | 1 (2.3%) | 6 (13.6%) | 1 (16.7%) |
+| `quDL3JKdml0` | undiarized | 121 | 9.7 | 1 (0.8%) | 1 (0.8%) | 1 (100.0%) |
+| `qwLtuksSpTE` | undiarized | 133 | 12.0 | 2 (1.5%) | 13 (9.8%) | 1 (7.7%) |
+| `Qxb_QapqlvU` | undiarized | 78 | 6.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `qYdcynW94vM` | undiarized | 132 | 11.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `R2At9dr_XDQ` | undiarized | 166 | 15.0 | 1 (0.6%) | 6 (3.6%) | 1 (16.7%) |
+| `RCNywe9PeXI` | undiarized | 167 | 13.1 | 2 (1.2%) | 3 (1.8%) | 2 (66.7%) |
+| `rEvIF0FpioM` | undiarized | 106 | 8.7 | 3 (2.8%) | 3 (2.8%) | 3 (100.0%) |
+| `RFpc_JsMIDU` | undiarized | 150 | 11.1 | 0 (0.0%) | 8 (5.3%) | 0 (0.0%) |
+| `RgXOg5SzkWM` | multi | 34 | 2.8 | 0 (0.0%) | 1 (2.9%) | 0 (0.0%) |
+| `rj26JlAstls` | undiarized | 184 | 13.5 | 6 (3.3%) | 6 (3.3%) | 6 (100.0%) |
+| `rlgSzrPHocE` | undiarized | 85 | 6.9 | 0 (0.0%) | 3 (3.5%) | 0 (0.0%) |
+| `rM_rDBWQTBk` | undiarized | 1892 | 114.3 | 1 (0.1%) | 34 (1.8%) | 0 (0.0%) |
+| `Rmk30Nyhtc4` | single | 208 | 20.3 | 6 (2.9%) | 25 (12.0%) | 3 (12.0%) |
+| `RMZ7Sa83GQc` | single | 90 | 9.4 | 2 (2.2%) | 1 (1.1%) | 0 (0.0%) |
+| `RneCRMTv1ig` | undiarized | 112 | 7.6 | 1 (0.9%) | 1 (0.9%) | 1 (100.0%) |
+| `rNuDkDhadfU` | undiarized | 77 | 7.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `Rt5kRkJM7wM` | undiarized | 67 | 4.9 | 0 (0.0%) | 2 (3.0%) | 0 (0.0%) |
+| `RvZxPgU0sRU` | undiarized | 55 | 4.0 | 1 (1.8%) | 1 (1.8%) | 1 (100.0%) |
+| `rw-INgtAQ9w` | undiarized | 93 | 7.7 | 1 (1.1%) | 3 (3.2%) | 0 (0.0%) |
+| `rWaPSX6v8-4` | undiarized | 32 | 2.0 | 1 (3.1%) | 1 (3.1%) | 1 (100.0%) |
+| `rwvNvCH91kg` | undiarized | 104 | 7.6 | 2 (1.9%) | 3 (2.9%) | 2 (66.7%) |
+| `rYXeQbTuVl0` | multi | 570 | 58.7 | 10 (1.8%) | 55 (9.6%) | 6 (10.9%) |
+| `s4k7yDfYx24` | undiarized | 193 | 15.2 | 3 (1.6%) | 5 (2.6%) | 2 (40.0%) |
+| `s5nkj-L2vAw` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `S5NY1fqisSY` | undiarized | 138 | 12.2 | 7 (5.1%) | 7 (5.1%) | 7 (100.0%) |
+| `s6DIlyJ49RQ` | undiarized | 23 | 2.0 | 0 (0.0%) | 1 (4.3%) | 0 (0.0%) |
+| `SBfZAVzbhCg` | undiarized | 183 | 13.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `sChQCdbLdHE` | undiarized | 99 | 8.6 | 2 (2.0%) | 2 (2.0%) | 2 (100.0%) |
+| `sg5RtXNxs1o` | undiarized | 45 | 2.9 | 0 (0.0%) | 1 (2.2%) | 0 (0.0%) |
+| `Sll06gaCYhY` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `sm_bf6xzQLM` | undiarized | 19 | 1.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `sof3vW4mHTs` | multi | 9 | 0.9 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `sPwG1q4auGg` | undiarized | 23 | 2.2 | 0 (0.0%) | 1 (4.3%) | 0 (0.0%) |
+| `sRd1ZwXoHb4` | undiarized | 129 | 6.6 | 1 (0.8%) | 1 (0.8%) | 1 (100.0%) |
+| `SWPxW1zE-tQ` | undiarized | 268 | 20.1 | 8 (3.0%) | 8 (3.0%) | 8 (100.0%) |
+| `sx4IIQL0x7c` | undiarized | 214 | 18.3 | 0 (0.0%) | 1 (0.5%) | 0 (0.0%) |
+| `sXFxfqGPR-c` | undiarized | 99 | 8.2 | 1 (1.0%) | 1 (1.0%) | 1 (100.0%) |
+| `SyHM5hNPAEo` | multi | 656 | 57.5 | 5 (0.8%) | 58 (8.8%) | 0 (0.0%) |
+| `sZ2jZAMMGk0` | undiarized | 43 | 1.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `T6PhV4Hz0u4` | undiarized | 82 | 6.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `t8RPRP0ckKM` | undiarized | 20 | 1.8 | 3 (15.0%) | 2 (10.0%) | 2 (100.0%) |
+| `tC3IXHiaegw` | undiarized | 1293 | 95.5 | 4 (0.3%) | 33 (2.6%) | 0 (0.0%) |
+| `TcfhrThp1OU` | multi | 519 | 49.4 | 2 (0.4%) | 29 (5.6%) | 1 (3.4%) |
+| `tfg_Ay1FSe4` | undiarized | 228 | 17.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `tFRfxvg0yPM` | undiarized | 90 | 7.3 | 6 (6.7%) | 5 (5.6%) | 5 (100.0%) |
+| `TG3WN426mOI` | undiarized | 147 | 12.0 | 2 (1.4%) | 10 (6.8%) | 2 (20.0%) |
+| `TmbBHwcJ6vg` | undiarized | 60 | 4.6 | 3 (5.0%) | 1 (1.7%) | 0 (0.0%) |
+| `Tn5hyJfC3i8` | undiarized | 38 | 2.9 | 1 (2.6%) | 1 (2.6%) | 1 (100.0%) |
+| `tNZnLkRBYA8` | multi | 2163 | 163.2 | 24 (1.1%) | 106 (4.9%) | 17 (16.0%) |
+| `TpF82Il-kXI` | undiarized | 142 | 13.1 | 1 (0.7%) | 3 (2.1%) | 0 (0.0%) |
+| `tq96qECayJE` | undiarized | 181 | 12.5 | 0 (0.0%) | 4 (2.2%) | 0 (0.0%) |
+| `TyOUIdovl-E` | undiarized | 197 | 15.0 | 0 (0.0%) | 4 (2.0%) | 0 (0.0%) |
+| `u2KH9wYX7TM` | undiarized | 67 | 6.4 | 0 (0.0%) | 3 (4.5%) | 0 (0.0%) |
+| `u3HBJVjpXuw` | single | 125 | 11.2 | 1 (0.8%) | 1 (0.8%) | 1 (100.0%) |
+| `u5mWkfP97dQ` | undiarized | 148 | 12.0 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `U9q-jM3-Phc` | undiarized | 98 | 8.0 | 0 (0.0%) | 1 (1.0%) | 0 (0.0%) |
+| `ub1von_WE_w` | undiarized | 103 | 8.4 | 1 (1.0%) | 10 (9.7%) | 1 (10.0%) |
+| `UC1f9q_Y7wo` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `ugvHCXCOmm4` | multi | 2105 | 197.6 | 24 (1.1%) | 155 (7.4%) | 11 (7.1%) |
+| `UhaXcolcFfM` | undiarized | 72 | 5.3 | 3 (4.2%) | 3 (4.2%) | 3 (100.0%) |
+| `UiTq9Z0Q8ww` | undiarized | 157 | 14.3 | 5 (3.2%) | 12 (7.6%) | 2 (16.7%) |
+| `uJimjSDio_Y` | undiarized | 774 | 34.8 | 0 (0.0%) | 1 (0.1%) | 0 (0.0%) |
+| `ul0WwD1Jjac` | undiarized | 145 | 8.8 | 2 (1.4%) | 0 (0.0%) | 0 |
+| `uNCCS6DjebA` | undiarized | 117 | 10.9 | 1 (0.9%) | 10 (8.5%) | 1 (10.0%) |
+| `US2S-JFT5XE` | undiarized | 95 | 9.5 | 1 (1.1%) | 1 (1.1%) | 1 (100.0%) |
+| `us5K42KeD-E` | undiarized | 206 | 17.4 | 1 (0.5%) | 4 (1.9%) | 0 (0.0%) |
+| `uSICevFOhy4` | undiarized | 320 | 31.5 | 0 (0.0%) | 14 (4.4%) | 0 (0.0%) |
+| `uTxRF5ag27A` | multi | 506 | 56.1 | 5 (1.0%) | 52 (10.3%) | 5 (9.6%) |
+| `UU9jbImVsNY` | single | 210 | 17.9 | 2 (1.0%) | 3 (1.4%) | 1 (33.3%) |
+| `UUAjkIrE7U4` | undiarized | 1 | 0.1 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `UuNPHOJ_V5o` | undiarized | 144 | 12.4 | 2 (1.4%) | 2 (1.4%) | 2 (100.0%) |
+| `UwN-ZKrk4-U` | undiarized | 89 | 8.4 | 2 (2.2%) | 4 (4.5%) | 2 (50.0%) |
+| `UzzWiu-5HiE` | undiarized | 204 | 14.3 | 1 (0.5%) | 6 (2.9%) | 1 (16.7%) |
+| `v0gjI__RyCY` | multi | 443 | 52.5 | 33 (7.4%) | 67 (15.1%) | 31 (46.3%) |
+| `V2k0_bXULhY` | undiarized | 82 | 7.7 | 0 (0.0%) | 5 (6.1%) | 0 (0.0%) |
+| `v2RHAHFHsyc` | undiarized | 60 | 4.4 | 0 (0.0%) | 1 (1.7%) | 0 (0.0%) |
+| `V3uiKM2TXNY` | undiarized | 106 | 7.8 | 4 (3.8%) | 3 (2.8%) | 3 (100.0%) |
+| `V6X_tLCxsZk` | undiarized | 33 | 4.2 | 3 (9.1%) | 5 (15.2%) | 3 (60.0%) |
+| `vagyIcmIGOQ` | multi | 3078 | 250.8 | 73 (2.4%) | 86 (2.8%) | 59 (68.6%) |
+| `vcgr6oXBihs` | undiarized | 322 | 40.7 | 1 (0.3%) | 24 (7.5%) | 0 (0.0%) |
+| `VcVfceTsD0A` | multi | 816 | 88.8 | 9 (1.1%) | 106 (13.0%) | 9 (8.5%) |
+| `Vfai49qhluA` | undiarized | 203 | 15.2 | 3 (1.5%) | 2 (1.0%) | 1 (50.0%) |
+| `VMTOVgSAfdk` | single | 21 | 1.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `VmY9nPrxEY8` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `vQvaxURS1S0` | undiarized | 0 | 0.0 | 0 | 0 | 0 |
+| `vx4PATD81cQ` | multi | 686 | 52.7 | 0 (0.0%) | 22 (3.2%) | 0 (0.0%) |
+| `VyKrUYNbT2M` | undiarized | 38 | 3.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `w49kVuda5tk` | undiarized | 116 | 10.3 | 1 (0.9%) | 1 (0.9%) | 0 (0.0%) |
+| `w58P_TpWgRA` | undiarized | 16 | 1.3 | 0 (0.0%) | 1 (6.2%) | 0 (0.0%) |
+| `wE8bYdOrzbw` | undiarized | 86 | 6.6 | 0 (0.0%) | 1 (1.2%) | 0 (0.0%) |
+| `WFzoiq84AdY` | undiarized | 299 | 26.6 | 1 (0.3%) | 13 (4.3%) | 1 (7.7%) |
+| `WHEoo5z7NXQ` | undiarized | 58 | 5.3 | 2 (3.4%) | 0 (0.0%) | 0 |
+| `wiKIoy5sxLU` | undiarized | 134 | 14.5 | 2 (1.5%) | 3 (2.2%) | 1 (33.3%) |
+| `Wl44OMJBXWw` | undiarized | 64 | 5.8 | 4 (6.2%) | 4 (6.2%) | 4 (100.0%) |
+| `Wl5NJVieiBM` | undiarized | 116 | 7.2 | 1 (0.9%) | 1 (0.9%) | 1 (100.0%) |
+| `WLBsUarvWTw` | multi | 758 | 79.3 | 0 (0.0%) | 75 (9.9%) | 0 (0.0%) |
+| `WLwTlC1R2sY` | undiarized | 108 | 9.6 | 0 (0.0%) | 2 (1.9%) | 0 (0.0%) |
+| `wnwhU7LAJ10` | undiarized | 15 | 1.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `Wo95ob_s_NI` | multi | 373 | 47.0 | 8 (2.1%) | 98 (26.3%) | 5 (5.1%) |
+| `WPCj2sfw7ws` | undiarized | 58 | 5.7 | 0 (0.0%) | 2 (3.4%) | 0 (0.0%) |
+| `WPdaWUnm2ik` | undiarized | 313 | 15.3 | 2 (0.6%) | 2 (0.6%) | 2 (100.0%) |
+| `WpGqsKR26Cw` | undiarized | 38 | 4.2 | 2 (5.3%) | 4 (10.5%) | 2 (50.0%) |
+| `Wr_N6yM4cQE` | undiarized | 118 | 10.0 | 0 (0.0%) | 5 (4.2%) | 0 (0.0%) |
+| `wRbYPf_2X2A` | undiarized | 112 | 16.0 | 0 (0.0%) | 21 (18.8%) | 0 (0.0%) |
+| `WsQfLYvCuEY` | undiarized | 68 | 5.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `Wxlhtubs2FU` | undiarized | 31 | 2.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `x4hLyM_aGhM` | undiarized | 4032 | 353.0 | 12 (0.3%) | 263 (6.5%) | 5 (1.9%) |
+| `X4NRyFM2AR4` | undiarized | 66 | 6.5 | 0 (0.0%) | 4 (6.1%) | 0 (0.0%) |
+| `x4UHVeLk3b4` | undiarized | 181 | 12.0 | 1 (0.6%) | 1 (0.6%) | 1 (100.0%) |
+| `X5kiJIEcBUw` | undiarized | 57 | 5.5 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `xAfdSak2fs8` | multi | 438 | 56.1 | 1 (0.2%) | 84 (19.2%) | 0 (0.0%) |
+| `XAREKtxKFW4` | single | 28 | 3.0 | 0 (0.0%) | 1 (3.6%) | 0 (0.0%) |
+| `xcFBqTyRyNw` | undiarized | 22 | 1.8 | 1 (4.5%) | 1 (4.5%) | 1 (100.0%) |
+| `XCLODgdCmKA` | multi | 849 | 73.7 | 2 (0.2%) | 80 (9.4%) | 0 (0.0%) |
+| `XkvH7z4GxHM` | undiarized | 129 | 9.8 | 1 (0.8%) | 1 (0.8%) | 1 (100.0%) |
+| `xKxiOsXC1m0` | undiarized | 197 | 18.3 | 1 (0.5%) | 15 (7.6%) | 0 (0.0%) |
+| `xlzwI2vXQGs` | undiarized | 88 | 7.9 | 0 (0.0%) | 2 (2.3%) | 0 (0.0%) |
+| `XMY1AijGbz0` | undiarized | 21 | 1.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `xNBCEuxD3gU` | undiarized | 50 | 4.7 | 3 (6.0%) | 3 (6.0%) | 3 (100.0%) |
+| `xnbZ0F-FiXg` | undiarized | 14 | 1.0 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `xOCScMQIxrU` | undiarized | 69 | 6.4 | 0 (0.0%) | 2 (2.9%) | 0 (0.0%) |
+| `xp2HJot6kDw` | undiarized | 88 | 6.2 | 0 (0.0%) | 4 (4.5%) | 0 (0.0%) |
+| `xPhGANCF6Pc` | undiarized | 14 | 1.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `XQIuv34-K_8` | undiarized | 30 | 2.6 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `XttCF9pfxDk` | undiarized | 1494 | 97.9 | 14 (0.9%) | 44 (2.9%) | 5 (11.4%) |
+| `xyQSRy0XsPM` | undiarized | 29 | 1.8 | 1 (3.4%) | 0 (0.0%) | 0 |
+| `Y6IUB5DxGN4` | undiarized | 23 | 1.5 | 1 (4.3%) | 0 (0.0%) | 0 |
+| `y93xVa9lT6M` | undiarized | 2097 | 133.4 | 27 (1.3%) | 25 (1.2%) | 17 (68.0%) |
+| `Y_ZHGak4U-o` | undiarized | 2564 | 214.2 | 12 (0.5%) | 170 (6.6%) | 12 (7.1%) |
+| `YBkvuXpc_wo` | undiarized | 17 | 1.3 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `YDyJYgd442Q` | undiarized | 1167 | 69.5 | 3 (0.3%) | 11 (0.9%) | 1 (9.1%) |
+| `YFjfBk8HI5o` | multi | 981 | 89.6 | 18 (1.8%) | 48 (4.9%) | 9 (18.8%) |
+| `yh1g7fARGjc` | multi | 324 | 34.9 | 0 (0.0%) | 20 (6.2%) | 0 (0.0%) |
+| `YJB1QnEmlTs` | undiarized | 103 | 8.3 | 0 (0.0%) | 3 (2.9%) | 0 (0.0%) |
+| `YMFuQufWWU4` | undiarized | 202 | 16.8 | 0 (0.0%) | 5 (2.5%) | 0 (0.0%) |
+| `YO_A5w_fxRQ` | undiarized | 70 | 6.7 | 0 (0.0%) | 3 (4.3%) | 0 (0.0%) |
+| `YQcGPbyWJYs` | undiarized | 36 | 2.9 | 0 (0.0%) | 2 (5.6%) | 0 (0.0%) |
+| `Yu-0bi0yXhc` | undiarized | 77 | 4.8 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `yu-N6LMybmA` | undiarized | 103 | 7.6 | 2 (1.9%) | 3 (2.9%) | 2 (66.7%) |
+| `yUuFvL1lK4k` | undiarized | 50 | 3.1 | 1 (2.0%) | 0 (0.0%) | 0 |
+| `YVwO9gxqpb0` | undiarized | 91 | 8.0 | 3 (3.3%) | 4 (4.4%) | 0 (0.0%) |
+| `z7cNbsr3b5s` | multi | 191 | 16.4 | 1 (0.5%) | 13 (6.8%) | 1 (7.7%) |
+| `Zdhh63ycoNw` | undiarized | 24 | 2.5 | 0 (0.0%) | 1 (4.2%) | 0 (0.0%) |
+| `ZFA1e5ltai4` | undiarized | 39 | 2.7 | 0 (0.0%) | 3 (7.7%) | 0 (0.0%) |
+| `zG2OqbCzGww` | undiarized | 85 | 6.8 | 0 (0.0%) | 4 (4.7%) | 0 (0.0%) |
+| `Zh2orBVWOXk` | undiarized | 10 | 1.2 | 0 (0.0%) | 0 (0.0%) | 0 |
+| `zMFgitTchcE` | undiarized | 152 | 9.9 | 1 (0.7%) | 2 (1.3%) | 0 (0.0%) |
+| `zO23erGpzOc` | undiarized | 483 | 27.3 | 5 (1.0%) | 3 (0.6%) | 3 (100.0%) |
+| `ZOXuifeDsnI` | undiarized | 17 | 1.3 | 1 (5.9%) | 0 (0.0%) | 0 |
+| `zpTcXky_8yo` | undiarized | 94 | 9.9 | 1 (1.1%) | 4 (4.3%) | 0 (0.0%) |
+| `zQFDUUPXxBU` | undiarized | 127 | 11.4 | 0 (0.0%) | 4 (3.1%) | 0 (0.0%) |
+| `ZSTgk7JT668` | undiarized | 87 | 7.2 | 2 (2.3%) | 1 (1.1%) | 1 (100.0%) |
+| `ZTkvearTewE` | undiarized | 701 | 69.4 | 20 (2.9%) | 16 (2.3%) | 16 (100.0%) |
+
 ## Diarization and multi-speaker
 
 ### Multi-speaker dubbing — closed 2026-10-28 (DECISIONS 2026-10-27, 2026-10-28)
