@@ -94,9 +94,10 @@ def dub_filter_args(src, dst, sr: int, hz: int | None, chain: str = "") -> list[
     to apply. The low-pass runs first and the user chain after it, in one filter graph, then
     the track is resampled back to the rate and channel count assembly wrote it at. With an
     empty chain the argv is the low-pass-only one the pass has always had."""
+    chain = effective_chain(chain)
     filters = [f"lowpass=f={hz}"] if hz else []
-    if effective_chain(chain):
-        filters.append(effective_chain(chain))
+    if chain:
+        filters.append(chain)
     if not filters:
         return None
     # explicit -f wav for the SAME reason soundfile calls need format="WAV" here: both ends are
