@@ -769,9 +769,12 @@ in it. Draining one video at a time serializes that for free; a pool would have 
 queue this project has repeatedly decided not to build yet.
 
 **Three things it may never do, each a silent failure if it did.** It must not read a half-written
-draft as ready — the file arrives through a sub-agent's shell redirect, so readiness is a
-successful JSON PARSE, not `exists()`; a torn read costs one more poll, while trusting it burns
-the video on a build against a truncated draft. It must not consume a `work/STOP` — `check_stop`
+draft as ready — the file arrives through a sub-agent's shell redirect, so readiness is not
+`exists()` and not a successful parse: the draft must COVER every sentence id of the transcript
+and the agent's `translate.done` marker must be no older than it (`drain.draft_ready`), and a
+workdir with no markers whose `translation.json` is there counts as ready
+(`drain.translation_stands`). A torn read costs one more poll, while trusting it burns the video
+on a build against a truncated draft. It must not consume a `work/STOP` — `check_stop`
 consumes at honor time and exactly one (stage, video) pair may observe one, and this scheduler
 reports nothing per video, so it observes and leaves the file. And it must not decide a video is
 finished with: anything it could not drain is reported `pending` and left for the ordinary step-3

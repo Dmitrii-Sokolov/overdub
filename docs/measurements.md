@@ -2532,7 +2532,7 @@ What is left, in order:
 verify_roundtrip as a third consumer, the `timings.json` read-modify-write hazard, and the two
 rules about summing/attributing batch numbers). Read them before touching the sweep.
 
-**What shipped** (git history + DECISIONS 2026-08-06/07 carry the numbers): the instrument
+**What shipped**: the instrument
 (`spans[<stage>]`, `work/runs.jsonl`), the baseline, the concurrent download pre-pass, `separate`
 moved into the translate wave, and `scripts/drain.py` — the per-video trigger, which needed no
 pipeline change at all. All confirmed on real media; the drain measured ×1.40 on the wave+tail
@@ -2612,10 +2612,10 @@ loses to a chunked wave — the 38-chunk chains ran 7296 s and the last join lan
 after the start, so a default drain would have stopped watching with those videos pending. Run
 that day with `--timeout 28800`.
 
-**No single-video form, 2026-11-13:** `drain.py` takes only `--queue`, so a single-URL route-B
-run cannot drain — the skill's "start the drain" step would watch whatever a previous run left
-in `queue.txt`. Single-video runs fall back to the older `--only separate` path (`AxMzEQwPP5M`:
-separate 22 s under a 117 s wave).
+**Single-video form — `--url` since 2026-11-24:** until then `drain.py` took only `--queue`, so on
+2026-11-13 a single-URL route-B run could not drain and fell back to the older `--only separate`
+path (`AxMzEQwPP5M`: separate 22 s under a 117 s wave). `--url <URL>` (OVD-7, 95851f5) drains
+that one video and reads no queue file.
 
 ### Silent dub — closed 2026-10-27 (DECISIONS 2026-10-27)
 
