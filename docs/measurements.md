@@ -2510,10 +2510,8 @@ What is left, in order:
   total has not, because transcribe's wall varies 35× on identical work
   (`transcribe-wall-variance`) and pollutes any total it appears in. That task gates this
   step.
-- **Acceptance — the artifacts must not move.** Never run, and its original phrasing is now
-  broken: it assumed Parakeet was deterministic, and it is not (INBOX 2026-08-07). Re-phrase
-  before running it. Bit-stability has to be established per artifact first — `source_bed.wav`
-  has never been shown to be stable either — or the comparison reads noise as a regression.
+- **Acceptance — the artifacts must not move.** Closed 2026-12-17: measured per artifact and
+  re-phrased in «Tail bit-stability on a frozen transcription, 2026-12-17» below.
 - **Per-video dispatch of the TRANSLATORS** — the trigger's other half, deliberately not
   built. The wave ends on its slowest agent, which starts when ITS transcript exists either way,
   so the win is bounded by the spread of the transcribe phase (151.4 s over 10 videos,
@@ -2588,6 +2586,52 @@ runtime. `kUKrL4-0Ucg` died in the worker with `AcceleratorError: CUDA error: un
 failure` (host_guard right after: 100% util, 9087/12282 MiB, 87 C); the same command on an idle
 GPU later finished in 48 s. The pipeline starts transcribe on a busy card without refusing or
 waiting — `host_guard` gates only `asr_probe.py`. One crash, so neither cause nor rate.
+
+**Tail bit-stability on a frozen transcription, 2026-12-17** (`scripts/tail_stability.py`,
+`work-exp/tail-stability/`, `summary.json` there): `XAREKtxKFW4` (195 s, one speaker),
+`kEJYLAhejfs` (546 s, one speaker), `AxMzEQwPP5M` (258 s, four speakers), `dub_mix = "bed"`.
+Every run started from a fresh copy of `source.mkv`, `sentences.json`, `translation.json`,
+`diar.json` and `timings.json` with no `segments/`, and ran `separate synthesize assemble mux`
+with `--force`; 3 runs, each its own process, so 6 comparisons per artifact against run 1. The
+card was held by a game and four Unity Editors (7834 MiB, `--allow-busy-gpu`); no timing from
+this run is quoted.
+
+| artifact | verdict | max-abs against run 1 |
+|---|---|---|
+| `segments/*.wav` (76 units) | побитово | 0 |
+| `dub_ru.wav` | побитово | 0 |
+| `en.srt`, `ru.srt` | побитово | — |
+| `segments/manifest.json` | побитово, raw bytes too | — |
+| `source_bed.wav` | нестабилен | 0.039–0.177, length and sample rate equal |
+| `_mix_ru.wav` | нестабилен | 0.034–0.129, length and sample rate equal |
+
+- **The bed moves because htdemucs shifts its input at random.** The `demucs.separate` CLI
+  defaults to `--shifts 1`: `apply_model` offsets the input by `random.randint(0, 0.5 s)` and
+  undoes it on the output, unseeded (`demucs/apply.py`). With `--shifts 0`, two processes on
+  `XAREKtxKFW4` wrote byte-identical `no_vocals.wav` (same day). `separate` was not changed:
+  whether the shift earns its randomness is a quality question for the ear. The mix inherits the
+  bed's difference; mux's own determinism over one bed is not measured.
+- **Silero repeated itself to the byte across 3 processes on all 76 units.** The ≤ 5.5e-4
+  difference between processes on `DmgujoZ1mmk` (2026-10-28) did not reproduce on these three
+  videos; three runs do not make Silero deterministic.
+- **Compared form.** The srt files and the manifest carry no wall-clock field. The manifest is
+  compared without the fields of a render attempt — `attempts`, `seed`, `synth_sim` per unit
+  and `n_retried` — and here it matched before that too.
+- **Not measured:** the stitched bed of a video longer than `separate_chunk_sec` (3600 s), the
+  `replace` and `duck` mixes, verify, and everything before the translate seam.
+
+**The acceptance criterion, re-phrased.** "The same queue gives the same artifacts" is checked on
+a frozen transcription — `sentences.json` and `translation.json` copied, transcribe not run,
+since Parakeet does not repeat itself (OVD-86) — by `scripts/tail_stability.py` or the same
+comparison:
+
+- equal sha256: `segments/*.wav`, `dub_ru.wav`, `en.srt`, `ru.srt`, and `segments/manifest.json`
+  without `attempts`, `seed`, `synth_sim` and `n_retried`. A unit wav or `dub_ru.wav` that differs
+  by at most 1e-3 PCM max-abs, with equal length and sample rate, passes as Silero rounding;
+  anything more, or another length, is a regression;
+- `source_bed.wav` and `_mix_ru.wav`: equal length and sample rate only, while `separate` runs
+  htdemucs with a random shift;
+- `output.mkv`: never compared, its RU track is a lossy encode.
 
 ### `drain.py` — `drain-deadline` (OVD-7)
 
