@@ -131,11 +131,18 @@ def pcm_diff(a: Path, b: Path) -> tuple[float | None, str | None]:
             worst = max(worst, float(np.abs(xb - xa).max()))
 
 
+def _missing(ref: Path, got: Path) -> dict | None:
+    """The row of a file that run 1 or this run did not write; None when both are there."""
+    if ref.exists() and got.exists():
+        return None
+    return {"sha256": sha256(got) if got.exists() else None, "same": False,
+            "max_abs": None, "why": "missing in " + ("run 1" if not ref.exists() else "this run")}
+
+
 def compare_audio(ref: Path, got: Path) -> dict:
     """One audio file of a run against run 1's."""
-    if not ref.exists() or not got.exists():
-        return {"sha256": sha256(got) if got.exists() else None, "same": False,
-                "max_abs": None, "why": "missing in " + ("run 1" if not ref.exists() else "this run")}
+    if (row := _missing(ref, got)) is not None:
+        return row
     digest = sha256(got)
     if digest == sha256(ref):
         return {"sha256": digest, "same": True, "max_abs": 0.0, "why": None}
@@ -175,9 +182,8 @@ def compare_segments(ref_dir: Path, got_dir: Path) -> dict:
 
 
 def compare_text(ref: Path, got: Path) -> dict:
-    if not ref.exists() or not got.exists():
-        return {"sha256": sha256(got) if got.exists() else None, "same": False,
-                "max_abs": None, "why": "missing in " + ("run 1" if not ref.exists() else "this run")}
+    if (row := _missing(ref, got)) is not None:
+        return row
     form = compared_bytes(got)
     return {"sha256": hashlib.sha256(form).hexdigest(), "same": compared_bytes(ref) == form,
             "max_abs": None, "why": None}
