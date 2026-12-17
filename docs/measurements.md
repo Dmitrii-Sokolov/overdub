@@ -2786,6 +2786,17 @@ one speaker, 57 sentences; queued from a scratch queue file, `diarize` on, commi
   `detail.download.client` `web_embedded`), printed `[skip]` for transcribe and diarize, and both
   their spans still carry the transcript pass's `run_id`. Both hashes after it are the same as
   above.
+- The rest of route B ran 2026-12-17 on commit `078ce88`: `build_translation.py --respawn`, the
+  `translate-batch` workflow, then `scripts/drain.py --url` (its pipeline call
+  `--only download transcribe diarize translate synthesize verify assemble separate` ran as
+  `2026-12-17T14:05:58.682+00:00#114188`, mux as `2026-12-17T14:08:01.543+00:00#45648`). The
+  download, transcribe and diarize spans are unchanged: download still carries step 1's `run_id`,
+  transcribe and diarize the transcript pass's. Both hashes after the dub shipped are the same as
+  above. `run.json`: `download` 1920x1080 (`ffprobe`), `mux.tracks` dub, `en_srt` and `ru_srt`
+  all `true`, `degraded` `[]`, `needs_triage` `false`.
+
+The promotion keeps its contract on this video: the transcript and the diarization were made
+once, by the transcript pass, and the picture was fetched in full by route B.
 
 ## Triage and reporting
 
