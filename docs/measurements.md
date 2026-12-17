@@ -2796,6 +2796,30 @@ track from 600 s of each export above (`ffmpeg -ss 600 -t 60 -i <export> -map 0:
 `dub_bitrate = "128k"`; aac-fast 192k stays the fallback for an ffmpeg without libopus. Old
 exports keep their AAC track until rebuilt with `--force`.
 
+### EQ and compression on the dub track — `dub-track-polish` (OVD-14)
+
+**Ear A/B, 2026-12-17.** Three chains run through the `dub_filter_chain` pass
+(`assemble.dub_filter_args`) over three finished dubs, each against the same dub without a chain
+(`base`). The dubs are `dub_ru.wav` of `XAREKtxKFW4`, `kEJYLAhejfs` and `AxMzEQwPP5M` from one
+run of the OVD-8 tail-stability series (Silero `eugene`, 48 kHz, `dub_lowpass_hz = 11000` already
+applied, so each branch ran the chain alone). One 30 s excerpt per video, at 153 s, 369 s and
+37 s, picked as the window with the most 100 ms frames above −40 dBFS; the pairs were spliced
+"A then B" in the order comp, eq, speechnorm.
+
+| branch | chain | B − A RMS, dB (3 videos) | full-scale samples, B / A |
+|---|---|---|---|
+| `comp` | `acompressor=threshold=-18dB:ratio=3:attack=5:release=100` | −3.8, −3.5, −4.9 | 0 / 6-14 |
+| `eq` | `equalizer=f=3000:t=q:w=1:g=3` | +0.2, +0.3, +0.1 | 52-127 / 6-14 |
+| `speechnorm` | `speechnorm` | +4.8, +5.1, +4.0 | 0 / 6-14 |
+
+The compressor has no makeup gain and `speechnorm` raises the level, so the excerpts were
+listened to with each B gained to its A's RMS: the verdict is about the processing, not the
+level. The `eq` boost lands on a track that already peaks near −0.7 dBFS and clips; the sample
+counts are over each whole dub.
+
+**Ear verdict** (user, 2026-12-17, level-matched): none of the three is better than `base`.
+`dub_filter_chain` stays `""`.
+
 ### Promotion from the transcript route to route B — `promotion-to-dub` (OVD-10)
 
 What `docs/queue-contract.md` §4 promises a promoted video: transcribe and diarize are not run
