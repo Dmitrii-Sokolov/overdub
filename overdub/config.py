@@ -269,6 +269,12 @@ class Config:
                                      # forces a resynthesis. Auto-skipped when the cutoff is
                                      # not comfortably below Nyquist — a 24 kHz track has
                                      # nothing up there to cut (see assemble.effective_lowpass).
+    dub_filter_chain: str = ""       # an ffmpeg audio filter chain run over the FINISHED dub
+                                     # track right after the low-pass, in the same pass (EQ,
+                                     # compression). Blank = off, the default until a chain
+                                     # passes an ear A/B. Like the low-pass it lands after verify
+                                     # and stays out of synth_key; a change re-assembles. A chain
+                                     # ffmpeg rejects fails assemble, it is never skipped.
     dub_codec: str = "libopus"       # encoder of the RU track in the MKV, one of DUB_CODECS:
                                      # "libopus" runs with `-application audio` in its default
                                      # VBR (1.3-1.4x quicker to encode than aac-fast 192k at
@@ -376,4 +382,7 @@ class Config:
         if not isinstance(cfg.dub_bitrate, str):
             raise ValueError(f"dub_bitrate must be a string such as \"128k\", "
                              f"not {cfg.dub_bitrate!r}")
+        if not isinstance(cfg.dub_filter_chain, str):
+            raise ValueError(f"dub_filter_chain must be an ffmpeg filter string, "
+                             f"not {cfg.dub_filter_chain!r}")
         return cfg

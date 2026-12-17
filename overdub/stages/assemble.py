@@ -80,22 +80,46 @@ def effective_lowpass(hz: int | None, sr: int | None) -> int | None:
     return hz if hz and sr and hz < sr * 0.4 else None
 
 
-def _apply_lowpass(path, sr: int, hz: int) -> None:
-    """One ffmpeg pass over the whole finished track, in place (path is still the .tmp).
+def effective_chain(chain: str | None) -> str:
+    """The user filter chain actually applied to the dub track; "" means none.
+
+    Blank or whitespace-only is off. run() stamps THIS and done() compares against it, and a
+    stamp written before the knob existed reads as "", so an unchanged empty knob never
+    re-assembles an old dub."""
+    return (chain or "").strip()
+
+
+def dub_filter_args(src, dst, sr: int, hz: int | None, chain: str = "") -> list[str] | None:
+    """The ffmpeg argv of the finishing pass over the dub track, or None when there is nothing
+    to apply. The low-pass runs first and the user chain after it, in one filter graph, then
+    the track is resampled back to the rate and channel count assembly wrote it at. With an
+    empty chain the argv is the low-pass-only one the pass has always had."""
+    filters = [f"lowpass=f={hz}"] if hz else []
+    if effective_chain(chain):
+        filters.append(effective_chain(chain))
+    if not filters:
+        return None
+    # explicit -f wav for the SAME reason soundfile calls need format="WAV" here: both ends are
+    # atomic temp paths (…/dub_ru.wav.tmp[.lp]) whose extension names no container.
+    return ["ffmpeg", "-y", "-loglevel", "error", "-f", "wav", "-i", str(src),
+            "-filter:a", ",".join(filters), "-ar", str(sr), "-ac", "1",
+            "-c:a", "pcm_s16le", "-f", "wav", str(dst)]
+
+
+def _apply_lowpass(path, sr: int, hz: int | None, chain: str = "") -> None:
+    """One ffmpeg pass over the whole finished track, in place (path is still the .tmp):
+    the low-pass, then the user filter chain, either of which may be off.
 
     Deliberately NOT folded into the per-unit atempo call: that call only runs for units
     with factor > 1.0, so a per-unit filter would leave every un-sped unit unfiltered and
     put an audible tembre step at those seams. atempo is pitch-preserving, so filtering
-    after it is spectrally equivalent to filtering before."""
+    after it is spectrally equivalent to filtering before. A chain ffmpeg rejects fails the
+    stage here (check=True) rather than shipping the track unprocessed."""
     dst = path.with_suffix(path.suffix + ".lp")
-    # explicit -f wav for the SAME reason soundfile calls need format="WAV" here: both ends are
-    # atomic temp paths (…/dub_ru.wav.tmp[.lp]) whose extension names no container.
-    subprocess.run(
-        ["ffmpeg", "-y", "-loglevel", "error", "-f", "wav", "-i", str(path),
-         "-filter:a", f"lowpass=f={hz}", "-ar", str(sr), "-ac", "1",
-         "-c:a", "pcm_s16le", "-f", "wav", str(dst)],
-        check=True,
-    )
+    args = dub_filter_args(path, dst, sr, hz, chain)
+    if args is None:
+        return
+    subprocess.run(args, check=True)
     os.replace(dst, path)
 
 
@@ -422,14 +446,18 @@ class AssembleStage:
             # a floor change would leave the OLD dub in place and read as "applied". A legacy
             # stamp has neither key — absent reads as None, which differs from any float, so
             # such a workdir re-assembles once. That is correct: it was built speed-up-only.
+            # filter_chain joins for the lowpass reason too, but a stamp without it reads as "",
+            # the value of the shipped empty knob, so an old dub is not rebuilt for it.
             if (stamp.get("synth_key") != man.get("synth_key")
                     or stamp.get("units_key") != man.get("units_key")
                     or stamp.get("atempo_floor") != ctx.cfg.atempo_floor
                     or stamp.get("slot_fill_target") != ctx.cfg.slot_fill_target
                     or stamp.get("lowpass_hz") != effective_lowpass(
-                        ctx.cfg.dub_lowpass_hz, man.get("sample_rate"))):
-                print("       [info] assemble: manifest synth/units/fit/lowpass key changed — "
-                      "re-assembling", file=sys.stderr)
+                        ctx.cfg.dub_lowpass_hz, man.get("sample_rate"))
+                    or stamp.get("filter_chain", "") != effective_chain(
+                        ctx.cfg.dub_filter_chain)):
+                print("       [info] assemble: manifest synth/units/fit/lowpass/filter key "
+                      "changed — re-assembling", file=sys.stderr)
                 return False
             # units_key covers text_tts, not text_ru: a manifest re-stamped under another
             # translation is what tells that the subtitles are an older text's. The manifest is
@@ -610,7 +638,11 @@ class AssembleStage:
         dub_tmp = ctx.work.dub_audio.with_suffix(".wav.tmp")
         sf.write(str(dub_tmp), buf, sr, format="WAV", subtype="PCM_16")
         lowpass = effective_lowpass(cfg.dub_lowpass_hz, sr)
-        if lowpass:
+        chain = effective_chain(cfg.dub_filter_chain)
+        # with no chain the pass is called exactly as the low-pass-only pass always was
+        if chain:
+            _apply_lowpass(dub_tmp, sr, lowpass, chain)
+        elif lowpass:
             _apply_lowpass(dub_tmp, sr, lowpass)
         _write_srt(ctx.work.en_srt,
                    [(s["start"], s["end"], s["src_en"]) for s in turn_marked(segs, "src_en")])
@@ -642,6 +674,7 @@ class AssembleStage:
             "fill_median": fill_median,
             "slot_silence_sec": round(slot_silence, 1),
             "lowpass_hz": lowpass,
+            "filter_chain": chain,
         }
         # artifact flips BEFORE the stamp: a crash between them leaves new-dub + old-stamp,
         # which done() treats as mismatch and harmlessly re-assembles. Stamp-first would
@@ -651,6 +684,8 @@ class AssembleStage:
         shutil.rmtree(tmp_dir, ignore_errors=True)
         if lowpass:
             print(f"       lowpass {lowpass} Hz applied to dub_ru.wav")
+        if chain:
+            print(f"       filter chain applied to dub_ru.wav: {chain}")
         fill_txt = f"{fill_median:.2f}" if fill_median is not None else "n/a"
         stretch_txt = f", {n_stretched} stretched, min ×{min_f:.2f}" if n_stretched else ""
         print(f"       dub_ru.wav {total / sr:.1f}s ({n_sped} sped, max ×{max_f:.2f}"
