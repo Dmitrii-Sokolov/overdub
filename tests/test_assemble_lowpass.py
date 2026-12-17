@@ -19,6 +19,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from overdub.config import Config             # noqa: E402
@@ -103,6 +105,17 @@ def test_nothing_to_apply_is_no_pass() -> None:
 
 def test_shipped_chain_is_off() -> None:
     assert effective_chain(Config().dub_filter_chain) == ""
+
+
+def test_config_refuses_a_chain_that_is_not_a_string() -> None:
+    # refused at load, not by an AttributeError in assemble after the GPU stages have run
+    with tempfile.TemporaryDirectory() as td:
+        path = Path(td) / "overdub.toml"
+        path.write_text("dub_filter_chain = 3\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="dub_filter_chain"):
+            Config.load(path)
+        path.write_text(f'dub_filter_chain = "{_COMP}"\n', encoding="utf-8")
+        assert Config.load(path).dub_filter_chain == _COMP
 
 
 # --- the chain in the assemble gate ------------------------------------------------------
