@@ -63,7 +63,8 @@ smaller picture. A probe with no answer on either side skips the check. download
 same refusal (smaller_picture_refusal) in a run that builds any part of the dub, so a rebuild
 stops before the GPU stages, and shipped_unchanged does not skip such a workdir, so every later
 planned run stops there again. A run of transcript stages alone (`--only download transcribe
-diarize`) writes no export, and its download neither refuses nor fetches over the smaller file.
+diarize`) writes no export, and its download does not refuse; without --force it does not fetch
+over the smaller file either.
 
 SUBTITLES ONLY (MuxStage(subs_only=True), the --subs-only run). The container carries the
 original audio and the two subtitle tracks and never a dub: dub_ru.wav, the bed and the manifest

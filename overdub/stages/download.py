@@ -26,7 +26,8 @@ def _smaller_picture_refusal(ctx: Context) -> str | None:
 
     The refusal guards output.mkv, and such a run writes no export: refused, it would fail on
     every start over a file it never touches. Its download takes the smaller source.mkv as
-    done instead of fetching over it, and the next run that builds the dub refuses as before."""
+    done instead of fetching over it (under --force it fetches again, as --force does
+    everywhere), and the next run that builds the dub refuses as before."""
     if ctx.only is not None and not ctx.only & _DUB_STAGES:
         return None
     return smaller_picture_refusal(ctx.work, ctx.url)

@@ -107,7 +107,7 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   (`stages/download.py`, `_DUB_STAGES`; a full run, the `scripts/drain.py` tail too, whose mux
   follows in its own child): a run of transcript stages alone, `--only download transcribe
   diarize`, writes no export, so its download takes the smaller `source.mkv` as done and
-  neither refuses nor fetches again. mux refuses in every run. A probe with no answer on either side, or no
+  neither refuses nor, without `--force`, fetches again. mux refuses in every run. A probe with no answer on either side, or no
   `output.mkv`, skips the check. An audio-only workdir has no `source.mkv` and gets no size; a
   workdir cleaned after mux has none either and keeps its size, read from the sidecar or probed on `output.mkv`, whose video
   stream is a copy of the fetched one. The duration in `run.json` comes from the sidecar, then
