@@ -1,7 +1,7 @@
 export const meta = {
   name: 'translate-batch',
   description: 'Route B / Step 2: fan out one Sonnet translator per video, deterministically',
-  whenToUse: 'The overdub-sonnet-batch skill Step 2. Needs args {ids: [...], root: "D:\\\\code\\\\overdub", refs?: {<id>: {title, channel, description}}} — refs from scripts/build_translation.py --ref.',
+  whenToUse: 'The overdub-sonnet-batch skill Step 2. Needs args {ids: [...], root: "D:\\\\code\\\\overdub", refs: {<id>: {title, channel, description}}} — refs from scripts/build_translation.py --ref, an entry for every id.',
   phases: [
     { title: 'Translate', detail: 'one Sonnet sub-agent per video, all spawned at once' },
   ],
@@ -63,14 +63,25 @@ if (!IDS.length) {
     'Refusing to run: an empty fan-out would report success having translated nothing.')
 }
 
+// Every id needs an entry in refs, {} when its sidecar gave nothing. One with no entry is a
+// reference left out of the call, refused here before any agent runs: the drain beside the wave
+// would ship that video's dub long before a report at the end of the wave could be read.
+const unreferenced = IDS.filter((v) => !Object.prototype.hasOwnProperty.call(REFS, v))
+if (unreferenced.length) {
+  throw new Error(
+    `translate-batch: no entry in args.refs for ${unreferenced.join(', ')}. Pass what ` +
+    'scripts/build_translation.py <workdir> --ref printed for every video, {} entries included. ' +
+    'Refusing to run: these videos would be translated with no reference for names.')
+}
+
 const CONTRACT = ROOT + '\\.claude\\skills\\overdub-sonnet-batch\\references\\translate-contract.md'
 
 // The video reference: title, channel and the opening of the description, from the yt-dlp
 // sidecar. The ASR mishears names ("Alex Friedman Podcast" in a Lex Fridman episode) and the
 // translator used to carry the mishearing into the subtitles and the dub; the page usually spells
 // them right. A workflow script cannot read the sidecar, so the orchestrator passes what
-// scripts/build_translation.py --ref printed, in args.refs keyed by video id. A video with no entry,
-// or with no text in it, gets no block at all and the prompt it had before. The description is
+// scripts/build_translation.py --ref printed, in args.refs keyed by video id. A video whose entry
+// holds no text gets no block at all and the prompt it had before. The description is
 // cut here too, so a caller that pasted a whole description cannot blow the prompt up; the helper
 // cuts at the same length. The same block is built in translate-chunks.js.
 const REF_DESC_CHARS = 600
@@ -253,11 +264,6 @@ to 270k characters, the worst of them 13,547 characters describing nine edited l
 
 log(`fanning out ${IDS.length} translators (all at once)`)
 
-// A call without refs translates by the old prompt and nothing else would say so: a second wave
-// typed without them looks exactly like one typed with them.
-const unreferenced = IDS.filter((id) => !refBlock(REFS[id]))
-if (unreferenced.length) log(`no video reference for ${unreferenced.length}/${IDS.length}: ${unreferenced.join(', ')}`)
-
 // Status is parsed from the FULL answer and only then truncated. The 200-char cap is a log/context
 // guard, not a parse window: on 2026-07-28 one translator prefixed its status with a 190-char
 // verification narrative, which pushed "OK 169/169 anom=12" past the cut — so parsing the truncated
@@ -332,6 +338,6 @@ log(`translated ${done.length}/${IDS.length}` +
 // holds the capped text of the unclear ones only, because that text is all that can say why an
 // agent stopped without a status.
 return {
-  done, failed, incomplete, unclear, dropped, errors, unreferenced,
+  done, failed, incomplete, unclear, dropped, errors,
   total: { translate: IDS.length },
 }

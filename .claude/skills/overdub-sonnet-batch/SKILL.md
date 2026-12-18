@@ -214,15 +214,16 @@ $todo | ForEach-Object { .venv-asr\Scripts\python.exe -X utf8 scripts\build_tran
 
 One JSON line per video, `{"<id>": {"title": …, "channel": …, "description": …}}`: the channel is
 the uploader when the page names no channel, the description has its links removed and is cut at
-a word to 600 characters, and a field with no text is left out. A video with nothing prints `{}`;
-leave it out. Copy the members as they stand into one `refs` object keyed by id — the text is
+a word to 600 characters, and a field with no text is left out. A video with nothing — no
+sidecar, or no text in it — prints `{"<id>": {}}`; keep that entry, it is the video's prompt as
+it was before. Copy every member as it stands into one `refs` object keyed by id — the text is
 typed into the call, so it is orchestrator generation, at most 600 characters of description per
-video plus its title and channel. The workflow cuts a longer description to the same length. A
-video missing from `refs`, or a call without it, gets no reference and the prompt it had before;
-the result lists such videos under `unreferenced` (a log line names them too), and that is the
-only sign a reference was left out. So EVERY call carries `refs` for every video it names: the
-first wave, the second wave below, the chunked path and a re-run of its chunks alike. Keep the
-lines `--ref` printed for the first wave and paste the same members again.
+video plus its title and channel. The workflow cuts a longer description to the same length.
+**Both workflows refuse a call in which a video has no entry in `refs`**, before any agent runs:
+a reference left out of the call is otherwise invisible, and the drain beside the wave would ship
+that video's dub before anyone could notice. So EVERY call carries `refs` for every video it
+names: the first wave, the second wave below, the chunked path and a re-run of its chunks alike.
+Keep the lines `--ref` printed for the first wave and paste the same members again.
 
 ### DO NOT spawn the sub-agents yourself. Run the workflow.
 
@@ -248,13 +249,11 @@ translation contract is no longer pasted into anything either: the sub-agent rea
 per spawn) under a MANDATORY-READ rule, and an agent that cannot read it returns `CONTRACT-MISSING`
 and stops instead of translating to its own taste.
 
-It returns `{done, failed, incomplete, unclear, dropped, errors, unreferenced, total}`, the lists by
-id.
+It returns `{done, failed, incomplete, unclear, dropped, errors, total}`, the lists by id.
 `failed` is a `CONTRACT-MISSING`; `incomplete` is an agent that could not cover every id; `unclear`
 is an answer whose status line did not parse — **not a failure**, and the disk decides; `dropped` is
 an agent with no result at all (it returned nothing, or the runtime lost it). `errors` maps each
-`unclear` id to the first 200 characters of what its agent returned. `unreferenced` lists the ids
-that went out with no video reference (above).
+`unclear` id to the first 200 characters of what its agent returned.
 
 ### Then DRAIN the queue while the wave runs (added 2026-08-06) — replaces the two steps below
 

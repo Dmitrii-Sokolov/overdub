@@ -867,7 +867,9 @@ def test_ref_cli_prints_one_object_keyed_by_the_video() -> None:
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             build_translation.main([str(tmp), "--ref"])
-        assert json.loads(out.getvalue()) == {}
+        # An entry even with nothing in it: the workflow tells a video with no metadata from one
+        # whose reference was left out of the call by the key alone.
+        assert json.loads(out.getvalue()) == {"abc12345678": {}}
         (tmp / "source.info.json").write_text('{"title": "Ünï"}', encoding="utf-8")
         out = io.StringIO()
         with contextlib.redirect_stdout(out):

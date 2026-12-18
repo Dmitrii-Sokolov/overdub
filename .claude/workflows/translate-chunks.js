@@ -1,7 +1,7 @@
 export const meta = {
   name: 'translate-chunks',
   description: 'Route B / Step 2 (long videos): translate one transcript CHUNK per Sonnet sub-agent',
-  whenToUse: 'The overdub-sonnet-batch skill Step 2, when a transcript defeats the per-video translator. Needs args {jobs: [{video, from, to, prev?}], root: "D:\\\\code\\\\overdub", refs?: {<video>: {title, channel, description}}} — refs from scripts/build_translation.py --ref.',
+  whenToUse: 'The overdub-sonnet-batch skill Step 2, when a transcript defeats the per-video translator. Needs args {jobs: [{video, from, to, prev?}], root: "D:\\\\code\\\\overdub", refs: {<video>: {title, channel, description}}} — refs from scripts/build_translation.py --ref, an entry for every video.',
   phases: [
     { title: 'Translate', detail: 'one Sonnet sub-agent per chunk, chained per video' },
   ],
@@ -70,14 +70,25 @@ if (!JOBS.length) {
     'Refusing to run: an empty fan-out would report success having translated nothing.')
 }
 
+// Every video needs an entry in refs, {} when its sidecar gave nothing. One with no entry is a
+// reference left out of the call, refused here before any agent runs: the drain beside the wave
+// would ship that video's dub long before a report at the end of the wave could be read.
+const unreferenced = [...new Set(JOBS.map((j) => j.video))].filter((v) => !Object.prototype.hasOwnProperty.call(REFS, v))
+if (unreferenced.length) {
+  throw new Error(
+    `translate-chunks: no entry in args.refs for ${unreferenced.join(', ')}. Pass what ` +
+    'scripts/build_translation.py <workdir> --ref printed for every video, {} entries included. ' +
+    'Refusing to run: these videos would be translated with no reference for names.')
+}
+
 const CONTRACT = ROOT + '\\.claude\\skills\\overdub-sonnet-batch\\references\\translate-contract.md'
 
 // The video reference: title, channel and the opening of the description, from the yt-dlp
 // sidecar. The ASR mishears names ("Alex Friedman Podcast" in a Lex Fridman episode) and the
 // translator used to carry the mishearing into the subtitles and the dub; the page usually spells
 // them right. A workflow script cannot read the sidecar, so the orchestrator passes what
-// scripts/build_translation.py --ref printed, in args.refs keyed by video id. A video with no entry,
-// or with no text in it, gets no block at all and the prompt it had before. The description is
+// scripts/build_translation.py --ref printed, in args.refs keyed by video id. A video whose entry
+// holds no text gets no block at all and the prompt it had before. The description is
 // cut here too, so a caller that pasted a whole description cannot blow the prompt up; the helper
 // cuts at the same length. The same block is built in translate-batch.js.
 const REF_DESC_CHARS = 600
@@ -300,10 +311,6 @@ for (const chunks of byVideo.values()) chunks.sort((a, b) => a.from - b.from)
 
 log(`${JOBS.length} chunk(s) across ${byVideo.size} video(s) — chunks chained per video, videos in parallel`)
 
-// Named for the same reason as in translate-batch.js: a call without refs is otherwise silent.
-const unreferenced = [...byVideo.keys()].filter((v) => !refBlock(REFS[v]))
-if (unreferenced.length) log(`no video reference for ${unreferenced.length}/${byVideo.size}: ${unreferenced.join(', ')}`)
-
 const waves = await parallel([...byVideo.values()].map((chunks) => async () => {
   const out = []
   for (const j of chunks) {
@@ -351,4 +358,4 @@ log(`translated ${done.length}/${JOBS.length}` +
 // A worklist, not a result. The artifacts on disk are the contract: build_translation.py --join
 // runs after this returns (a workflow script has no filesystem or shell access) and it is what
 // decides whether the video can be dubbed.
-return { done, failed, incomplete, unclear, dropped: [...dropped, ...lost], unreferenced, total: JOBS.length }
+return { done, failed, incomplete, unclear, dropped: [...dropped, ...lost], total: JOBS.length }

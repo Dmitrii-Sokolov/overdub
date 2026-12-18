@@ -831,8 +831,8 @@ def main(argv: list[str] | None = None) -> None:
                         "with.")
     p.add_argument("--ref", action="store_true",
                    help="print the video reference for the translator prompt -- title, channel, "
-                        "the description's opening -- as one JSON line {<id>: {...}}, {} when "
-                        "the sidecar gives none, and stop")
+                        "the description's opening -- as one JSON line {<id>: {...}}, {<id>: {}} "
+                        "when the sidecar gives none, and stop")
     p.add_argument("--allow-incomplete", action="store_true",
                    help=f"build even when {_SHORT_REFUSE_PCT}%% of the lines or more are "
                         f"length_short; bypasses that refusal and no other")
@@ -858,8 +858,7 @@ def main(argv: list[str] | None = None) -> None:
 
     work = WorkDir(args.workdir)
     if args.ref:
-        ref = video_reference(work)
-        print(json.dumps({work.root.name: ref} if ref else {}, ensure_ascii=False))
+        print(json.dumps({work.root.name: video_reference(work)}, ensure_ascii=False))
         return
     if not work.sentences.exists():
         sys.exit(f"[FAIL] {work.sentences} not found -- run transcribe first")
