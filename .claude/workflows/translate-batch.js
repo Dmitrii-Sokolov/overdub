@@ -253,6 +253,11 @@ to 270k characters, the worst of them 13,547 characters describing nine edited l
 
 log(`fanning out ${IDS.length} translators (all at once)`)
 
+// A call without refs translates by the old prompt and nothing else would say so: a second wave
+// typed without them looks exactly like one typed with them.
+const unreferenced = IDS.filter((id) => !refBlock(REFS[id]))
+if (unreferenced.length) log(`no video reference for ${unreferenced.length}/${IDS.length}: ${unreferenced.join(', ')}`)
+
 // Status is parsed from the FULL answer and only then truncated. The 200-char cap is a log/context
 // guard, not a parse window: on 2026-07-28 one translator prefixed its status with a 190-char
 // verification narrative, which pushed "OK 169/169 anom=12" past the cut — so parsing the truncated
@@ -327,6 +332,6 @@ log(`translated ${done.length}/${IDS.length}` +
 // holds the capped text of the unclear ones only, because that text is all that can say why an
 // agent stopped without a status.
 return {
-  done, failed, incomplete, unclear, dropped, errors,
+  done, failed, incomplete, unclear, dropped, errors, unreferenced,
   total: { translate: IDS.length },
 }

@@ -300,6 +300,10 @@ for (const chunks of byVideo.values()) chunks.sort((a, b) => a.from - b.from)
 
 log(`${JOBS.length} chunk(s) across ${byVideo.size} video(s) — chunks chained per video, videos in parallel`)
 
+// Named for the same reason as in translate-batch.js: a call without refs is otherwise silent.
+const unreferenced = [...byVideo.keys()].filter((v) => !refBlock(REFS[v]))
+if (unreferenced.length) log(`no video reference for ${unreferenced.length}/${byVideo.size}: ${unreferenced.join(', ')}`)
+
 const waves = await parallel([...byVideo.values()].map((chunks) => async () => {
   const out = []
   for (const j of chunks) {
@@ -347,4 +351,4 @@ log(`translated ${done.length}/${JOBS.length}` +
 // A worklist, not a result. The artifacts on disk are the contract: build_translation.py --join
 // runs after this returns (a workflow script has no filesystem or shell access) and it is what
 // decides whether the video can be dubbed.
-return { done, failed, incomplete, unclear, dropped: [...dropped, ...lost], total: JOBS.length }
+return { done, failed, incomplete, unclear, dropped: [...dropped, ...lost], unreferenced, total: JOBS.length }

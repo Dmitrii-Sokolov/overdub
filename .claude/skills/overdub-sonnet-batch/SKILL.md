@@ -218,7 +218,11 @@ a word to 600 characters, and a field with no text is left out. A video with not
 leave it out. Copy the members as they stand into one `refs` object keyed by id — the text is
 typed into the call, so it is orchestrator generation, at most 600 characters of description per
 video plus its title and channel. The workflow cuts a longer description to the same length. A
-video missing from `refs`, or a call without it, gets no reference and the prompt it had before.
+video missing from `refs`, or a call without it, gets no reference and the prompt it had before;
+the result lists such videos under `unreferenced` (a log line names them too), and that is the
+only sign a reference was left out. So EVERY call carries `refs` for every video it names: the
+first wave, the second wave below, the chunked path and a re-run of its chunks alike. Keep the
+lines `--ref` printed for the first wave and paste the same members again.
 
 ### DO NOT spawn the sub-agents yourself. Run the workflow.
 
@@ -244,11 +248,13 @@ translation contract is no longer pasted into anything either: the sub-agent rea
 per spawn) under a MANDATORY-READ rule, and an agent that cannot read it returns `CONTRACT-MISSING`
 and stops instead of translating to its own taste.
 
-It returns `{done, failed, incomplete, unclear, dropped, errors, total}`, the lists by id.
+It returns `{done, failed, incomplete, unclear, dropped, errors, unreferenced, total}`, the lists by
+id.
 `failed` is a `CONTRACT-MISSING`; `incomplete` is an agent that could not cover every id; `unclear`
 is an answer whose status line did not parse — **not a failure**, and the disk decides; `dropped` is
 an agent with no result at all (it returned nothing, or the runtime lost it). `errors` maps each
-`unclear` id to the first 200 characters of what its agent returned.
+`unclear` id to the first 200 characters of what its agent returned. `unreferenced` lists the ids
+that went out with no video reference (above).
 
 ### Then DRAIN the queue while the wave runs (added 2026-08-06) — replaces the two steps below
 
@@ -440,8 +446,8 @@ the cross-folder line: a `[warn]` naming every other workdir under `work/` that 
 video's lines or more (lines of 30+ characters, case and spacing aside). It never refuses — the
 video the lines came from shares them just as much — so read both videos against their English.
 
-**Second wave for whatever did not land.** Re-run the workflow with just those ids — the failure is
-per video, so the re-run is too:
+**Second wave for whatever did not land.** Re-run the workflow with just those ids, and `refs`
+for each of them as in the first wave — the failure is per video, so the re-run is too:
 
 ```powershell
 $again = @($todo | Where-Object { -not (Test-Path "work\$_\translation.json") -or
@@ -625,8 +631,9 @@ A `length_short` refusal on this path has already written `translation.draft.jso
 chunks — it is derived, and the next join rewrites it — but no `translation.json`, and
 `translate.pending` stays. The share does not say which chunk is wrong: read the short lines
 against their English, then announce and re-run the chunks that hold them (`--respawn-chunks`
-below), once, as the second wave does for a per-video translator. An echo refusal is the same,
-except that it names every mismatched id: re-run all the chunks that hold them.
+below, the video's `refs` in the call), once, as the second wave does for a per-video translator.
+An echo refusal is the same, except that it names every mismatched id: re-run all the chunks that
+hold them.
 
 **Join each video the moment ITS OWN chain completes — do not wait for the workflow to return**
 (added 2026-08-09). One call covers every chunked video and reports once, at the end, so an
