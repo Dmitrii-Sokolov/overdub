@@ -1484,6 +1484,11 @@ def test_a_transcript_pass_whose_own_fetch_comes_back_smaller_finishes_and_the_r
         cli._run_one(URL, cfg, force=False, only=set(TRANSCRIPT_SIDE))
         assert ctx.work.source_video.exists()              # fetched, and kept
         assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+        # its sidecar says 640x360, and the export it did not touch is 1080p: the report follows
+        # the export, so the video does not go to triage as a 360p fetch
+        run = json.loads((ctx.work.root / "run.json").read_text(encoding="utf-8"))
+        assert (run["download"]["width"], run["download"]["height"]) == (1920, 1080)
+        assert "low_resolution_360p" not in run["degraded"]
 
         with pytest.raises(RuntimeError, match="1920x1080 → 640x360"):
             cli._run_one(URL, cfg, force=False, only=None)
@@ -1644,7 +1649,7 @@ def test_the_size_probe_reads_output_mkv_once_source_mkv_is_gone(monkeypatch) ->
         assert work.source_size() == (854, 480, "ffprobe")
         work.source_video.write_bytes(b"container")
         assert work.source_size() == (854, 480, "ffprobe")
-    assert asked == ["output.mkv", "source.mkv"]
+    assert asked == ["output.mkv", "source.mkv", "output.mkv"]   # the export, beside the fetch
 
 
 def _separate_ctx(td: str, *containers: str) -> Context:

@@ -187,7 +187,13 @@ class WorkDir:
         means no answer and no probe: a size in its sidecar describes a file that is not here.
         The sidecar is believed only when it is the ONE sidecar on disk (info_is_ambiguous): the
         name read first could be a failed attempt's, reporting a resolution that was never
-        downloaded. Then, and when the sidecar names no height, the file itself is probed."""
+        downloaded. Then, and when the sidecar names no height, the file itself is probed.
+
+        A source.mkv beside an output.mkv with a picture of a longer short side is a fetch the
+        export was not built from: mux refuses to put a smaller picture over a larger one, and a
+        transcript pass (`--only download transcribe diarize`) keeps such a fetch without a mux.
+        The size is then output.mkv's, probed, so the report does not mark a 1080p export as the
+        360p fetch beside it. Knowing that costs one probe of output.mkv whenever both are here."""
         def dim(v):
             return v if isinstance(v, int) and not isinstance(v, bool) and v > 0 else None
 
@@ -196,9 +202,17 @@ class WorkDir:
             return None, None, "none"
         side = {} if self.info_is_ambiguous() else (self.info() or {})
         if dim(side.get("height")):
-            return dim(side.get("width")), side["height"], "info_json"
-        probed = probe_video_size(picture)
-        return (*probed, "ffprobe") if probed else (None, None, "none")
+            size = dim(side.get("width")), side["height"], "info_json"
+        else:
+            probed = probe_video_size(picture)
+            size = (*probed, "ffprobe") if probed else (None, None, "none")
+        if picture == self.output or not self.output.exists():
+            return size
+        fetched = [v for v in size[:2] if v is not None]
+        exported = probe_video_size(self.output) if fetched else None
+        if exported is not None and min(exported) > min(fetched):
+            return (*exported, "ffprobe")
+        return size
 
     def source_duration(self) -> float:
         """The video's duration in seconds per yt-dlp's metadata; 0.0 when unknown."""
