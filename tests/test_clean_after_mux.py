@@ -1439,11 +1439,9 @@ def test_the_way_out_that_fetches_again_deletes_the_sidecar_so_the_report_keeps_
         assert "low_resolution_360p" not in run["degraded"]
 
 
-def _transcript_stages_record(monkeypatch) -> list[str]:
-    ran: list[str] = []
+def _transcript_stages_pass(monkeypatch) -> None:
     for stage in (TranscribeStage, DiarizeStage):
-        monkeypatch.setattr(stage, "run", lambda self, ctx: ran.append(self.name))
-    return ran
+        monkeypatch.setattr(stage, "run", lambda self, ctx: None)
 
 
 def test_a_transcript_pass_over_a_smaller_fetch_neither_refuses_nor_fetches_again(
@@ -1454,7 +1452,7 @@ def test_a_transcript_pass_over_a_smaller_fetch_neither_refuses_nor_fetches_agai
         ctx = _shrunk(td, monkeypatch, cfg)
         calls = _fake_tools(monkeypatch)
         _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
-        _transcript_stages_record(monkeypatch)
+        _transcript_stages_pass(monkeypatch)
         capsys.readouterr()
 
         cli._run_one(URL, cfg, force=False, only=set(TRANSCRIPT_SIDE))
@@ -1481,7 +1479,7 @@ def test_a_transcript_pass_whose_own_fetch_comes_back_smaller_finishes_and_the_r
         ctx, _seen = _cleaned(td, monkeypatch, cfg)
         calls = _fake_tools(monkeypatch)
         _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
-        _transcript_stages_record(monkeypatch)
+        _transcript_stages_pass(monkeypatch)
 
         cli._run_one(URL, cfg, force=False, only=set(TRANSCRIPT_SIDE))
         assert ctx.work.source_video.exists()              # fetched, and kept
@@ -1500,7 +1498,7 @@ def test_a_stage_major_transcript_pass_over_smaller_fetches_prefetches_nothing(m
         works = [_shrunk(td, monkeypatch, cfg, url).work for url in urls]
         calls = _fake_tools(monkeypatch)
         _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
-        _transcript_stages_record(monkeypatch)
+        _transcript_stages_pass(monkeypatch)
         out = io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
             code = cli._run_batch_stage_major(urls, cfg, force=False, only=set(TRANSCRIPT_SIDE),

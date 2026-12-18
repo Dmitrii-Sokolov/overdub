@@ -191,9 +191,9 @@ class Context:
     cfg: Config
     work: WorkDir
     session: Session = field(default_factory=Session)
-    # The --only of the run this video is in, None for every stage. run_pipeline records it, so a
-    # stage whose own rule depends on what else the run does (download's smaller-picture refusal)
-    # can read it; None, the default, is a full run.
+    # The --only of the run this video is in; None, the default, is every stage. run_pipeline
+    # records it for a stage whose own rule depends on what else the run does (download's
+    # smaller-picture refusal).
     only: set[str] | None = None
 
 
