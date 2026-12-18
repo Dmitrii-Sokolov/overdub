@@ -101,11 +101,10 @@ Argument: a digest file under `digests/`, or anything the `digest` skill takes.
   assessment date moves to the day of the rewrite only when the whole digest was checked
   again on that day: the same pass a new digest gets (section «ПРОВЕРКА НА ДАТУ ОЦЕНКИ» of the
   digest skill's `prompt.md`), over every checkable claim, not only over the check lines
-  already written. An older digest's «(устарело)» and «(не сбылось)» marks count as check
-  lines: within the pass's limits each check line and each mark is checked again and either
-  rewritten as a check line of that day by the prompt's rules or removed, never carried to
-  the new day unchecked. A pass whose limits did not reach every line and mark is not a
-  full one. A digest that had no check line and gets one added caveat keeps its header's
+  already written, with no cap on the number of claims a text or a report gets. An older
+  digest's «(устарело)» and «(не сбылось)» marks count as check lines: each check line and
+  each mark is checked again and either rewritten as a check line of that day by the
+  prompt's rules or removed, never carried to the new day unchecked. A digest that had no check line and gets one added caveat keeps its header's
   date: its other claims were not checked that day. After a full pass every check line
   carries that day, or the rechecked claims would be voiced as checked earlier. Otherwise the
   header's date and the older lines' and marks' dates stay as they were and the new line
