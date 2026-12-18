@@ -78,7 +78,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT))
 
 import host_guard  # noqa: E402
-from overdub.parakeet import STOP_WORDS, title_words  # noqa: E402,F401 — the pipeline's own rule
+from overdub.parakeet import title_words  # noqa: E402 — the pipeline's own rule
 
 FIXED_PHRASES = ["Claude", "Claude Code", "Anthropic"]
 CANDIDATES = ("cloud", "clawd", "claud")

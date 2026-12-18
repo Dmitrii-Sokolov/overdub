@@ -413,8 +413,8 @@ class _FakeNemo:
 
     def transcribe(self, clips, **kw):
         tree = self.cfg.decoding.greedy.get("boosting_tree")
-        self.seen.append((list(tree["key_phrases_list"]), self.cfg.decoding.greedy.boosting_tree_alpha)
-                         if tree else None)
+        alpha = self.cfg.decoding.greedy.get("boosting_tree_alpha")
+        self.seen.append((list(tree["key_phrases_list"]), alpha) if tree else None)
         return [_Hypothesis(self.words)]
 
 
