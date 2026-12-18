@@ -40,9 +40,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--config", type=Path, default=Path("overdub.toml"), help="TOML config path")
     p.add_argument("--force", action="store_true",
                    help="re-run stages even if artifacts exist. Without --only, a video that has "
-                        "its translation.json reruns the dub alone (download synthesize verify "
-                        "assemble separate mux) and keeps its transcript and translation; delete "
-                        "translation.json first for a full redo")
+                        f"its translation.json reruns the dub alone ({' '.join(REBUILD_STAGES)}) "
+                        "and keeps its transcript and translation; delete translation.json first "
+                        "for a full redo")
     p.add_argument("--only", nargs="+", metavar="STAGE", help="run only these stages")
     p.add_argument("--video-major", action="store_true",
                    help="batch only: run each video through every stage before the next "

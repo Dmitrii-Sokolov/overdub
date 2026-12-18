@@ -10,8 +10,8 @@ The failure classes this pins:
     and deletes diar.json, and the forced translate then raises over the translation.json it was
     never meant to replace: the workdir is left with a new transcript beside the old translation.
   A RULE APPLIED BATCH-WIDE — in a batch each video is judged on its own translation.json.
-  A RULE THAT LEAKS — a video with no translation, an explicit --only, the transcript pass, the
-    subtitle-only run and the translate.pending hold all behave as before.
+  A RULE THAT LEAKS — a video with no translation, an explicit --only, the subtitle-only run and
+    the translate.pending hold all behave as before.
 """
 
 from __future__ import annotations
@@ -235,6 +235,25 @@ def test_force_with_only_runs_the_stages_it_names_on_a_translated_video() -> Non
     assert code is None, out
     assert _ran(trace, VIDS[0]) == ["transcribe"]
     assert FULL_REDO not in out
+
+
+def test_a_forced_subs_only_run_on_a_translated_video_keeps_its_own_list(monkeypatch) -> None:
+    calls = []
+    monkeypatch.setattr(cli, "run_pipeline",
+                        lambda ctx, stages, *, force, only: calls.append((stages, force, only)))
+    monkeypatch.setattr(cli, "_rollup_and_print", lambda work, cfg: None)
+    monkeypatch.setattr(cli, "_export_output", lambda ctx: "out.mkv")
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d)
+        _translated(tmp, URL)
+        cfg = cli.Config.load(_cfg_file(tmp))
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            cli._run_one(URL, cfg, force=True, only=None, subs_only=True)
+    (stages, force, only), = calls
+    assert [st.name for st in stages] == ["translate", "assemble", "mux"]
+    assert force is False and only is None and stages[2].force is True
+    assert FULL_REDO not in buf.getvalue()
 
 
 def test_the_translate_pending_hold_still_holds_a_forced_translated_video() -> None:
