@@ -135,6 +135,15 @@ from overdub.workdir import WorkDir, unsettled           # noqa: E402
 # hand into chunks of 8 000-11 000 characters, 12 chunks of 12 (owner decision 2026-12-08).
 DEFAULT_CHUNK_CHARS = 10_000
 
+# The video reference (--ref): how much of the uploader's description reaches the translator,
+# links removed first. The orchestrator types the reference into the workflow call, so every
+# character is generation it pays per video. 600 covers the opening paragraph that introduces
+# the host and the guests on the podcast channels read on 2026-12-18 (eight Lex Fridman episodes:
+# the names stand in its first sentence); over the 1015 sidecars in work/ that day the median
+# description was 924 characters and the longest 4959.
+REF_DESC_CHARS = 600
+_URL = re.compile(r"https?://\S+")
+
 # Closed source-anomaly vocabulary. Mirrored in runreport._SOURCE_KINDS, which adds
 # the "unknown" bucket this file clamps into -- keep the two in sync, one is the writer and the
 # other the reader. See references/translate-contract.md for what each kind means.
@@ -531,6 +540,28 @@ def announce_respawn(work: WorkDir, chunk_names: list[str] | None = None) -> lis
     return removed
 
 
+def video_reference(work: WorkDir) -> dict[str, str]:
+    """The reference the translator spells names by: the video's title, its channel (the uploader
+    when the sidecar names no channel) and the opening of its description, links removed and cut
+    at a word to REF_DESC_CHARS. Each field is left out when the sidecar gives no text for it, so
+    a video with no sidecar gets {}."""
+    info = work.info() or {}
+
+    def text(key: str) -> str:
+        value = info.get(key)
+        return value.strip() if isinstance(value, str) else ""
+
+    desc = "\n".join(line.rstrip() for line in _URL.sub("", text("description")).splitlines())
+    desc = re.sub(r"\n{3,}", "\n\n", desc).strip()
+    if len(desc) > REF_DESC_CHARS:
+        head = desc[:REF_DESC_CHARS - 1]
+        cut = max(head.rfind(" "), head.rfind("\n"))
+        desc = (head[:cut] if cut > 0 else head).rstrip() + "…"
+    ref = {"title": text("title"), "channel": text("channel") or text("uploader"),
+           "description": desc}
+    return {k: v for k, v in ref.items() if v}
+
+
 def _shared_key(text: str) -> str:
     """A line as the cross-folder check compares it: spacing collapsed, case folded."""
     return " ".join(text.split()).casefold()
@@ -798,6 +829,10 @@ def main(argv: list[str] | None = None) -> None:
                         "call -- and stop: create translate.pending, delete each named chunk's "
                         ".done and translate.done. Needs the --chunk-chars the cut was planned "
                         "with.")
+    p.add_argument("--ref", action="store_true",
+                   help="print the video reference for the translator prompt -- title, channel, "
+                        "the description's opening -- as one JSON line {<id>: {...}}, {} when "
+                        "the sidecar gives none, and stop")
     p.add_argument("--allow-incomplete", action="store_true",
                    help=f"build even when {_SHORT_REFUSE_PCT}%% of the lines or more are "
                         f"length_short; bypasses that refusal and no other")
@@ -806,6 +841,10 @@ def main(argv: list[str] | None = None) -> None:
                         "run of lines; for a draft a human has read against its English. Bypasses "
                         "that refusal and no other")
     args = p.parse_args(argv)
+    if args.ref and (args.respawn or args.respawn_chunks or args.plan or args.join or args.draft
+                     or args.volume):
+        p.error("--ref prints the video reference and builds nothing: it does not combine with "
+                "another mode")
     if args.respawn or args.respawn_chunks:
         # Two spellings on purpose: with one flag taking an optional list, an EMPTY job list would
         # read as the per-video form, leave every chunk marker in place and let the join take the
@@ -818,6 +857,10 @@ def main(argv: list[str] | None = None) -> None:
                     "they do not combine with --plan, --join, --draft or --volume")
 
     work = WorkDir(args.workdir)
+    if args.ref:
+        ref = video_reference(work)
+        print(json.dumps({work.root.name: ref} if ref else {}, ensure_ascii=False))
+        return
     if not work.sentences.exists():
         sys.exit(f"[FAIL] {work.sentences} not found -- run transcribe first")
 

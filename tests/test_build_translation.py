@@ -821,6 +821,60 @@ def test_wave_wall_prefers_chunk_mtimes_over_the_joined_draft() -> None:
     assert _wave(marker_at=10, draft_at=9999, chunks_at=[100, 250, 310]) == 300.0
 
 
+# --- --ref: the video reference the translator spells names by ---------------------------------
+
+def _ref(info: dict | None, name: str = "source.info.json") -> dict:
+    with tempfile.TemporaryDirectory() as d:
+        work = WorkDir(root=Path(d))
+        if info is not None:
+            (work.root / name).write_text(json.dumps(info, ensure_ascii=False), encoding="utf-8")
+        return build_translation.video_reference(work)
+
+
+def test_ref_takes_title_channel_and_description_without_links() -> None:
+    ref = _ref({"title": "Talk | Lex Fridman Podcast #506", "channel": "Lex Fridman",
+                "uploader": "someone else", "duration": 100,
+                "description": "Daniel Kokotajlo is a researcher.\nTranscript: https://x.com/a-b\n"})
+    assert ref == {"title": "Talk | Lex Fridman Podcast #506", "channel": "Lex Fridman",
+                   "description": "Daniel Kokotajlo is a researcher.\nTranscript:"}, ref
+
+
+def test_ref_falls_back_to_the_uploader_and_reads_the_mkv_sidecar() -> None:
+    ref = _ref({"title": "T", "uploader": "Up"}, name="source.mkv.info.json")
+    assert ref == {"title": "T", "channel": "Up"}, ref
+
+
+def test_ref_is_empty_without_a_sidecar_or_its_fields() -> None:
+    assert _ref(None) == {}
+    assert _ref({"title": "  ", "channel": None, "description": 5, "duration": 3}) == {}
+    # A description of links alone leaves nothing to read.
+    assert _ref({"description": "https://a.example/x\n\nhttp://b.example"}) == {}
+
+
+def test_ref_cuts_a_long_description_at_a_word() -> None:
+    cap = build_translation.REF_DESC_CHARS
+    words = ("Guest Name " * (cap // 5)).strip()
+    desc = _ref({"description": words})["description"]
+    assert len(desc) <= cap and desc.endswith("…"), (len(desc), desc[-20:])
+    assert desc[:-1].rstrip().split(" ")[-1] in ("Guest", "Name")
+
+
+def test_ref_cli_prints_one_object_keyed_by_the_video() -> None:
+    with tempfile.TemporaryDirectory() as d:
+        tmp = Path(d) / "abc12345678"
+        tmp.mkdir()
+        (tmp / "sentences.json").write_text("[]", encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            build_translation.main([str(tmp), "--ref"])
+        assert json.loads(out.getvalue()) == {}
+        (tmp / "source.info.json").write_text('{"title": "Ünï"}', encoding="utf-8")
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            build_translation.main([str(tmp), "--ref"])
+        assert json.loads(out.getvalue()) == {"abc12345678": {"title": "Ünï"}}
+        assert len(out.getvalue().strip().splitlines()) == 1
+
 if __name__ == "__main__":
     for name, fn in sorted(globals().items()):
         if name.startswith("test_") and callable(fn):
