@@ -20,7 +20,7 @@ from .pipeline import (Context, RetranslatePending, STOP_NAME, Session, StopRequ
                        run_pipeline)
 from .stages import all_stages, subs_only_stages, transcribe_only_stages
 from .stages.download import _SINGLE_VIDEO_ARGV, _tool_exe
-from .stages.mux import shipped_unchanged
+from .stages.mux import REBUILD_STAGES, shipped_unchanged
 from .transcript_md import write_transcript
 from .workdir import WorkDir, replace_retry, safe_filename, video_id
 
@@ -38,7 +38,11 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--out", type=Path, metavar="PATH",
                    help="--transcribe-file only: where to write the transcript")
     p.add_argument("--config", type=Path, default=Path("overdub.toml"), help="TOML config path")
-    p.add_argument("--force", action="store_true", help="re-run stages even if artifacts exist")
+    p.add_argument("--force", action="store_true",
+                   help="re-run stages even if artifacts exist. Without --only, a video that has "
+                        "its translation.json reruns the dub alone (download synthesize verify "
+                        "assemble separate mux) and keeps its transcript and translation; delete "
+                        "translation.json first for a full redo")
     p.add_argument("--only", nargs="+", metavar="STAGE", help="run only these stages")
     p.add_argument("--video-major", action="store_true",
                    help="batch only: run each video through every stage before the next "
@@ -250,6 +254,26 @@ def _shipped_skip(work: WorkDir, *, force: bool, only: set[str] | None,
     return shipped_unchanged(work)
 
 
+def _bare_force_only(work: WorkDir, *, force: bool, only: set[str] | None,
+                     transcribe_only: bool, subs_only: bool) -> set[str] | None:
+    """The --only this video runs with. A bare --force (no --only, no --transcribe-only, no
+    --subs-only) over a video that has its translation.json narrows to REBUILD_STAGES and says
+    so in one line; every other run keeps the `only` it was given.
+
+    The translation is made at the seam, so a forced run can rebuild the dub from it but cannot
+    make it again: run whole, it would re-decode sentences.json, delete diar.json, and then
+    stop at translate, leaving a new transcript beside the old translation. A full redo from a
+    new decode starts by deleting translation.json, which this rule then no longer sees."""
+    if not force or only is not None or transcribe_only or subs_only:
+        return only
+    if not work.translation.exists():
+        return only
+    print(f"[force] {work.root.name}  {work.translation.name} is on disk: transcript and "
+          f"translation kept, the dub rebuilt (--only {' '.join(REBUILD_STAGES)}); for a full "
+          f"redo from a new decode, delete {work.translation.name} and run with --force again")
+    return set(REBUILD_STAGES)
+
+
 def _stages_for(cfg: Config, *, transcribe_only: bool, subs_only: bool, force: bool):
     """(stages, force to run them with) for one invocation's mode. --subs-only hands its force
     to its own mux and runs the list with force off (subs_only_stages)."""
@@ -289,6 +313,8 @@ def _run_one(url: str, cfg: Config, *, force: bool, only: set[str] | None,
     refusal = _forced_transcript_refusal(work) if transcribe_only and force else None
     if refusal:
         raise ForcedTranscriptRefused(refusal)
+    only = _bare_force_only(work, force=force, only=only, transcribe_only=transcribe_only,
+                            subs_only=subs_only)
     stages, run_force = _stages_for(cfg, transcribe_only=transcribe_only, subs_only=subs_only,
                                     force=force)
     run_pipeline(ctx, stages, force=run_force, only=only)
@@ -752,6 +778,7 @@ class _Job:
     status: str = "run"          # run | ok   | FAIL | stop | hold  (4-char tags: summary alignment)
                                  # | skip: already shipped, no stage runs; "ok  " after the finish sweep
     detail: str = ""
+    only: set[str] | None = None  # the --only this video runs with (_bare_force_only)
     n_done: int = 0              # (stage, video) pairs of THIS run that returned cleanly. Only
                                  # used to tell "already through every stage" from "genuinely
                                  # not reached" when a STOP lands mid-sweep — a stop cannot
@@ -779,7 +806,7 @@ def _run_stage(j: _Job, st, *, force: bool, only: set[str] | None
     return None, None, None
 
 
-def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool, only: set[str] | None
+def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool
                       ) -> list[tuple[_Job, str | None, str | None, str | None]]:
     """Run one stage over the batch `width` videos at a time; (job, failed, stopped, held) per
     video run.
@@ -811,7 +838,7 @@ def _sweep_concurrent(st, jobs: list[_Job], width: int, *, force: bool, only: se
     stop_seen = threading.Event()
 
     def run(j: _Job) -> tuple[str | None, str | None, str | None]:
-        outcome = _run_stage(j, st, force=force, only=only)
+        outcome = _run_stage(j, st, force=force, only=j.only)
         if outcome[1] is not None:
             stop_seen.set()
         return outcome
@@ -870,7 +897,7 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
                                                      # after EVERY stage sweep (see below)
     jobs = [_Job(url=u, vid=video_id(u),
                  ctx=Context(url=u, cfg=cfg, work=WorkDir.for_url(u, cfg.work_root),
-                             session=session))
+                             session=session), only=only)
             for u in urls]
     refused: set[str] = set()
     for j in jobs:
@@ -888,6 +915,9 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
             print(f"[FAIL] {refusal}", file=sys.stderr)
             j.status, j.detail = "FAIL", refusal
             refused.add(j.vid)
+            continue
+        j.only = _bare_force_only(j.ctx.work, force=force, only=only,
+                                  transcribe_only=transcribe_only, subs_only=subs_only)
     halted: str | None = None
 
     # Concurrent fetch BEFORE the sweep, so the sweep's own download pass finds the artifacts and
@@ -939,7 +969,7 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
             width = min(int(getattr(cfg, "mux_concurrency", 1) or 1),
                         sum(1 for j in jobs if j.status == "run"))
             if st.name == "mux" and width > 1 and (only is None or "mux" in only):
-                outcomes = _sweep_concurrent(st, jobs, width, force=force, only=only)
+                outcomes = _sweep_concurrent(st, jobs, width, force=force)
                 # the stop goes LAST: a video whose mux finished beside it is through every
                 # stage, and settling it first is what keeps the stop from un-finishing it
                 for j, failed, stopped, held in sorted(outcomes, key=lambda o: o[2] is not None):
@@ -952,9 +982,9 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
                     # EVERY pair below, so the STOP checkpoint grid stays identical to
                     # video-major's; this just keeps an --only run from logging 8 sweeps of
                     # headers with nothing under them
-                    if only is None or st.name in only:
+                    if j.only is None or st.name in j.only:
                         print(f"\n--- {st.name}  [{i}/{len(jobs)}] {j.vid}")
-                    failed, stopped, held = _run_stage(j, st, force=force, only=only)
+                    failed, stopped, held = _run_stage(j, st, force=force, only=j.only)
                     # settled OUTSIDE _run_stage's handlers: while one is active the traceback
                     # pins st.run's frame and every model local to it, so a session.clear() in
                     # there would free nothing

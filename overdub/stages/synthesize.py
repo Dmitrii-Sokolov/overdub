@@ -57,7 +57,8 @@ _GROUP_MAX_SPAN = 12.0     # unit source-span cap (s): keeps a unit inside the r
                            # engine renders in one chunk
 _GROUP_MAX_CHARS = 300     # joined text_tts cap: internal-chunking insurance
 # What a forced run over a workdir that keeps its sources needs to carry an edited translation
-# into the container: an --only list, because a bare --force also runs download and translate.
+# into the container: an --only list, because a bare --force also fetches the source and runs
+# separate.
 _CARRY_STAGES = ("synthesize", "verify", "assemble", "mux")
 
 

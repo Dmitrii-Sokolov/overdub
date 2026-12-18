@@ -824,7 +824,10 @@ def test_a_batch_of_shipped_videos_only_runs_nothing_at_all() -> None:
 
 
 def test_force_and_only_run_a_shipped_video_through_the_stage_gates_as_before() -> None:
-    for how, ran in (({"force": True}, list(_STAGES)), ({"only": {"download"}}, ["download"])):
+    # a bare --force over the translation a shipped video holds rebuilds the dub alone
+    from overdub.stages.mux import REBUILD_STAGES
+    for how, ran in (({"force": True}, list(REBUILD_STAGES)),
+                     ({"only": {"download"}}, ["download"])):
         trace: list = []
         with tempfile.TemporaryDirectory() as d:
             _ship(Path(d), VIDS[1])
