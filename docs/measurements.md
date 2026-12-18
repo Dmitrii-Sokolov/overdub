@@ -145,6 +145,56 @@ What the verdict does not say:
   its `words.json` holds 36 `cloud` in any casing. Stock Parakeet on `2YCaBqP8muw` gave 29 / 7
   in all three decodes, against 30 / 6 from the worker on 2026-08-06.
 
+**The list in the worker, speed without triton, OVD-127, measured 2026-12-18.** The shipped
+path: `scripts/parakeet_worker.transcribe_one` with the list of `overdub.parakeet.name_list`
+(`data/asr_names.txt` plus the title and channel words of `work/<id>/source.info.json`, the
+same lists as the probe's above), alpha 2.0, `use_triton` false (triton not importable), the
+VAD gate and the second read of uncovered speech on. Same three wavs. Each series of three videos
+is one process that loads the model (39.9-45.4 s), decodes 20 s of its first video with its own
+config (0.86-1.48 s, not counted) and then the three videos in turn, so the list branch changes
+the decoding config between videos as a sweep does; three processes per branch, the video order
+rotated by one per repeat and the branch order alternated. Every list decode ran with the
+boosting model engaged and CUDA graphs off, every decode without the list with graphs on. No
+video had an uncovered span to re-read (`hole_reread_sec` at most 0.003 s).
+
+Host: no pipeline stage and no other measurement ran (process list read before the series); desktop
+programs were up. `scripts/host_guard.py` before each process read BUSY at 2649 and 2648 MiB
+for the first two (bar 2500, 0% util, 210-225 MHz) and idle at 1253-1506 MiB for the other
+four. The CPU was not guarded, and the third list process shows it: its `vad_sec` (reading the
+wav and the Silero VAD, CPU only) came out 1.8-3.1 times that of the other repeats on two videos.
+
+`decode_sec` and `vad_sec` per decode, in repeat order, and their medians:
+
+| video | branch | decode_sec | median | vad_sec | median |
+|---|---|---|---|---|---|
+| `vLIDHi-1PVU` | no list | 2.75 2.83 2.82 | 2.82 | 11.52 12.86 13.11 | 12.86 |
+| `vLIDHi-1PVU` | list | 68.43 33.01 90.08 | 68.43 | 17.66 13.05 31.85 | 17.66 |
+| `2YCaBqP8muw` | no list | 2.88 2.86 2.87 | 2.87 | 11.46 13.41 11.03 | 11.46 |
+| `2YCaBqP8muw` | list | 28.03 32.93 73.27 | 32.93 | 15.79 11.71 36.56 | 15.79 |
+| `RyvXxApfHkk` | no list | 1.90 1.33 1.75 | 1.75 | 7.16 6.15 5.98 | 6.15 |
+| `RyvXxApfHkk` | list | 14.07 13.01 31.92 | 14.07 | 7.89 7.22 7.62 | 7.62 |
+
+- **With the list the decode is 8.0-24.3 times slower by the medians** (9.7-12.0 by the
+  fastest decodes), against the probe's 3.6-5.4: the decodes without the list match the probe's
+  stock (2.68-3.00 s on `vLIDHi-1PVU`), the list decodes do not (its 12.11-23.45 s there). The
+  graph-less decode launches its kernels from Python step by step, so it waits on the CPU where
+  the graph replay does not; the decodes without the list kept a spread of 0.56 s at most while
+  the list's spread 13.01-31.92 s on one video. Which of the two runs, this one or the probe's,
+  is the usual state of this host was not measured.
+- `vad_sec` does not depend on the list: it runs before the decode and spread 5.98-13.41 s
+  without it, 7.22-36.56 s with it, the top of that range in the contended process.
+- The words: the same count in all three decodes of `2YCaBqP8muw` and `RyvXxApfHkk` on both
+  branches; `vLIDHi-1PVU` 2529-2530 without the list, 2530-2533 with it.
+
+**triton: not installed, so no series with `use_triton=True`.** `pip install triton` finds no
+distribution for this host (`from versions: none`: the official wheels are Linux only). The
+Windows build is the separate package `triton-windows`; torch 2.11.0 pins `triton==3.6.0` on
+Linux, and `pip install --dry-run triton-windows==3.6.0.post26` would add that one package and
+change nothing else, but the agent's install was refused by its permission layer. The worker
+sets `use_triton` from whether `triton` is importable (NeMo treats True as a forced mode), so
+installing it switches the list decode to the triton kernels, which NeMo's code marks as compatible
+with CUDA graphs, with no further change.
+
 ### Transcribe wall variance and repeat decodes — `transcribe-wall-variance` (OVD-16)
 
 The variance is explained (or bounded) so transcribe figures become quotable again. Until then
