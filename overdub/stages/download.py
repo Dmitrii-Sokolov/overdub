@@ -12,7 +12,24 @@ from urllib.parse import urlsplit
 from .. import timings
 from ..pipeline import Context
 from ..workdir import _YT_ID, replace_retry
-from .mux import smaller_picture_refusal
+from .mux import REBUILD_STAGES, smaller_picture_refusal
+
+
+_DUB_STAGES = frozenset(REBUILD_STAGES) - {"download"}
+"""The stages from the unit wavs to the container: a run that names one of them builds toward
+output.mkv, the scripts/drain.py tail included, whose mux follows in a child of its own."""
+
+
+def _smaller_picture_refusal(ctx: Context) -> str | None:
+    """smaller_picture_refusal, in a run that builds any part of the dub; None in a run of
+    transcript stages alone (`--only download transcribe diarize`).
+
+    The refusal guards output.mkv, and such a run writes no export: refused, it would fail on
+    every start over a file it never touches. Its download takes the smaller source.mkv as
+    done instead of fetching over it, and the next run that builds the dub refuses as before."""
+    if ctx.only is not None and not ctx.only & _DUB_STAGES:
+        return None
+    return smaller_picture_refusal(ctx.work, ctx.url)
 
 
 def _tool_exe(name: str) -> str:
@@ -166,7 +183,8 @@ class DownloadStage:
 
     TWO GATES, one stage (audio-only mode, DECISIONS 2026-07-20):
       video-ready = source.mkv AND source.wav  — the unchanged full contract, unless source.mkv
-                    is smaller than output.mkv: then it is not ready and run() refuses
+                    is smaller than output.mkv in a run that builds the dub: then it is not
+                    ready and run() refuses (_smaller_picture_refusal)
       audio-ready = source.wav                 — enough for transcribe, all a transcript pass needs
 
     `audio_only` is an INSTANCE flag, set by stages.transcribe_only_stages, because that stage
@@ -189,10 +207,11 @@ class DownloadStage:
         get a container with no video stream."""
         if self.audio_only:
             return ctx.work.source_audio.exists()
-        # A source.mkv smaller than output.mkv is not done: run() refuses on it, so a rebuild
-        # stops here, before the GPU stages, on every run until the operator picks a way out.
+        # A source.mkv smaller than output.mkv is not done in a run that builds the dub: run()
+        # refuses on it, so a rebuild stops here, before the GPU stages, on every such run until
+        # the operator picks a way out.
         return (ctx.work.source_video.exists() and ctx.work.source_audio.exists()
-                and smaller_picture_refusal(ctx.work, ctx.url) is None)
+                and _smaller_picture_refusal(ctx) is None)
 
     def run(self, ctx: Context) -> None:
         # The whole wall is work: the fetch and the wav extraction both grow with the source, and
@@ -211,7 +230,7 @@ class DownloadStage:
 
     @staticmethod
     def _refuse_smaller_picture(ctx: Context) -> None:
-        refusal = smaller_picture_refusal(ctx.work, ctx.url)
+        refusal = _smaller_picture_refusal(ctx)
         if refusal:
             raise RuntimeError(refusal)
 

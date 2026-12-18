@@ -57,10 +57,13 @@ fetched again, and also over an export whose stamp cannot be read, which may be 
 A SMALLER PICTURE (smaller_picture). Since a cleaned workdir is rebuilt only through a new fetch,
 a fetch YouTube served at 640x360 with exit 0 would replace a 1080p output.mkv for good. When
 source.mkv's short side is shorter than output.mkv's, run() raises before writing anything and
-names both ways out: delete source.mkv and source.wav to fetch again, or delete output.mkv to
-accept the smaller picture. A probe with no answer on either side skips the check. download
-raises the same refusal (smaller_picture_refusal), so a rebuild stops before the GPU stages, and
-shipped_unchanged does not skip such a workdir, so every later run stops there again.
+names both ways out: delete source.mkv, source.wav and the sidecar (source.info.json or
+source.mkv.info.json, whichever is on disk) to fetch again, or delete output.mkv to accept the
+smaller picture. A probe with no answer on either side skips the check. download raises the
+same refusal (smaller_picture_refusal) in a run that builds any part of the dub, so a rebuild
+stops before the GPU stages, and shipped_unchanged does not skip such a workdir, so every later
+planned run stops there again. A run of transcript stages alone (`--only download transcribe
+diarize`) writes no export, and its download neither refuses nor fetches over the smaller file.
 
 SUBTITLES ONLY (MuxStage(subs_only=True), the --subs-only run). The container carries the
 original audio and the two subtitle tracks and never a dub: dub_ru.wav, the bed and the manifest
@@ -412,17 +415,23 @@ def smaller_picture(work) -> tuple[tuple[int, int], tuple[int, int]] | None:
 def smaller_picture_refusal(work, url: str) -> str | None:
     """The one-line refusal download and mux raise while source.mkv is smaller than output.mkv,
     or None when it is not (smaller_picture). Both stages raise the same text: download stops a
-    rebuild before the GPU stages, mux guards the export when download did not run."""
+    rebuild before the GPU stages, mux guards the export when download did not run.
+
+    The way out that fetches again names every sidecar on disk beside the two sources: the
+    smaller fetch wrote one, and left behind it would describe that fetch's picture as the one
+    in output.mkv (WorkDir.source_size), a false low resolution in every later run.json. The
+    next fetch writes its own."""
     smaller = smaller_picture(work)
     if smaller is None:
         return None
     (ow, oh), (nw, nh) = smaller
+    names = [work.source_video.name, work.source_audio.name,
+             *(p.name for p in work.info_paths if p.exists())]
     return (f"{work.source_video.name} is smaller than the picture in {work.output.name} "
             f"({ow}x{oh} → {nw}x{nh}) — refusing to go on; {work.output.name} is left as it was. "
-            f"To fetch the source again, delete {work.source_video.name} and "
-            f"{work.source_audio.name} and run `{rebuild_command(url)}` (while they are on disk "
-            f"this refusal repeats). To accept the smaller picture, delete {work.output.name} "
-            f"and run the same command")
+            f"To fetch the source again, delete {', '.join(names[:-1])} and {names[-1]} and run "
+            f"`{rebuild_command(url)}` (while the sources are on disk this refusal repeats). "
+            f"To accept the smaller picture, delete {work.output.name} and run the same command")
 
 
 def subs_only_refusal(work, url: str) -> str | None:

@@ -191,6 +191,10 @@ class Context:
     cfg: Config
     work: WorkDir
     session: Session = field(default_factory=Session)
+    # The --only of the run this video is in, None for every stage. run_pipeline records it, so a
+    # stage whose own rule depends on what else the run does (download's smaller-picture refusal)
+    # can read it; None, the default, is a full run.
+    only: set[str] | None = None
 
 
 class Stage(Protocol):
@@ -209,6 +213,7 @@ def run_pipeline(
     only: set[str] | None = None,
     owns_session: bool = True,
 ) -> None:
+    ctx.only = only
     for st in stages:
         # before the only/done filters: a stop halts at the next stage boundary even
         # through a run of [skip] lines (predictability beats racing to finish)

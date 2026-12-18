@@ -96,10 +96,18 @@ Deck board, project `OVD`; rationale in `../DECISIONS.md`. **Do not quote a numb
   shorter than that of `output.mkv`'s, both probed with `workdir.probe_video_size`, download
   raises right after the fetch, before the GPU stages, and mux raises before writing anything.
   The refusal (`smaller_picture_refusal`) names both sizes and two ways out — delete
-  `source.mkv` and `source.wav` and run `rebuild_command` to fetch again, or delete `output.mkv`
-  and run the same command to accept the smaller picture. Until one is taken it repeats on every
-  run: download reads as not done and refuses before fetching (`--force` included), and
-  `shipped_unchanged` does not skip the workdir. A probe with no answer on either side, or no
+  `source.mkv`, `source.wav` and every sidecar on disk (`source.info.json`,
+  `source.mkv.info.json`) and run `rebuild_command` to fetch again, or delete `output.mkv` and
+  run the same command to accept the smaller picture. The sidecar goes with the sources because
+  the smaller fetch wrote it: left behind, `WorkDir.source_size` would read that fetch's size as
+  the picture of `output.mkv` and mark the export `low_resolution_<h>p`. Until a way out is
+  taken the refusal repeats on every run that builds the dub: download reads as not done and
+  refuses before fetching (`--force` included), and `shipped_unchanged` does not skip the
+  workdir. Download refuses only in a run that names a stage from `synthesize` to `mux`
+  (`stages/download.py`, `_DUB_STAGES`; a full run, the `scripts/drain.py` tail too, whose mux
+  follows in its own child): a run of transcript stages alone, `--only download transcribe
+  diarize`, writes no export, so its download takes the smaller `source.mkv` as done and
+  neither refuses nor fetches again. mux refuses in every run. A probe with no answer on either side, or no
   `output.mkv`, skips the check. An audio-only workdir has no `source.mkv` and gets no size; a
   workdir cleaned after mux has none either and keeps its size, read from the sidecar or probed on `output.mkv`, whose video
   stream is a copy of the fetched one. The duration in `run.json` comes from the sidecar, then

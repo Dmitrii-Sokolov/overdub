@@ -918,6 +918,8 @@ def _run_batch_stage_major(urls: list[str], cfg: Config, *, force: bool,
             continue
         j.only = _bare_force_only(j.ctx.work, force=force, only=only,
                                   transcribe_only=transcribe_only, subs_only=subs_only)
+        j.ctx.only = j.only                          # the prefetch asks download's done() before
+                                                     # run_pipeline records it
     halted: str | None = None
 
     # Concurrent fetch BEFORE the sweep, so the sweep's own download pass finds the artifacts and

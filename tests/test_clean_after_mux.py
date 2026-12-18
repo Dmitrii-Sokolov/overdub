@@ -31,7 +31,9 @@ source_bed.wav, dub_ru.wav and segments/. The failure classes this pins:
     (every unit reused) and then assemble, so ru.srt and the container follow the text.
   A SMALLER PICTURE OVER THE EXPORT — the rebuild's fetch can come back at 640x360 with exit 0,
     and mux copies the video stream. A source.mkv with a shorter short side than output.mkv's is
-    refused before anything is written.
+    refused before anything is written. The way out that fetches again deletes the refused
+    fetch's sidecar too, or the report reads its size as the export's; a transcript pass writes
+    no export and is not refused.
 """
 
 from __future__ import annotations
@@ -62,6 +64,7 @@ from overdub.stages import download as download_mod                  # noqa: E40
 from overdub.stages import mux as mux_mod                            # noqa: E402
 from overdub.stages import separate as separate_mod                  # noqa: E402
 from overdub.stages.assemble import ASSEMBLED_AGAINST, AssembleStage  # noqa: E402
+from overdub.stages.diarize import DiarizeStage                      # noqa: E402
 from overdub.stages.mux import FINGERPRINT, MuxStage                 # noqa: E402
 from overdub.stages.synthesize import SynthesizeStage                # noqa: E402
 from overdub.stages.transcribe import TranscribeStage                # noqa: E402
@@ -1281,7 +1284,7 @@ def test_a_fetch_smaller_than_the_export_is_refused_before_anything_is_written(
         text = str(refusal.value)
         assert "\n" not in text
         assert "1920x1080 → 640x360" in text
-        assert "delete source.mkv and source.wav" in text
+        assert "delete source.mkv, source.wav and source.info.json" in text
         assert _commands_named(text) == [mux_mod.rebuild_command(URL).split()]
         assert "delete output.mkv and run the same command" in text
         assert ctx.work.output.read_bytes() == b"1080p export"
@@ -1346,7 +1349,7 @@ def test_in_a_stage_major_batch_the_smaller_fetch_fails_alone(monkeypatch) -> No
         assert f"[ok  ] {'d' * 11}  out.mkv" in summary
         (failed,) = [line for line in summary.splitlines() if line.startswith("[FAIL]")]
         assert failed.startswith(f"[FAIL] {shrunk}  mux: RuntimeError: ")
-        assert "1920x1080 → 640x360" in failed and "delete source.mkv and source.wav" in failed
+        assert "1920x1080 → 640x360" in failed and "delete source.mkv, source.wav and source.info.json" in failed
 
 
 def test_a_rebuild_whose_fetch_is_smaller_stops_at_download_and_every_later_run_stops_there(
@@ -1382,7 +1385,7 @@ def test_a_rebuild_whose_fetch_is_smaller_stops_at_download_and_every_later_run_
                 cli._run_one(URL, cfg, force=force, only=None)
             texts.append(str(refusal.value))
         assert len(set(texts)) == 1 and "1920x1080 → 640x360" in texts[0]
-        assert "\n" not in texts[0] and "delete source.mkv and source.wav" in texts[0]
+        assert "\n" not in texts[0] and "delete source.mkv, source.wav and source.info.json" in texts[0]
         assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
         assert ctx.work.output.read_bytes() == b"muxed 1" and len(seen.encodes) == 1
 
@@ -1390,6 +1393,122 @@ def test_a_rebuild_whose_fetch_is_smaller_stops_at_download_and_every_later_run_
         ctx.work.source_video.unlink()
         ctx.work.source_audio.unlink()
         assert cli._shipped_skip(ctx.work, force=False, only=None, transcribe_only=False)
+
+
+TRANSCRIPT_SIDE = {"download", "transcribe", "diarize"}     # route B's transcript pass
+
+
+def _shrunk(td: str, monkeypatch, cfg: Config, url: str = URL) -> Context:
+    """A cleaned workdir whose fetch came back at 640x360 under a 1080p export, the moment the
+    refusal is raised: source.mkv and source.wav on disk beside output.mkv."""
+    _fake_media(monkeypatch)
+    ctx = _dubbed(td, cfg, url)
+    MuxStage().run(ctx)
+    ctx.work.source_video.write_bytes(b"video")
+    ctx.work.source_audio.write_bytes(b"wav")
+    return ctx
+
+
+@pytest.mark.parametrize("sidecars", [
+    ("source.info.json",),                              # the merge path
+    ("source.mkv.info.json",),                          # the single-format '/b' fallback
+    ("source.info.json", "source.mkv.info.json"),
+    (),
+])
+def test_the_way_out_that_fetches_again_deletes_the_sidecar_so_the_report_keeps_the_export_size(
+        monkeypatch, sidecars) -> None:
+    # left behind, the sidecar of the refused fetch described its 640x360 picture as the one in
+    # the 1080p output.mkv, and every later run.json sent the export to triage as 360p
+    with tempfile.TemporaryDirectory() as td:
+        ctx = _shrunk(td, monkeypatch, _cfg(td))
+        _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
+        ctx.work.info_json.unlink()
+        for name in sidecars:
+            (ctx.work.root / name).write_text(TEXT["source.info.json"], encoding="utf-8")
+
+        text = mux_mod.smaller_picture_refusal(ctx.work, URL)
+        named = re.split(r", | and ", re.search(
+            r"To fetch the source again, delete (.+?) and run `", text).group(1))
+        assert sorted(named) == sorted(["source.mkv", "source.wav", *sidecars])
+        for name in named:                                 # the way out, taken as written
+            (ctx.work.root / name).unlink()
+
+        _fake_ffprobe(monkeypatch, original="00:00:06.000000000\n")
+        run = runreport.build_run_report(ctx.work, ctx.cfg)
+        assert (run["download"]["width"], run["download"]["height"]) == (1920, 1080)
+        assert "low_resolution_360p" not in run["degraded"]
+
+
+def _transcript_stages_record(monkeypatch) -> list[str]:
+    ran: list[str] = []
+    for stage in (TranscribeStage, DiarizeStage):
+        monkeypatch.setattr(stage, "run", lambda self, ctx: ran.append(self.name))
+    return ran
+
+
+def test_a_transcript_pass_over_a_smaller_fetch_neither_refuses_nor_fetches_again(
+        monkeypatch, capsys) -> None:
+    # the export is not this run's to write, so the refusal that guards it has nothing to stop
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        ctx = _shrunk(td, monkeypatch, cfg)
+        calls = _fake_tools(monkeypatch)
+        _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
+        _transcript_stages_record(monkeypatch)
+        capsys.readouterr()
+
+        cli._run_one(URL, cfg, force=False, only=set(TRANSCRIPT_SIDE))
+
+        assert "[skip] download  (artifact exists)" in capsys.readouterr().out
+        assert [c for c in calls if c[0] == "yt-dlp"] == []
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+
+        # every run that builds the dub still refuses, before it fetches: a planned run, the
+        # rebuild the refusal names, an --only with mux, and the scripts/drain.py tail, whose mux
+        # follows in a child of its own
+        tail = {st.name for st in all_stages(cfg)} - {"mux"}
+        for only in (None, set(mux_mod.REBUILD_STAGES), {"download", "mux"}, tail):
+            with pytest.raises(RuntimeError, match="1920x1080 → 640x360"):
+                cli._run_one(URL, cfg, force=False, only=only)
+        assert [c for c in calls if c[0] == "yt-dlp"] == []
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+
+
+def test_a_transcript_pass_whose_own_fetch_comes_back_smaller_finishes_and_the_rebuild_refuses(
+        monkeypatch) -> None:
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td)
+        ctx, _seen = _cleaned(td, monkeypatch, cfg)
+        calls = _fake_tools(monkeypatch)
+        _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
+        _transcript_stages_record(monkeypatch)
+
+        cli._run_one(URL, cfg, force=False, only=set(TRANSCRIPT_SIDE))
+        assert ctx.work.source_video.exists()              # fetched, and kept
+        assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+
+        with pytest.raises(RuntimeError, match="1920x1080 → 640x360"):
+            cli._run_one(URL, cfg, force=False, only=None)
+        assert len([c for c in calls if c[0] == "yt-dlp"]) == 1
+        assert ctx.work.output.read_bytes() == b"muxed 1"
+
+
+def test_a_stage_major_transcript_pass_over_smaller_fetches_prefetches_nothing(monkeypatch) -> None:
+    urls = [f"https://youtu.be/{c * 11}" for c in "bc"]
+    with tempfile.TemporaryDirectory() as td:
+        cfg = _cfg(td, download_concurrency=2)
+        works = [_shrunk(td, monkeypatch, cfg, url).work for url in urls]
+        calls = _fake_tools(monkeypatch)
+        _sizes(monkeypatch, source_mkv=(640, 360), output_mkv=(1920, 1080))
+        _transcript_stages_record(monkeypatch)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = cli._run_batch_stage_major(urls, cfg, force=False, only=set(TRANSCRIPT_SIDE),
+                                              finalize=lambda ctx: "out.mkv")
+        assert code == 0, out.getvalue()
+        assert "prefetch" not in out.getvalue()
+        assert [c for c in calls if c[0] == "yt-dlp"] == []
+        assert all(w.output.read_bytes() == b"muxed 1" for w in works)
 
 
 # --- the other stages on a cleaned workdir ----------------------------------------------
