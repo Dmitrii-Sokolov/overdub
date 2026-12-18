@@ -199,10 +199,32 @@ deleted per job, by `--respawn-chunks` right before the `translate-chunks` call 
 once joined from chunks and now sent to the per-video translator therefore keeps its chunk
 markers — the mark is what holds it.
 
+### The video reference — how the translator spells names
+
+The ASR mishears names, and the translator carried the mishearing into the subtitles and the dub
+(«подкаст Алекса Фридмана» for "Lex Fridman Podcast", 2026-12-15). The video's title, its channel
+and the opening of its description usually spell them right, so every translator gets them as a
+reference — what it may and may not do with it is the contract's "Video reference" section. A
+workflow script cannot read the sidecar, so print the reference per video, already cut, and pass
+it in `refs`:
+
+```powershell
+$todo | ForEach-Object { .venv-asr\Scripts\python.exe -X utf8 scripts\build_translation.py "work\$_" --ref }
+```
+
+One JSON line per video, `{"<id>": {"title": …, "channel": …, "description": …}}`: the channel is
+the uploader when the page names no channel, the description has its links removed and is cut at
+a word to 600 characters, and a field with no text is left out. A video with nothing prints `{}`;
+leave it out. Copy the members as they stand into one `refs` object keyed by id — the text is
+typed into the call, so it is orchestrator generation, at most 600 characters of description per
+video plus its title and channel. The workflow cuts a longer description to the same length. A
+video missing from `refs`, or a call without it, gets no reference and the prompt it had before.
+
 ### DO NOT spawn the sub-agents yourself. Run the workflow.
 
 ```
-Workflow: {name: "translate-batch", args: {ids: [...$todo], root: "D:\\code\\overdub"}}
+Workflow: {name: "translate-batch", args: {ids: [...$todo], root: "D:\\code\\overdub",
+  refs: {"<id>": {title: "…", channel: "…", description: "…"}, ...}}}
 ```
 
 Why never by hand, why the arrays must be real JSON, why the whole queue goes in ONE call, and what
@@ -579,12 +601,15 @@ finished, and leaving it out of the job list is how a half-done chain resumes �
 `translate\*.done` wholesale, and never create a marker by hand.
 
 Feed that cut to the workflow, adding `prev` (the previous chunk's file name) to every job but the
-first — that is what carries terminology across a boundary:
+first — that is what carries terminology across a boundary — and the video reference in `refs`,
+printed by `--ref` as on the per-video path; every chunk of the video gets it, and for a name it
+spells it outranks the previous chunk's file:
 
 ```
 Workflow: {name: "translate-chunks", args: {root: "D:\\code\\overdub", jobs: [
   {video: "<id>", from: 0, to: 371},
-  {video: "<id>", from: 372, to: 810, prev: "0-371.json"}, ...]}}
+  {video: "<id>", from: 372, to: 810, prev: "0-371.json"}, ...],
+  refs: {"<id>": {title: "…", channel: "…", description: "…"}}}}
 ```
 
 Chunks of one video are CHAINED (chunk N reads N-1's tail for terminology); different videos run in
