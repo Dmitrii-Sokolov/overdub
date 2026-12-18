@@ -137,10 +137,10 @@ DEFAULT_CHUNK_CHARS = 10_000
 
 # The video reference (--ref): how much of the uploader's description reaches the translator,
 # links removed first. The orchestrator types the reference into the workflow call, so every
-# character is generation it pays per video. 600 covers the opening paragraph that introduces
-# the host and the guests on the podcast channels read on 2026-12-18 (eight Lex Fridman episodes:
-# the names stand in its first sentence); over the 1015 sidecars in work/ that day the median
-# description was 924 characters and the longest 4959.
+# character is generation it pays per video. On the nine Lex Fridman episodes read on
+# 2026-12-18 every guest's name stands in the description's first 600 characters (in its first
+# two sentences); over the 1015 sidecars in work/ that day the median description was 924
+# characters and the longest 4959.
 REF_DESC_CHARS = 600
 _URL = re.compile(r"https?://\S+")
 
