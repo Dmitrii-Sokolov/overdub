@@ -174,13 +174,15 @@ wav and the Silero VAD, CPU only) came out 1.8-3.1 times that of the other repea
 | `RyvXxApfHkk` | no list | 1.90 1.33 1.75 | 1.75 | 7.16 6.15 5.98 | 6.15 |
 | `RyvXxApfHkk` | list | 14.07 13.01 31.92 | 14.07 | 7.89 7.22 7.62 | 7.62 |
 
-- **With the list the decode is 8.0-24.3 times slower by the medians** (9.7-12.0 by the
-  fastest decodes), against the probe's 3.6-5.4: the decodes without the list match the probe's
-  stock (2.68-3.00 s on `vLIDHi-1PVU`), the list decodes do not (its 12.11-23.45 s there). The
-  graph-less decode launches its kernels from Python step by step, so it waits on the CPU where
-  the graph replay does not; the decodes without the list kept a spread of 0.56 s at most while
-  the list's spread 13.01-31.92 s on one video. Which of the two runs, this one or the probe's,
-  is the usual state of this host was not measured.
+- **With the list the decode took 28.03-90.08 s against 2.75-2.88 s without it on
+  `vLIDHi-1PVU`/`2YCaBqP8muw`, 13.01-31.92 against 1.33-1.90 s on `RyvXxApfHkk`** (min-max over
+  the three decodes). The decodes without the list match the probe's stock (2.68-3.00 s on
+  `vLIDHi-1PVU`); the list decodes do not: even the fastest of them, 33.01 s there, is about
+  twice the probe's 12.11-23.45 s. The third list process was contended (its `vad_sec` above),
+  and the first two processes started on a BUSY guard reading, so the slow end of the list
+  range is the host's as much as the list's. Without the list the spread stayed at 0.56 s at
+  most; with it, 13.01-31.92 s on one video. Why the list decode moves with the host and the
+  graph replay does not was not measured.
 - `vad_sec` does not depend on the list: it runs before the decode and spread 5.98-13.41 s
   without it, 7.22-36.56 s with it, the top of that range in the contended process.
 - The words: the same count in all three decodes of `2YCaBqP8muw` and `RyvXxApfHkk` on both
@@ -190,10 +192,9 @@ wav and the Silero VAD, CPU only) came out 1.8-3.1 times that of the other repea
 distribution for this host (`from versions: none`: the official wheels are Linux only). The
 Windows build is the separate package `triton-windows`; torch 2.11.0 pins `triton==3.6.0` on
 Linux, and `pip install --dry-run triton-windows==3.6.0.post26` would add that one package and
-change nothing else, but the agent's install was refused by its permission layer. The worker
-sets `use_triton` from whether `triton` is importable (NeMo treats True as a forced mode), so
-installing it switches the list decode to the triton kernels, which NeMo's code marks as compatible
-with CUDA graphs, with no further change.
+change nothing else. The worker sets `use_triton` from whether `triton` is importable, because
+NeMo treats True as a forced mode; whether the triton kernels then compile and run on this host
+is not known.
 
 ### Transcribe wall variance and repeat decodes — `transcribe-wall-variance` (OVD-16)
 
