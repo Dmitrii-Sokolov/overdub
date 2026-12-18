@@ -1,0 +1,5 @@
+# Names Parakeet decodes every video with when parakeet_name_list is on, one phrase per line.
+# The title and channel words of each video are added to these at decode time.
+Claude
+Claude Code
+Anthropic

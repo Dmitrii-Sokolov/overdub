@@ -513,7 +513,53 @@ def _fill_holes(model, audio, segments, words: list[dict]) -> tuple[list, int]:
     return holes, added, uncovered_spans(segments, words)
 
 
-def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict], dict]:
+def _set_names(model, phrases: list[str] | None, alpha: float | None) -> None:
+    """Point the decoder at `phrases` at weight `alpha`, or back at the model's own config when
+    there are none. Nothing is touched while the wanted state is the one already applied, so a
+    worker that is never sent a list never changes its decoding config at all.
+
+    The list rides on NeMo's boosting tree in the shape scripts/name_bias_probe.py measured
+    (`greedy.boosting_tree` = {key_phrases_list, use_triton}, every other field at NeMo's
+    default, plus `greedy.boosting_tree_alpha`), always built on a copy of the config the model
+    loaded with, never on the previous video's. `use_triton` follows whether triton is
+    importable, because NeMo reads True as a forced mode that crashes without it."""
+    import copy
+
+    want = (tuple(phrases), float(alpha)) if phrases else None
+    if want == getattr(model, "_overdub_names", None):
+        return
+    if getattr(model, "_overdub_stock_decoding", None) is None:
+        model._overdub_stock_decoding = copy.deepcopy(model.cfg.decoding)
+    cfg = copy.deepcopy(model._overdub_stock_decoding)
+    if want is not None:
+        from omegaconf import open_dict
+
+        with open_dict(cfg):
+            cfg.greedy.boosting_tree = {"key_phrases_list": list(want[0]),
+                                        "use_triton": _triton_available()}
+            cfg.greedy.boosting_tree_alpha = want[1]
+    model.change_decoding_strategy(cfg, verbose=False)
+    model._overdub_names = want
+
+
+def _triton_available() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("triton") is not None
+
+
+def _names_engaged(model) -> bool:
+    """True when the live decoder holds a boosting model. Read after a transcribe call: with
+    timestamps NeMo rebuilds the decoder on every call, so the config alone does not prove it."""
+    computer = getattr(getattr(getattr(model, "decoding", None), "decoding", None),
+                       "decoding_computer", None)
+    return bool(getattr(computer, "fusion_models", None))
+
+
+def transcribe_one(model, wav: Path, *, use_vad: bool = True, phrases: list[str] | None = None,
+                   alpha: float | None = None) -> tuple[list[dict], dict]:
+    """(words, meta) for one wav. `phrases` is the name list to decode with at weight `alpha`;
+    it is set before the first window and stays through the second read of uncovered speech."""
     import torch
 
     # Three phase clocks beside wall_sec, which starts after the VAD and so cannot say where the
@@ -536,7 +582,8 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict
                         "vad": "on", "vad_speech_sec": 0.0, "vad_blocks": 0,
                         "holes": [], "hole_sec": 0.0, "hole_words_recovered": 0,
                         "holes_unrecovered": [], "hole_sec_unrecovered": 0.0,
-                        "vad_sec": vad_sec, "decode_sec": 0.0, "hole_reread_sec": 0.0}
+                        "vad_sec": vad_sec, "decode_sec": 0.0, "hole_reread_sec": 0.0,
+                        "name_list": False, "name_list_triton": None}
     elif use_vad:
         print("       [warn] silero-vad unavailable — decoding without a speech gate; "
               "non-speech stretches may come back as invented words", file=sys.stderr)
@@ -554,6 +601,7 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict
         torch.cuda.reset_peak_memory_stats()
 
     t0 = time.perf_counter()
+    _set_names(model, phrases, alpha)
     per_window = []
     for start, end in wins:
         clip = audio[int(start * 16000):int(end * 16000)]
@@ -570,6 +618,7 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict
     t_holes = time.perf_counter()
     holes, recovered, still_empty = _fill_holes(model, audio, segments, words)
     wall = time.perf_counter() - t0
+    names = bool(phrases) and _names_engaged(model)
     decode_sec = t_holes - t0
     hole_reread_sec = wall - decode_sec
 
@@ -595,6 +644,10 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True) -> tuple[list[dict
         "vad_sec": vad_sec,
         "decode_sec": round(decode_sec, 3),
         "hole_reread_sec": round(hole_reread_sec, 3),
+        # Whether the decode carried the name list, read off the live decoder, and with it
+        # whether its tree ran on triton.
+        "name_list": names,
+        "name_list_triton": _triton_available() if names else None,
     }
     return words, meta
 
@@ -608,7 +661,8 @@ def serve(attn: str, use_vad: bool, kind: str = "asr") -> int:
     `overdub.parakeet` able to hold ONE process for a whole stage sweep, exactly as Session holds
     one WhisperModel today.
 
-    Request : {"wav": "<path>"}                        one JSON object per line
+    Request : {"wav": "<path>"}                        one JSON object per line; an ASR request
+              may add "phrases" (a name list) and "alpha" (its weight)
     Response: {"words": [...], "meta": {...}}  or  {"error": "..."}             (kind "asr")
               {"segments": [...], "meta": {...}}  or  {"error": "..."}          (kind "diar")
     A malformed line answers with an error and keeps serving; only EOF ends the loop, so one bad
@@ -650,7 +704,8 @@ def serve(attn: str, use_vad: bool, kind: str = "asr") -> int:
                 segments, meta = diarize_one(model, Path(req["wav"]))
                 reply({"segments": segments, "meta": meta})
             else:
-                words, meta = transcribe_one(model, Path(req["wav"]), use_vad=use_vad)
+                words, meta = transcribe_one(model, Path(req["wav"]), use_vad=use_vad,
+                                             phrases=req.get("phrases"), alpha=req.get("alpha"))
                 reply({"words": words, "meta": meta})
         except Exception as e:                                    # noqa: BLE001 — see docstring
             reply({"error": f"{type(e).__name__}: {e}"})

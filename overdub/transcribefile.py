@@ -88,7 +88,14 @@ def _decode(wav: Path, cfg: Config, session: Session) -> tuple[list[W], dict]:
     are the ones that decide what the TEXT is, and those are imported, not copied.
     """
     if cfg.asr_engine == "parakeet":
-        raw, meta = session.parakeet(cfg).transcribe(wav)
+        worker = session.parakeet(cfg)
+        if cfg.parakeet_name_list:                  # no sidecar here: the file's names alone
+            from .parakeet import name_list
+
+            raw, meta = worker.transcribe(wav, phrases=name_list(None),
+                                          alpha=cfg.parakeet_name_alpha)
+        else:
+            raw, meta = worker.transcribe(wav)
         flat = [W(w["text"], float(w["start"]), float(w["end"]), bool(w.get("seg_end", False)))
                 for w in raw]
         return _dehallucinate(flat), meta

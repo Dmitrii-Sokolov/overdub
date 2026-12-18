@@ -71,6 +71,18 @@ class Config:
                                      # gated. It also removed all 7 tail truncations and cut
                                      # uncovered speech from 1246 words to 816. The flag exists to
                                      # REPRODUCE that measurement, not to trade quality for speed.
+    parakeet_name_list: bool = False # decode with a name list: the names of data/asr_names.txt plus
+                                     # the title and channel words of the video's yt-dlp sidecar
+                                     # (overdub.parakeet.name_list), on NeMo's boosting tree.
+                                     # scripts/name_bias_probe.py (2026-12-13) took the median
+                                     # "Claude" of vLIDHi-1PVU from 5 to 21 at alpha 2.0, the text
+                                     # elsewhere within process noise, but the decode ran 3.6-5.4x
+                                     # slower, so it ships off. Does nothing with
+                                     # asr_engine = "whisper": that engine gets no list.
+                                     # Changing this changes SOURCE TEXT -> it is part of asr_key.
+    parakeet_name_alpha: float = 2.0 # weight of the list in the decode (boosting_tree_alpha): the
+                                     # probe's verdict, which passed its control video on the edge
+                                     # of the noise band, where 1.0 kept a margin.
     diarize: bool = True             # speaker diarization after transcribe (streaming Sortformer
                                      # in a second .venv-parakeet worker, either asr_engine). A video
                                      # with one speaker keeps its transcript untouched; with more,

@@ -636,7 +636,14 @@ class TranscribeStage:
         The worker does its own defect handling instead — a VAD speech gate, and a re-read of any
         speech span it left uncovered — and reports both in its meta, which the caller records.
         """
-        raw, meta = worker.transcribe(ctx.work.source_audio)
+        if ctx.cfg.parakeet_name_list:
+            from ..parakeet import name_list
+
+            raw, meta = worker.transcribe(ctx.work.source_audio,
+                                          phrases=name_list(ctx.work.info()),
+                                          alpha=ctx.cfg.parakeet_name_alpha)
+        else:
+            raw, meta = worker.transcribe(ctx.work.source_audio)
         flat = [W(w["text"], float(w["start"]), float(w["end"]), bool(w.get("seg_end", False)))
                 for w in raw]
         # _dehallucinate STILL applies. It was written for whisper's silence loops, but Parakeet
@@ -699,6 +706,10 @@ class TranscribeStage:
                 vad_sec=wmeta.get("vad_sec"),
                 decode_sec=wmeta.get("decode_sec"),
                 hole_reread_sec=wmeta.get("hole_reread_sec"),
+                # Whether the words came out of a decode with the name list, and whether its tree
+                # ran on triton (null without a list).
+                name_list=bool(wmeta.get("name_list")),
+                name_list_triton=wmeta.get("name_list_triton"),
                 # The decoder's own count, before _dehallucinate and the phantom names; the words
                 # that reach words.json are counted by run.json's asr.n_words.
                 worker_n_words=worker_n_words)
@@ -785,6 +796,7 @@ class TranscribeStage:
                                       # no worker ran, and a Parakeet pass's numbers would stand
                                       # beside a whisper transcript.
                                       model_load_sec=None, vad_sec=None, decode_sec=None,
-                                      hole_reread_sec=None, worker_n_words=None)
+                                      hole_reread_sec=None, worker_n_words=None,
+                                      name_list=None, name_list_triton=None)
         print(f"       {len(flat)} words → {len(sentences)} sentences  "
               f"({work_s:.1f}s excl. model load, {passes} ASR pass(es))")

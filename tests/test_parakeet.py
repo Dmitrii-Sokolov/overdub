@@ -338,7 +338,8 @@ def test_a_whisper_pass_nulls_the_parakeet_figures_an_earlier_pass_left() -> Non
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             TranscribeStage().run(ctx)
         detail = _detail(ctx)
-    for key in ("model_load_sec", "vad_sec", "decode_sec", "hole_reread_sec", "worker_n_words"):
+    for key in ("model_load_sec", "vad_sec", "decode_sec", "hole_reread_sec", "worker_n_words",
+                "name_list", "name_list_triton"):
         assert key in detail and detail[key] is None, (key, detail)
 
 
@@ -358,14 +359,14 @@ class _FakeModel:
         return [_Hypothesis(self.words)]
 
 
-def _transcribe_one(blocks, segments, words) -> tuple[list[dict], dict]:
+def _transcribe_one(blocks, segments, words, model=None, **kw) -> tuple[list[dict], dict]:
     import numpy as np
 
     saved = pw._read_wav, pw.speech_blocks
     pw._read_wav = lambda path: (np.zeros(16000 * 60, dtype="float32"), 60.0)
     pw.speech_blocks = lambda audio, want_segments=False: (blocks, segments)
     try:
-        return pw.transcribe_one(_FakeModel(words), Path("source.wav"))
+        return pw.transcribe_one(model or _FakeModel(words), Path("source.wav"), **kw)
     finally:
         pw._read_wav, pw.speech_blocks = saved
 
@@ -385,6 +386,162 @@ def test_the_worker_without_speech_reports_vad_time_and_zeros() -> None:
     assert words == []
     assert isinstance(meta["vad_sec"], float) and meta["vad_sec"] >= 0.0, meta
     assert (meta["decode_sec"], meta["hole_reread_sec"]) == (0.0, 0.0), meta
+
+
+# --- 6. the name list (parakeet_name_list) ---------------------------------------------
+
+class _FakeNemo:
+    """A NeMo model as _set_names drives it: a decoding config, change_decoding_strategy, and the
+    live decoder's fusion models. Records the list every transcribe call decoded with."""
+
+    def __init__(self, words) -> None:
+        from omegaconf import OmegaConf
+
+        self.words = words
+        self.cfg = SimpleNamespace(decoding=OmegaConf.create(
+            {"strategy": "greedy_batch", "greedy": {"max_symbols": 10}}))
+        self.decoding = SimpleNamespace(decoding=SimpleNamespace(
+            decoding_computer=SimpleNamespace(fusion_models=[])))
+        self.changes: list = []
+        self.seen: list = []
+
+    def change_decoding_strategy(self, cfg, verbose=True) -> None:
+        self.changes.append(cfg)
+        self.cfg.decoding = cfg
+        tree = cfg.greedy.get("boosting_tree")
+        self.decoding.decoding.decoding_computer.fusion_models = ["tree"] if tree else []
+
+    def transcribe(self, clips, **kw):
+        tree = self.cfg.decoding.greedy.get("boosting_tree")
+        self.seen.append((list(tree["key_phrases_list"]), self.cfg.decoding.greedy.boosting_tree_alpha)
+                         if tree else None)
+        return [_Hypothesis(self.words)]
+
+
+def test_the_name_list_is_off_by_default_and_leaves_the_key_as_it_was() -> None:
+    cfg = Config(asr_engine="parakeet")
+    assert cfg.parakeet_name_list is False and cfg.parakeet_name_alpha == 2.0
+    assert asr_key(cfg) == "parakeet-tdt-0.6b-v3|vad=True", asr_key(cfg)
+
+
+def test_the_name_list_moves_the_key_with_its_weight() -> None:
+    # It changes source text, so a transcript decoded with it must not read as one decoded without.
+    on = asr_key(Config(asr_engine="parakeet", parakeet_name_list=True))
+    assert on == "parakeet-tdt-0.6b-v3|vad=True|names=a2.0", on
+    assert asr_key(Config(asr_engine="parakeet", parakeet_name_list=True,
+                          parakeet_name_alpha=1.0)) != on
+    # whisper gets no list, so the knob does not move its key
+    assert (asr_key(Config(asr_engine="whisper", parakeet_name_list=True))
+            == asr_key(Config(asr_engine="whisper")))
+
+
+def test_without_a_list_the_worker_never_touches_the_decoding_config() -> None:
+    # Off is the decoder as it was before the knob: not even a re-application of the same config.
+    model = _FakeNemo([("Hello.", 0.0, 0.5)])
+    words, meta = _transcribe_one([(0.0, 60.0)], [(0.0, 60.0)], [], model=model)
+    assert model.changes == [] and model.seen and set(model.seen) == {None}, model.seen
+    assert meta["name_list"] is False and meta["name_list_triton"] is None, meta
+
+
+def test_the_hole_reread_decodes_with_the_same_list() -> None:
+    # Words only at the start of a 60 s segment: a hole, so the second read runs after the window.
+    model = _FakeNemo([("Hello.", 0.0, 0.5)])
+    phrases = ["Claude", "Claude Code", "Anthropic", "Designing"]
+    words, meta = _transcribe_one([(0.0, 60.0)], [(0.0, 60.0)], [], model=model,
+                                  phrases=phrases, alpha=2.0)
+    assert meta["holes"], meta                                  # the second read did run
+    assert len(model.seen) >= 2, model.seen
+    assert model.seen == [(phrases, 2.0)] * len(model.seen), model.seen
+    assert len(model.changes) == 1, model.changes               # set once, before the first window
+    assert meta["name_list"] is True, meta
+    assert isinstance(meta["name_list_triton"], bool), meta
+
+
+def test_the_list_is_built_on_the_stock_config_and_taken_off_again() -> None:
+    model = _FakeNemo([("Hello.", 0.0, 0.5)])
+    _transcribe_one([(0.0, 1.0)], [(0.0, 1.0)], [], model=model, phrases=["A1", "B2"], alpha=2.0)
+    _transcribe_one([(0.0, 1.0)], [(0.0, 1.0)], [], model=model, phrases=["C3"], alpha=1.0)
+    # the second list replaces the first, it is not added to it
+    assert model.seen[-1] == (["C3"], 1.0), model.seen
+    _transcribe_one([(0.0, 1.0)], [(0.0, 1.0)], [], model=model, phrases=["C3"], alpha=1.0)
+    assert len(model.changes) == 2, model.changes               # the same list is not re-applied
+    words, meta = _transcribe_one([(0.0, 1.0)], [(0.0, 1.0)], [], model=model)
+    assert model.seen[-1] is None and "boosting_tree" not in model.cfg.decoding.greedy, model.seen
+    assert meta["name_list"] is False, meta
+
+
+def _names_file(d: Path) -> Path:
+    p = d / "names.txt"
+    p.write_text("# fixed names\nClaude\n\nClaude Code\nAnthropic\n", encoding="utf-8")
+    return p
+
+
+def test_the_list_is_the_file_then_the_title_and_channel_words() -> None:
+    from overdub.parakeet import name_list
+
+    with tempfile.TemporaryDirectory() as d:
+        f = _names_file(Path(d))
+        got = name_list({"title": "Designing Claude Code", "channel": "Anthropic"}, f)
+        # "Code" stays a phrase of its own, as in the probe: only a whole phrase is deduplicated
+        assert got == ["Claude", "Claude Code", "Anthropic", "Designing", "Code"], got
+        got = name_list({"title": "Lesson 3: Effective Deep Dive with the Fluency Framework",
+                         "channel": "Anthropic Courses"}, f)
+        assert got == ["Claude", "Claude Code", "Anthropic", "Lesson", "Effective", "Deep",
+                       "Dive", "Fluency", "Framework", "Courses"], got
+        # no sidecar (--transcribe-file): the file's names alone
+        assert name_list(None, f) == ["Claude", "Claude Code", "Anthropic"]
+
+
+def test_the_tracked_names_file_starts_with_the_probes_list() -> None:
+    from overdub.parakeet import name_list
+
+    assert name_list(None)[:3] == ["Claude", "Claude Code", "Anthropic"], name_list(None)
+
+
+class _RecordingWorker(_FakeWorker):
+    def __init__(self, words, meta=None) -> None:
+        super().__init__(words, meta)
+        self.kwargs: list[dict] = []
+
+    def transcribe(self, wav, **kw):
+        self.kwargs.append(kw)
+        return super().transcribe(wav)
+
+
+def test_the_stage_sends_the_list_only_when_the_knob_is_on() -> None:
+    words = [{"text": "One.", "start": 0.0, "end": 0.4, "seg_end": True}]
+    with tempfile.TemporaryDirectory() as d:
+        off = _RecordingWorker(words)
+        ctx = _ctx(Path(d), off)
+        ctx.work.info_json.write_text(json.dumps({"title": "Designing Claude Code",
+                                                  "channel": "Anthropic"}), encoding="utf-8")
+        TranscribeStage().run(ctx)
+        assert off.kwargs == [{}], off.kwargs
+        assert _detail(ctx)["name_list"] is False, _detail(ctx)
+
+        on = _RecordingWorker(words, {"holes": [], "hole_words_recovered": 0, "vad_blocks": 1,
+                                      "vad_speech_sec": 1.0, "name_list": True,
+                                      "name_list_triton": False})
+        ctx.session = _FakeSession(on)
+        ctx.cfg.parakeet_name_list = True
+        TranscribeStage().run(ctx)
+        assert on.kwargs == [{"phrases": ["Claude", "Claude Code", "Anthropic", "Designing",
+                                          "Code"], "alpha": 2.0}], on.kwargs
+        detail = _detail(ctx)
+    assert detail["name_list"] is True and detail["name_list_triton"] is False, detail
+    assert detail["asr_key"] == "parakeet-tdt-0.6b-v3|vad=True|names=a2.0", detail
+
+
+def test_transcribe_file_sends_the_files_names_alone() -> None:
+    from overdub import transcribefile
+
+    worker = _RecordingWorker([{"text": "One.", "start": 0.0, "end": 0.4, "seg_end": True}])
+    cfg = Config(asr_engine="parakeet", parakeet_name_list=True, parakeet_name_alpha=1.0)
+    transcribefile._decode(Path("x.wav"), cfg, _FakeSession(worker))
+    assert worker.kwargs == [{"phrases": ["Claude", "Claude Code", "Anthropic"], "alpha": 1.0}]
+    worker.kwargs.clear()
+    transcribefile._decode(Path("x.wav"), Config(asr_engine="parakeet"), _FakeSession(worker))
+    assert worker.kwargs == [{}], worker.kwargs
 
 
 if __name__ == "__main__":

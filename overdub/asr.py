@@ -129,7 +129,12 @@ def asr_key(cfg, *, cond: "bool | str | None" = None) -> str:
         # transcript, which is as different an artefact as a transcript gets), so those are the
         # key. `cond` is accepted and ignored rather than rejected: repair passes "mixed"
         # positionally and must not have to know which engine produced the file it is patching.
-        return f"parakeet-tdt-0.6b-v3|vad={bool(getattr(cfg, 'parakeet_vad', True))}"
+        # The name list moves the text too, so it joins the key when it is on, with its weight;
+        # off, the key is the one every transcript decoded before the list existed carries.
+        key = f"parakeet-tdt-0.6b-v3|vad={bool(getattr(cfg, 'parakeet_vad', True))}"
+        if getattr(cfg, "parakeet_name_list", False):
+            key += f"|names=a{float(cfg.parakeet_name_alpha)}"
+        return key
     if cond is None:
         cond = bool(cfg.whisper_condition_on_previous)
     return (f"{cfg.whisper_model}|{cfg.compute_type_for('transcribe')}"

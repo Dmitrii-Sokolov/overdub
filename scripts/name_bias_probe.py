@@ -75,8 +75,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
+sys.path.insert(0, str(ROOT))
 
 import host_guard  # noqa: E402
+from overdub.parakeet import STOP_WORDS, title_words  # noqa: E402,F401 — the pipeline's own rule
 
 FIXED_PHRASES = ["Claude", "Claude Code", "Anthropic"]
 CANDIDATES = ("cloud", "clawd", "claud")
@@ -91,13 +93,6 @@ BRANCHES = {"stock": None, "a0.0": 0.0, "a0.5": 0.5, "a1.0": 1.0, "a2.0": 2.0}
 # in another mode than stock. At alpha 0 the list adds nothing to a score, which leaves the
 # mode change alone: a text difference this branch shares is the mode's, not the list's.
 CONTROL_BRANCHES = {"a0.0"}
-STOP_WORDS = {
-    "about", "after", "also", "been", "before", "being", "does", "doing", "each", "even",
-    "from", "have", "here", "into", "just", "like", "made", "make", "many", "more", "most",
-    "much", "only", "other", "over", "should", "some", "such", "than", "that", "their", "them",
-    "then", "there", "these", "they", "this", "those", "through", "very", "want", "were",
-    "what", "when", "where", "which", "while", "will", "with", "would", "your", "yours",
-}
 CHILD_TIMEOUT_SEC = 900.0
 SETTLE_SEC = 60.0
 _EDGE = re.compile(r"^[^\w]+|[^\w]+$")
@@ -111,21 +106,6 @@ def norm(text: str) -> str:
     if t.endswith("'s"):
         t = t[:-2]
     return _EDGE.sub("", t)
-
-
-def title_words(*texts: str) -> list[str]:
-    """Words of the title and channel worth a place in the list: a capital first letter, at
-    least 4 letters, not a stop word; first spelling kept, in order of appearance."""
-    out, seen = [], set()
-    for text in texts:
-        for w in re.findall(r"[A-Za-z][A-Za-z'\u2019]*", text or ""):
-            w = re.sub(r"['\u2019]s$", "", w)
-            if len(w) < 4 or not w[0].isupper() or w.lower() in STOP_WORDS:
-                continue
-            if w.lower() not in seen:
-                seen.add(w.lower())
-                out.append(w)
-    return out
 
 
 def phrase_list(title: str, channel: str) -> list[str]:
