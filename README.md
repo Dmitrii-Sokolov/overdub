@@ -109,7 +109,13 @@ COMMANDS and the artifact contract; they are deliberately not a second copy of e
   again and rebuilds the dub from `translation.json`; the transcript and the translation are kept
   as they are. `--force` rebuilds it whatever the text — the way to re-dub a shipped video after
   a voice or mix setting changed, which the fingerprint does not see — and an `--only` list runs
-  its stages as on any workdir. The fetch is the only way to rebuild such a video: `separate` and
+  its stages as on any workdir. Without `--only`, `--force` on any video that has its
+  `translation.json` runs the rebuild list below and nothing else: `words.json`,
+  `sentences.json`, `diar.json` and `translation.json` stay byte for byte, and one `[force]`
+  line per video says so. In a batch each video is judged on its own; one with no translation runs
+  every stage as before. A full redo from a new decode starts by
+  deleting that video's `translation.json`: the next `--force` run then transcribes it again and
+  stops at the seam for a new translation. The fetch is the only way to rebuild such a video: `separate` and
   `mux` take the picture and the original audio from `source.mkv` alone, never from `output.mkv`,
   and without it they stop with an error that names `download`. So an `--only` list without
   `download` does not rebuild it, and neither does anything once the video is gone from YouTube.

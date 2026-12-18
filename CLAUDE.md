@@ -218,8 +218,8 @@ diverge from it.
   where it would render, the stage stays skipped and a `[warn]` line says the
   edit did not reach `ru.srt` and `output.mkv`, names the key, the grouping or
   the unit in the way, and names the run that carries it through
-  (`--force --only synthesize verify assemble mux`; a bare `--force` would run
-  download and translate too); `assemble` runs when the manifest's fingerprint
+  (`--force --only synthesize verify assemble mux`; a bare `--force` would
+  fetch the source and run separate too); `assemble` runs when the manifest's fingerprint
   differs from the one it read there last time
   (`report.json.assemble.manifest_translation_sha256`; on a stamp without that key
   the subtitles' fingerprint takes its place) and writes `ru.srt` and `dub_ru.wav`
@@ -254,8 +254,14 @@ diverge from it.
   workdir is finished: `download` and `synthesize` read as not done, so a planned
   run over a CHANGED translation, and an `--only` list that names those stages,
   fetch the source again and rebuild the dub from `translation.json`, while
-  `transcribe` and `translate` see their own files and skip; `--force` runs every
-  stage, as on any workdir. The fingerprint carries the text alone, so a new voice
+  `transcribe` and `translate` see their own files and skip. A bare `--force`
+  (no `--only`, `--transcribe-only` or `--subs-only`) on any video that has its
+  `translation.json` runs `mux.REBUILD_STAGES` alone and keeps `words.json`,
+  `sentences.json`, `diar.json` and `translation.json` as they are, with one
+  `[force]` line per video (`cli._bare_force_only`, judged per video in a batch);
+  a video with no translation runs every stage under it as before. A full redo
+  from a new decode is: delete that video's `translation.json`, then run with
+  `--force` again — it re-transcribes and stops at the seam. The fingerprint carries the text alone, so a new voice
   or mix setting reaches a shipped video only through `--force`. An `--only` list
   that leaves `download` out cannot rebuild it. What is
   still read from `output.mkv` is read for `run.json` alone, and only when the

@@ -757,7 +757,12 @@ $t0 = Get-Date
     they are, so that command fetches the source of every shipped video in the queue again, and
     those files then stay in its workdir;
   - it does not see a changed voice or mix setting — the fingerprint is the text alone.
-    Re-dubbing a shipped video after one is `--force`;
+    Re-dubbing a shipped video after one is `--force`. Without `--only` it keeps the transcript
+    and the translation of every video that has a `translation.json` and rebuilds only the dub
+    (`download synthesize verify assemble separate mux`), one `[force]` line per video; a video
+    with no translation runs every stage as before. A full redo from a new decode is deleting
+    that video's `translation.json` and running with `--force` again: it re-transcribes and stops
+    at the seam, and step 2 translates it anew;
   - it never applies under `translate.pending`: that video is held (the bullet above).
 - Morning triage: `work/<id>/report.json` — any `*_flag`, or `speed_factor > 1.8`. Translate
   flags also surface as `status:"failed"` lines in `translation.json`; `pronounce_audit.json`
