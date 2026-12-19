@@ -548,12 +548,12 @@ def _triton_available() -> bool:
     return importlib.util.find_spec("triton") is not None
 
 
-def _names_engaged(model) -> bool:
-    """True when the live decoder holds a boosting model. Read after a transcribe call: with
-    timestamps NeMo rebuilds the decoder on every call, so the config alone does not prove it."""
+def _fusion_models(model) -> list:
+    """The boosting models the live decoder holds. Read after a transcribe call: with timestamps
+    NeMo rebuilds the decoder on every call, so the config alone does not prove the list ran."""
     computer = getattr(getattr(getattr(model, "decoding", None), "decoding", None),
                        "decoding_computer", None)
-    return bool(getattr(computer, "fusion_models", None))
+    return list(getattr(computer, "fusion_models", None) or [])
 
 
 def transcribe_one(model, wav: Path, *, use_vad: bool = True, phrases: list[str] | None = None,
@@ -618,7 +618,7 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True, phrases: list[str]
     t_holes = time.perf_counter()
     holes, recovered, still_empty = _fill_holes(model, audio, segments, words)
     wall = time.perf_counter() - t0
-    names = bool(phrases) and _names_engaged(model)
+    fusion = _fusion_models(model) if phrases else []
     decode_sec = t_holes - t0
     hole_reread_sec = wall - decode_sec
 
@@ -644,10 +644,10 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True, phrases: list[str]
         "vad_sec": vad_sec,
         "decode_sec": round(decode_sec, 3),
         "hole_reread_sec": round(hole_reread_sec, 3),
-        # Whether the decode carried the name list, read off the live decoder, and with it
-        # whether its tree ran on triton.
-        "name_list": names,
-        "name_list_triton": _triton_available() if names else None,
+        # Whether the decode carried the name list and whether its tree ran on triton, both
+        # read off the live decoder.
+        "name_list": bool(fusion),
+        "name_list_triton": bool(getattr(fusion[0], "use_triton", False)) if fusion else None,
     }
     return words, meta
 

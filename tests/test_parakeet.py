@@ -409,7 +409,8 @@ class _FakeNemo:
         self.changes.append(cfg)
         self.cfg.decoding = cfg
         tree = cfg.greedy.get("boosting_tree")
-        self.decoding.decoding.decoding_computer.fusion_models = ["tree"] if tree else []
+        self.decoding.decoding.decoding_computer.fusion_models = (
+            [SimpleNamespace(use_triton=tree["use_triton"])] if tree else [])
 
     def transcribe(self, clips, **kw):
         tree = self.cfg.decoding.greedy.get("boosting_tree")
@@ -454,7 +455,8 @@ def test_the_hole_reread_decodes_with_the_same_list() -> None:
     assert model.seen == [(phrases, 2.0)] * len(model.seen), model.seen
     assert len(model.changes) == 1, model.changes               # set once, before the first window
     assert meta["name_list"] is True, meta
-    assert isinstance(meta["name_list_triton"], bool), meta
+    # read off the live tree, which carries what _set_names asked for
+    assert meta["name_list_triton"] is pw._triton_available(), meta
 
 
 def test_the_list_is_built_on_the_stock_config_and_taken_off_again() -> None:
