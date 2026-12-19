@@ -188,13 +188,51 @@ wav and the Silero VAD, CPU only) came out 1.8-3.1 times that of the other repea
 - The words: the same count in all three decodes of `2YCaBqP8muw` and `RyvXxApfHkk` on both
   branches; `vLIDHi-1PVU` 2529-2530 without the list, 2530-2533 with it.
 
-**triton: not installed, so no series with `use_triton=True`.** `pip install triton` finds no
-distribution for this host (`from versions: none`: the official wheels are Linux only). The
-Windows build is the separate package `triton-windows`; torch 2.11.0 pins `triton==3.6.0` on
-Linux, and `pip install --dry-run triton-windows==3.6.0.post26` would add that one package and
-change nothing else. The worker sets `use_triton` from whether `triton` is importable, because
-NeMo treats True as a forced mode; whether the triton kernels then compile and run on this host
-is not known.
+**The list with triton, OVD-127, measured 2026-12-19.** `pip install triton` finds no
+distribution for this host (`from versions: none`: the official wheels are Linux only); the
+Windows build is the separate package `triton-windows`, and `3.6.0.post26` matches the
+`triton==3.6.0` torch 2.11.0 pins on Linux. Installed into `.venv-parakeet` alone, it changed no
+other package (`pip check` clean). Same harness as the series above, with three branches
+interleaved in one session: no list, the list with `use_triton` forced false, and the list on
+triton; the branch order rotated per repeat as well as the video order. Model load 22.1-31.8 s,
+warm-up 0.50-1.09 s, neither counted. A smoke decode before the series had compiled the triton
+kernels, so their first compile on a cold cache is not in these figures. Every triton decode ran
+its tree on triton (read off the live boosting model) with CUDA graphs on (`full_graph`), every
+list decode without triton with graphs off; with graphs on, the list changed between the videos
+of one process with no failure (nine videos in three processes, two more in the smoke run).
+
+Host: no pipeline stage and no other measurement (process list read before the series). Before
+each process `scripts/host_guard.py` and the CPU load averaged over 3 s: idle at 1785-2215 MiB
+for six, BUSY for three (2553 MiB at 1320 MHz, 3016 MiB, and an SM clock of 1035 MHz at 36% util
+before the second process without the list, whose `vLIDHi-1PVU` decode is the 14.21 s outlier);
+CPU 4.0-21.8%.
+
+Per decode in repeat order, with `claude` counted as in the probe:
+
+| video | branch | decode_sec | median | vad_sec | median | `claude` |
+|---|---|---|---|---|---|---|
+| `vLIDHi-1PVU` | no list | 2.41 14.21 2.38 | 2.41 | 5.85 6.89 6.85 | 6.85 | 9 7 7 |
+| `vLIDHi-1PVU` | list, no triton | 19.40 23.50 18.93 | 19.40 | 5.92 7.27 8.70 | 7.27 | 18 18 17 |
+| `vLIDHi-1PVU` | list, triton | 3.25 3.30 2.89 | 3.25 | 9.19 5.95 5.06 | 5.95 | 17 17 20 |
+| `2YCaBqP8muw` | no list | 2.47 2.80 2.41 | 2.47 | 6.80 6.01 5.82 | 6.01 | 30 29 29 |
+| `2YCaBqP8muw` | list, no triton | 15.84 17.58 13.82 | 15.84 | 9.02 9.87 7.95 | 9.02 | 33 33 33 |
+| `2YCaBqP8muw` | list, triton | 2.84 2.72 2.45 | 2.72 | 13.85 5.84 5.80 | 5.84 | 33 33 33 |
+| `RyvXxApfHkk` | no list | 1.25 1.34 1.25 | 1.25 | 3.94 3.93 3.08 | 3.93 | 4 4 4 |
+| `RyvXxApfHkk` | list, no triton | 5.71 9.19 5.24 | 5.71 | 3.20 3.27 2.90 | 3.20 | 4 4 4 |
+| `RyvXxApfHkk` | list, triton | 1.54 1.62 1.29 | 1.54 | 4.08 3.08 3.25 | 3.25 | 4 4 4 |
+
+- **On triton the list costs 1.10-1.35 times the decode without it** by the medians (2.89-3.30 s
+  against 2.38-2.41 on `vLIDHi-1PVU`, the outlier aside; 2.45-2.84 against 2.41-2.80;
+  1.29-1.62 against 1.25-1.34). Without triton the same session gave 4.6-8.1 times
+  (5.24-23.50 s), and the series of 2026-12-18 above more.
+- **triton keeps what the list buys:** `claude` 17-20 on `vLIDHi-1PVU` against 17-18 without
+  triton and 7-9 without the list; 33 on `2YCaBqP8muw` in all six list decodes against 29-30;
+  `RyvXxApfHkk` 4 everywhere. The word streams are not identical across the two list branches
+  on `vLIDHi-1PVU` (no triton decode equals one without it, and the three decodes without the
+  list differ from each other too); on `2YCaBqP8muw` two of three triton decodes equal one
+  without it, on `RyvXxApfHkk` all three.
+- `vad_sec` does not depend on the branch: 2.90-13.85 s over all 27 decodes.
+- No decode had an uncovered span to re-read (`hole_reread_sec` at most 0.004 s).
 
 ### Transcribe wall variance and repeat decodes — `transcribe-wall-variance` (OVD-16)
 

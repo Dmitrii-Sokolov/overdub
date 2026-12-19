@@ -77,7 +77,8 @@ class Config:
                                      # scripts/name_bias_probe.py (2026-12-13) took the median
                                      # "Claude" of vLIDHi-1PVU from 5 to 21 at alpha 2.0, the text
                                      # elsewhere within process noise, but the decode ran 3.6-5.4x
-                                     # slower, so it ships off. Does nothing with
+                                     # slower (1.10-1.35x with triton-windows in the venv,
+                                     # 2026-12-19), so it ships off. Does nothing with
                                      # asr_engine = "whisper": that engine gets no list.
                                      # Changing this changes SOURCE TEXT -> it is part of asr_key.
     parakeet_name_alpha: float = 2.0 # weight of the list in the decode (boosting_tree_alpha): the

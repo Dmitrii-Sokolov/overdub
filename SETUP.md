@@ -35,6 +35,16 @@ py -3.12 -m venv .venv-parakeet
 non-speech — three silent videos in the 165-video corpus came back with 110, 32 and 6 invented
 words (2026-08-06). The worker refuses to be quiet about a missing VAD, but it does not stop.
 
+`triton-windows` is for the name list (`parakeet_name_list`): without it NeMo's boosting tree
+runs off CUDA graphs and the list decode took 4.6-8.1 times the decode without a list, with it
+1.10-1.35 times (2026-12-19). The official `triton` has no Windows wheel; take the
+`triton-windows` line torch pins (`triton==3.6.0` for torch 2.11), and the worker uses it as
+soon as it imports:
+
+```powershell
+.venv-parakeet\Scripts\python.exe -m pip install triton-windows==3.6.0.post26
+```
+
 To go back to whisper: `asr_engine = "whisper"` in `overdub.toml`. Nothing else changes — the
 verify round-trip runs on whisper either way, so `.venv-asr` keeps faster-whisper regardless.
 
