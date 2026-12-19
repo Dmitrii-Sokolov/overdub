@@ -472,6 +472,56 @@ def test_the_list_is_built_on_the_stock_config_and_taken_off_again() -> None:
     assert meta["name_list"] is False, meta
 
 
+def test_a_triton_that_cannot_run_a_kernel_is_not_used() -> None:
+    # Installed is not working: a build for another torch or CUDA imports and then fails on the
+    # first kernel, and use_triton=True is NeMo's forced mode, which would fail every video.
+    calls: list[int] = []
+
+    def broken() -> bool:
+        calls.append(1)
+        raise RuntimeError("PTX was compiled with an unsupported toolchain")
+
+    saved = pw._triton_selftest, pw._triton_ok
+    pw._triton_selftest, pw._triton_ok = broken, None
+    try:
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            assert pw._triton_available() is False
+            assert pw._triton_available() is False
+        assert calls == [1], calls                                  # tried once per process
+        assert "cannot run a kernel" in err.getvalue(), err.getvalue()
+    finally:
+        pw._triton_selftest, pw._triton_ok = saved
+
+
+class _FailingNemo(_FakeNemo):
+    """Fails the first change that carries a list after it has half-applied it."""
+
+    def __init__(self, words) -> None:
+        super().__init__(words)
+        self.fail_next_list = True
+
+    def change_decoding_strategy(self, cfg, verbose=True) -> None:
+        super().change_decoding_strategy(cfg, verbose)
+        if self.fail_next_list and cfg.greedy.get("boosting_tree"):
+            self.fail_next_list = False
+            raise RuntimeError("boosting tree build failed")
+
+
+def test_a_failed_change_is_not_taken_for_the_old_state() -> None:
+    # A list change that fails half way leaves the tree in the decoder; the next video without a
+    # list must take it out again, not decode on it and report no list.
+    model = _FailingNemo([("Hello.", 0.0, 0.5)])
+    try:
+        _transcribe_one([(0.0, 1.0)], [(0.0, 1.0)], [], model=model, phrases=["A1"], alpha=2.0)
+    except RuntimeError:
+        pass
+    else:
+        raise AssertionError("the fake's failure did not surface")
+    words, meta = _transcribe_one([(0.0, 1.0)], [(0.0, 1.0)], [], model=model)
+    assert len(model.changes) == 2, model.changes               # the stock config went back on
+    assert model.seen[-1] is None and meta["name_list"] is False, (model.seen, meta)
+
+
 def _names_file(d: Path) -> Path:
     p = d / "names.txt"
     p.write_text("# fixed names\nClaude\n\nClaude Code\nAnthropic\n", encoding="utf-8")

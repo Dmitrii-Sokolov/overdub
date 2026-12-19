@@ -521,8 +521,9 @@ def _set_names(model, phrases: list[str] | None, alpha: float | None) -> None:
     The list rides on NeMo's boosting tree in the shape scripts/name_bias_probe.py measured
     (`greedy.boosting_tree` = {key_phrases_list, use_triton}, every other field at NeMo's
     default, plus `greedy.boosting_tree_alpha`), always built on a copy of the config the model
-    loaded with, never on the previous video's. `use_triton` follows whether triton is
-    importable, because NeMo reads True as a forced mode that crashes without it."""
+    loaded with, never on the previous video's. `use_triton` follows whether triton works on
+    this host (_triton_available), because NeMo reads True as a forced mode that crashes without
+    it."""
     import copy
 
     want = (tuple(phrases), float(alpha)) if phrases else None
@@ -538,14 +539,56 @@ def _set_names(model, phrases: list[str] | None, alpha: float | None) -> None:
             cfg.greedy.boosting_tree = {"key_phrases_list": list(want[0]),
                                         "use_triton": _triton_available()}
             cfg.greedy.boosting_tree_alpha = want[1]
+    # Until the change below returns, the decoder is in no known state: a call that fails half
+    # way must leave every later request, the one asking for the old state too, re-applying.
+    model._overdub_names = _NAMES_UNKNOWN
     model.change_decoding_strategy(cfg, verbose=False)
     model._overdub_names = want
 
 
+_NAMES_UNKNOWN = object()
+_triton_ok: bool | None = None
+
+
 def _triton_available() -> bool:
+    """Whether triton can run a kernel in this process, tried once and remembered. An installed
+    package proves nothing: a build made for another torch or CUDA, or one that cannot compile,
+    imports fine and fails on the first kernel, and NeMo's forced mode would then fail every
+    video of the sweep. A failed try is printed and the list decodes without triton."""
+    global _triton_ok
+    if _triton_ok is None:
+        try:
+            _triton_ok = _triton_selftest()
+        except Exception as e:                                    # noqa: BLE001 — see docstring
+            print(f"       [warn] triton is installed but cannot run a kernel "
+                  f"({type(e).__name__}: {e}); the name list decodes without it", file=sys.stderr)
+            _triton_ok = False
+    return _triton_ok
+
+
+def _triton_selftest() -> bool:
+    """Compile and run a one-line kernel on the GPU; False when triton or CUDA is absent."""
     import importlib.util
 
-    return importlib.util.find_spec("triton") is not None
+    if importlib.util.find_spec("triton") is None:
+        return False
+    import torch
+    import triton
+    import triton.language as tl
+
+    if not torch.cuda.is_available():
+        return False
+
+    @triton.jit
+    def add_one(x_ptr, n, block: tl.constexpr):
+        offs = tl.arange(0, block)
+        mask = offs < n
+        tl.store(x_ptr + offs, tl.load(x_ptr + offs, mask=mask) + 1, mask=mask)
+
+    x = torch.zeros(8, device="cuda")
+    add_one[(1,)](x, 8, block=8)
+    torch.cuda.synchronize()
+    return bool((x == 1).all())
 
 
 def _fusion_models(model) -> list:
@@ -618,7 +661,7 @@ def transcribe_one(model, wav: Path, *, use_vad: bool = True, phrases: list[str]
     t_holes = time.perf_counter()
     holes, recovered, still_empty = _fill_holes(model, audio, segments, words)
     wall = time.perf_counter() - t0
-    fusion = _fusion_models(model) if phrases else []
+    fusion = _fusion_models(model)
     decode_sec = t_holes - t0
     hole_reread_sec = wall - decode_sec
 
